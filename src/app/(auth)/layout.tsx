@@ -4,7 +4,7 @@ export default function AuthLayout({ children }: LayoutProps<"/">) {
       <section className="card flex min-h-48 flex-col justify-between gap-8 bg-lilac p-6 md:min-h-[32rem] md:p-8">
         <div className="flex items-center justify-between">
           <p className="flex items-center gap-2 text-sm">
-            <span className="size-1.5 rounded-full bg-foreground" aria-hidden /> Casa · app da família
+            <span className="size-1.5 rounded-full bg-foreground" aria-hidden /> Hestia · app da família
           </p>
           <div className="hidden gap-2 sm:flex">
             <span className="chip">Mercado</span>

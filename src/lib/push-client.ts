@@ -48,7 +48,7 @@ export async function enablePush(): Promise<void> {
   if (permission !== "granted") {
     throw new PushError(
       permission === "denied"
-        ? "As notificações estão bloqueadas para o Casa. Libere nos ajustes do aparelho e tente de novo."
+        ? "As notificações estão bloqueadas para o Hestia. Libere nos ajustes do aparelho e tente de novo."
         : "Para receber avisos, toque em Permitir.",
     );
   }

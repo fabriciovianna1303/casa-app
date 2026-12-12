@@ -1,4 +1,4 @@
-/* Service worker do Casa: cache do app para abrir sem internet e push (Fase 6). */
+/* Service worker do Hestia: cache do app para abrir sem internet e push (Fase 6). */
 const VERSION = "casa-v3";
 const SHELL = ["/mercado", "/manifest.webmanifest", "/icons/icon-192.png"];
 
@@ -66,7 +66,7 @@ self.addEventListener("push", (event) => {
   } catch {
     data = { body: event.data && event.data.text() };
   }
-  const title = data.title || "Casa";
+  const title = data.title || "Hestia";
   event.waitUntil(
     self.registration.showNotification(title, {
       body: data.body || "",

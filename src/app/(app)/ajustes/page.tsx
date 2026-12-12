@@ -77,7 +77,7 @@ function Settings() {
 
   async function shareInvite(inv: Invite) {
     const url = inviteUrl(inv.token);
-    const text = `Entre na nossa casa no app Casa: ${url}`;
+    const text = `Entre na nossa casa no app Hestia: ${url}`;
     if (navigator.share) {
       try {
         await navigator.share({ title: `Convite para ${household.name}`, text, url });

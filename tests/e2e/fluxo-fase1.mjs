@@ -65,7 +65,7 @@ await a.getByText("Tauste", { exact: true }).click();
 await a.getByText("Confiança", { exact: true }).click();
 await a.screenshot({ path: `${OUT}/03-supermercados.png` });
 await a.getByRole("button", { name: "Salvar supermercados" }).click();
-await a.getByText("Coloque o Casa na tela inicial").waitFor();
+await a.getByText("Coloque o Hestia na tela inicial").waitFor();
 await a.getByRole("button", { name: "Começar a usar" }).click();
 await a.waitForURL(/\/mercado/);
 await a.getByText("A lista está vazia").waitFor();
@@ -132,6 +132,7 @@ log(`item da esposa aparece no celular do Fabrício em ${Date.now() - t0} ms`);
 // 6. Registrar preço pago
 await a.getByRole("button", { name: /^arroz/ }).click();
 await a.getByRole("button", { name: "Registrar preços" }).click();
+await a.getByLabel("Loja").selectOption({ label: "Tauste" });
 await a.getByTestId("purchase-row").filter({ hasText: "arroz" }).getByLabel("Preço da embalagem").fill("27,90");
 await a.screenshot({ path: `${OUT}/07-preco-pago.png` });
 await a.getByRole("button", { name: "Salvar e limpar" }).click();

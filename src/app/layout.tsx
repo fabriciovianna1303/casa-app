@@ -6,10 +6,10 @@ import { ServiceWorker } from "@/components/service-worker";
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: { default: "Casa", template: "%s · Casa" },
+  title: { default: "Hestia", template: "%s · Hestia" },
   description: "Mercado, preços, receitas, compras da casa e cuidados com o pet.",
-  applicationName: "Casa",
-  appleWebApp: { capable: true, title: "Casa", statusBarStyle: "default" },
+  applicationName: "Hestia",
+  appleWebApp: { capable: true, title: "Hestia", statusBarStyle: "default" },
   icons: {
     icon: [{ url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" }],
     apple: [{ url: "/apple-touch-icon.png", sizes: "180x180" }],

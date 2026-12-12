@@ -52,6 +52,8 @@ export function PurchaseRecorder({
       .from("household_stores")
       .select("store:stores(*)")
       .eq("household_id", householdId)
+      .order("created_at")
+      .order("store_id")
       .then(({ data }) => {
         const list = ((data ?? []) as unknown as { store: Store }[]).map((r) => r.store).filter(Boolean);
         setStores(list);

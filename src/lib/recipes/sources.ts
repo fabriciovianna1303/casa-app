@@ -92,7 +92,7 @@ export function cleanInstagramDescription(desc: string): { caption: string; auth
   return { caption: desc.trim(), author: null };
 }
 
-const UA = "Mozilla/5.0 (compatible; CasaApp/1.0; uso pessoal)";
+const UA = "Mozilla/5.0 (compatible; HestiaApp/1.0; uso pessoal)";
 
 async function getText(url: string, ms = 8000): Promise<string | null> {
   try {

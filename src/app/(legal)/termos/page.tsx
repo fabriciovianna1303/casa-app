@@ -4,7 +4,7 @@ export default function Terms() {
   return (
     <>
       <h1>Termos de uso</h1>
-      <p>O Casa é um app para organizar as compras e a rotina de uma casa. Ao usar, você concorda com estes termos.</p>
+      <p>O Hestia é um app para organizar as compras e a rotina de uma casa. Ao usar, você concorda com estes termos.</p>
       <h2>Uso</h2>
       <p>O app é para uso pessoal e doméstico. Você é responsável pelo que cadastra e por quem convida para a sua casa.</p>
       <h2>Preços</h2>

@@ -72,7 +72,7 @@ export function SideNav() {
       <div className="mb-6 flex items-center gap-2 px-2">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/icons/icon-192.png" alt="" className="size-8 rounded-lg" />
-        <span className="text-xl font-medium tracking-[-0.03em]">Casa</span>
+        <span className="text-xl font-medium tracking-[-0.03em]">Hestia</span>
       </div>
       {memberships.length > 1 ? (
         <select

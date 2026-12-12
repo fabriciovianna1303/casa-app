@@ -1,4 +1,4 @@
-# Casa
+# Hestia
 
 App doméstico (PWA) para a família: lista de mercado por setores com monitoramento de preços, receitas extraídas de vídeos, compras da casa por cômodo e cuidados com o pet.
 
