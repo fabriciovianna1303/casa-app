@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { safeFetch } from "@/lib/safe-fetch";
 import { createClient } from "@/lib/supabase/server";
 import { detectPlatform, extractUrl, fetchSource, type SourceInfo } from "@/lib/recipes/sources";
 import { ExtractionBusy, ExtractionUnavailable, extractRecipe, type RecipeDraft } from "@/lib/recipes/extract";
@@ -107,11 +108,11 @@ function safeImage(raw: string | null | undefined): string | null {
 /** Guarda a capa no Storage da casa (os links das redes expiram). */
 async function copyCover(supabase: Awaited<ReturnType<typeof createClient>>, householdId: string, imageUrl: string) {
   try {
-    const res = await fetch(imageUrl, { signal: AbortSignal.timeout(8000) });
-    const type = res.headers.get("content-type") ?? "";
-    if (!res.ok || !/^image\/(jpeg|png|webp)/.test(type)) return null;
-    const buf = await res.arrayBuffer();
-    if (buf.byteLength > 5 * 1024 * 1024) return null;
+    // Mesmas proteções do leitor de links: só https público, redirecionamentos checados e no máximo 5 MB
+    const img = await safeFetch(imageUrl, { maxBytes: 5 * 1024 * 1024 + 1, timeoutMs: 8000, accept: "image/*" });
+    const type = img.type;
+    if (!/^image\/(jpeg|png|webp)/.test(type) || img.body.byteLength > 5 * 1024 * 1024) return null;
+    const buf = img.body;
     const ext = type.includes("png") ? "png" : type.includes("webp") ? "webp" : "jpg";
     const path = `${householdId}/receitas/${crypto.randomUUID()}.${ext}`;
     const { error } = await supabase.storage.from("anexos").upload(path, buf, { contentType: type.split(";")[0] });
