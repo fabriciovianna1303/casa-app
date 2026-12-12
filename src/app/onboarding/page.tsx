@@ -52,20 +52,20 @@ export default function OnboardingPage() {
   }
 
   return (
-    <main className="pt-safe mx-auto min-h-dvh w-full max-w-md px-5 py-8">
+    <main className="pt-safe mx-auto min-h-dvh w-full max-w-md px-4 py-8">
       <ol className="mb-8 flex gap-2" aria-label={`Passo ${step} de 3`}>
         {[1, 2, 3].map((n) => (
-          <li key={n} className={`h-1.5 flex-1 rounded-full ${n <= step ? "bg-accent" : "bg-border"}`} />
+          <li key={n} className={`h-2 flex-1 rounded-full ${n <= step ? "bg-accent" : "bg-foreground/10"}`} />
         ))}
       </ol>
 
       {step === 1 && (
         <div className="space-y-8">
           <div>
-            <h1 className="text-2xl font-semibold">Crie a sua casa</h1>
+            <h1 className="headline text-4xl">Crie a sua casa</h1>
             <p className="text-muted">Tudo no app fica dentro da casa: lista, receitas, compras e o pet. Depois você convida quem mora com você.</p>
           </div>
-          <form onSubmit={createHousehold} className="space-y-4">
+          <form onSubmit={createHousehold} className="card space-y-4 p-5">
             <div>
               <label htmlFor="hname" className="label">Nome da casa</label>
               <input id="hname" className="input" placeholder="Ex.: Casa do Fabrício e da Ana" value={name} onChange={(e) => setName(e.target.value)} required maxLength={80} />
@@ -81,11 +81,11 @@ export default function OnboardingPage() {
               </div>
             </div>
             <p className="text-xs text-muted">Cidade e CEP servem para buscar preços nos supermercados da sua região.</p>
-            {error && <p role="alert" className="rounded-xl bg-danger/10 p-3 text-sm text-danger">{error}</p>}
+            {error && <p role="alert" className="rounded-2xl bg-peach p-3 text-sm">{error}</p>}
             <button type="submit" disabled={loading} className="btn-primary w-full">{loading ? "Criando…" : "Criar casa"}</button>
           </form>
 
-          <div className="card space-y-3 p-4">
+          <div className="card space-y-3 bg-lime p-5">
             <p className="font-medium">Recebeu um convite?</p>
             <input className="input" placeholder="Cole aqui o link do convite" value={inviteLink} onChange={(e) => setInviteLink(e.target.value)} aria-label="Link do convite" />
             <button type="button" onClick={openInvite} className="btn-secondary w-full">Entrar na casa</button>
@@ -96,7 +96,7 @@ export default function OnboardingPage() {
       {step === 2 && householdId && (
         <div className="space-y-6">
           <div>
-            <h1 className="text-2xl font-semibold">Onde vocês compram?</h1>
+            <h1 className="headline text-4xl">Onde vocês compram?</h1>
             <p className="text-muted">Escolha os supermercados. Só eles aparecem nos preços. Dá para mudar depois em Ajustes.</p>
           </div>
           <StorePicker householdId={householdId} city={city} canEdit onSaved={() => setStep(3)} />
@@ -107,7 +107,7 @@ export default function OnboardingPage() {
       {step === 3 && (
         <div className="space-y-6">
           <div>
-            <h1 className="text-2xl font-semibold">Coloque o Casa na tela inicial</h1>
+            <h1 className="headline text-4xl">Coloque o Casa na tela inicial</h1>
             <p className="text-muted">Assim ele abre como app e, no iPhone, pode receber os alertas de preço e os lembretes do Salem.</p>
           </div>
           <InstallHelp />

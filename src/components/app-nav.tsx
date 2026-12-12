@@ -18,9 +18,9 @@ export function BottomNav() {
   return (
     <nav
       aria-label="Navegação principal"
-      className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-border bg-surface/95 backdrop-blur md:hidden"
+      className="pb-safe fixed inset-x-0 bottom-0 z-30 px-3 pb-2 md:hidden"
     >
-      <ul className="mx-auto grid max-w-lg grid-cols-5">
+      <ul className="mx-auto grid max-w-lg grid-cols-5 gap-1 rounded-[28px] bg-surface/95 p-1.5 shadow-[0_8px_30px_rgba(0,0,0,0.08)] backdrop-blur-md">
         {TABS.map(({ href, label, Icon }) => {
           const active = pathname.startsWith(href);
           return (
@@ -28,8 +28,8 @@ export function BottomNav() {
               <Link
                 href={href}
                 aria-current={active ? "page" : undefined}
-                className={`flex min-h-14 flex-col items-center justify-center gap-0.5 text-[11px] font-medium ${
-                  active ? "text-accent" : "text-muted"
+                className={`flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-[22px] text-[11px] font-medium tracking-tight transition ${
+                  active ? "bg-accent text-accent-fg" : "text-muted"
                 }`}
               >
                 <Icon className="size-6" strokeWidth={active ? 2.25 : 1.75} aria-hidden />
@@ -47,11 +47,11 @@ export function SideNav() {
   const pathname = usePathname();
   const { household, memberships, switchHousehold } = useHousehold();
   return (
-    <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col border-r border-border bg-surface p-4 md:flex">
+    <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col p-4 md:flex">
       <div className="mb-6 flex items-center gap-2 px-2">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/icons/icon-192.png" alt="" className="size-8 rounded-lg" />
-        <span className="text-lg font-semibold">Casa</span>
+        <span className="text-xl font-medium tracking-[-0.03em]">Casa</span>
       </div>
       {memberships.length > 1 ? (
         <select
@@ -65,7 +65,10 @@ export function SideNav() {
           ))}
         </select>
       ) : (
-        <p className="mb-4 truncate px-2 text-sm text-muted">{household.name}</p>
+        <p className="mb-4 flex items-center gap-1.5 truncate px-2 text-sm text-muted">
+          <span className="size-1.5 rounded-full bg-foreground/50" aria-hidden />
+          {household.name}
+        </p>
       )}
       <ul className="space-y-1">
         {[...TABS, { href: "/ajustes", label: "Ajustes", Icon: Settings }].map(({ href, label, Icon }) => {
@@ -75,8 +78,8 @@ export function SideNav() {
               <Link
                 href={href}
                 aria-current={active ? "page" : undefined}
-                className={`flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium ${
-                  active ? "bg-accent/10 text-accent" : "text-foreground hover:bg-surface-2"
+                className={`flex min-h-11 items-center gap-3 rounded-full px-4 text-sm font-medium tracking-tight ${
+                  active ? "bg-accent text-accent-fg" : "text-foreground hover:bg-surface"
                 }`}
               >
                 <Icon className="size-5" aria-hidden />

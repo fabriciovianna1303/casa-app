@@ -26,11 +26,11 @@ export default function ForgotPasswordPage() {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-lg font-semibold">Recuperar senha</h1>
+        <h1 className="text-2xl font-medium tracking-[-0.03em]">Recuperar senha</h1>
         <p className="text-sm text-muted">Enviamos um link para você criar uma nova senha.</p>
       </div>
       {sent ? (
-        <p role="status" className="rounded-xl bg-accent/10 p-3 text-sm">
+        <p role="status" className="rounded-2xl bg-sage p-3 text-sm">
           Se existir uma conta com {email}, o link chega em alguns minutos. Confira também o spam.
         </p>
       ) : (
@@ -39,14 +39,14 @@ export default function ForgotPasswordPage() {
             <label htmlFor="email" className="label">E-mail</label>
             <input id="email" type="email" inputMode="email" className="input" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required />
           </div>
-          {error && <p role="alert" className="rounded-xl bg-danger/10 p-3 text-sm text-danger">{error}</p>}
+          {error && <p role="alert" className="rounded-2xl bg-peach p-3 text-sm">{error}</p>}
           <button type="submit" disabled={loading} className="btn-primary w-full">
             {loading ? "Enviando…" : "Enviar link"}
           </button>
         </form>
       )}
       <p className="text-center text-sm">
-        <Link href="/login" className="text-accent hover:underline">Voltar para o login</Link>
+        <Link href="/login" className="underline underline-offset-4">Voltar para o login</Link>
       </p>
     </div>
   );

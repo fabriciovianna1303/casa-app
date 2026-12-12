@@ -24,10 +24,10 @@ export function InstallHelp() {
   const ios = useIsIos();
 
   if (standalone) {
-    return <p className="card p-4 text-sm">Pronto: o Casa já está instalado neste aparelho.</p>;
+    return <p className="card bg-sage p-5 text-sm">Pronto: o Casa já está instalado neste aparelho.</p>;
   }
   return (
-    <ol className="card space-y-3 p-4 text-sm">
+    <ol className="card space-y-3 bg-sage p-5 text-sm">
       {ios ? (
         <>
           <li className="flex items-center gap-3"><span className="font-semibold">1.</span> Abra este site no Safari.</li>

@@ -1,15 +1,22 @@
 export default function AuthLayout({ children }: LayoutProps<"/">) {
   return (
-    <main className="pt-safe mx-auto flex min-h-dvh w-full max-w-sm flex-col justify-center px-5 py-10">
-      <div className="mb-8 flex items-center gap-3">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/icons/icon-192.png" alt="" className="size-11 rounded-xl" />
-        <div>
-          <p className="text-xl font-semibold">Casa</p>
-          <p className="text-sm text-muted">Mercado, receitas, casa e Salem</p>
+    <main className="pt-safe mx-auto grid min-h-dvh w-full max-w-5xl content-center gap-4 px-4 py-8 md:grid-cols-2">
+      <section className="card flex min-h-48 flex-col justify-between gap-8 bg-lilac p-6 md:min-h-[32rem] md:p-8">
+        <div className="flex items-center justify-between">
+          <p className="flex items-center gap-2 text-sm">
+            <span className="size-1.5 rounded-full bg-foreground" aria-hidden /> Casa · app da família
+          </p>
+          <div className="hidden gap-2 sm:flex">
+            <span className="chip">Mercado</span>
+            <span className="chip">Salem</span>
+          </div>
         </div>
-      </div>
-      {children}
+        <p className="headline text-4xl md:text-6xl">
+          Sua casa,<br />
+          <span className="text-foreground/45">organizada em</span> um lugar.
+        </p>
+      </section>
+      <section className="card p-6 md:p-8">{children}</section>
     </main>
   );
 }

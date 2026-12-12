@@ -62,7 +62,7 @@ export function LoginForm() {
 
   return (
     <div className="space-y-5">
-      <div className="grid grid-cols-2 rounded-xl bg-surface-2 p-1 text-sm font-medium" role="tablist">
+      <div className="grid grid-cols-2 rounded-full bg-surface-2 p-1 text-sm font-medium" role="tablist">
         {(["entrar", "cadastrar"] as const).map((m) => (
           <button
             key={m}
@@ -73,7 +73,7 @@ export function LoginForm() {
               setError("");
               setInfo("");
             }}
-            className={`min-h-10 rounded-lg ${mode === m ? "bg-surface shadow-sm" : "text-muted"}`}
+            className={`min-h-10 rounded-full ${mode === m ? "bg-accent text-accent-fg" : "text-muted"}`}
           >
             {m === "entrar" ? "Entrar" : "Criar conta"}
           </button>
@@ -112,8 +112,8 @@ export function LoginForm() {
           {mode === "cadastrar" && <p className="mt-1 text-xs text-muted">Mínimo de 8 caracteres.</p>}
         </div>
 
-        {error && <p role="alert" className="rounded-xl bg-danger/10 p-3 text-sm text-danger">{error}</p>}
-        {info && <p role="status" className="rounded-xl bg-accent/10 p-3 text-sm">{info}</p>}
+        {error && <p role="alert" className="rounded-2xl bg-peach p-3 text-sm text-danger">{error}</p>}
+        {info && <p role="status" className="rounded-2xl bg-sage p-3 text-sm">{info}</p>}
 
         <button type="submit" disabled={loading} className="btn-primary w-full">
           {loading ? "Aguarde…" : mode === "entrar" ? "Entrar" : "Criar conta"}
@@ -122,7 +122,7 @@ export function LoginForm() {
 
       {mode === "entrar" && (
         <p className="text-center text-sm">
-          <Link href="/esqueci-senha" className="text-accent underline-offset-4 hover:underline">Esqueci minha senha</Link>
+          <Link href="/esqueci-senha" className="underline underline-offset-4">Esqueci minha senha</Link>
         </p>
       )}
       <p className="text-center text-xs text-muted">

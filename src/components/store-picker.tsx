@@ -87,10 +87,10 @@ export function StorePicker({
   if (loading) return <div className="h-24 animate-pulse rounded-2xl bg-surface-2" />;
 
   const row = (s: Store) => (
-    <label key={s.id} className="flex min-h-12 items-center gap-3 rounded-xl border border-border bg-surface px-3">
+    <label key={s.id} className="flex min-h-14 items-center gap-3 rounded-2xl bg-surface-2 px-4">
       <input
         type="checkbox"
-        className="size-5 accent-[var(--accent)]"
+        className="size-5 accent-[var(--foreground)]"
         checked={selected.has(s.id)}
         onChange={() => toggle(s.id)}
         disabled={!canEdit}
@@ -99,7 +99,7 @@ export function StorePicker({
         <span className="font-medium">{s.name}</span>
         <span className="block text-xs text-muted">{s.cities.join(", ")}</span>
       </span>
-      {s.status !== "active" && <span className="text-xs text-muted">preços em breve</span>}
+      {s.status !== "active" && <span className="rounded-full bg-lime px-2.5 py-1 text-xs text-[#141414]">preços em breve</span>}
     </label>
   );
 

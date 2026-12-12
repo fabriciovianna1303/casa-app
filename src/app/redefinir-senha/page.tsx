@@ -26,8 +26,8 @@ export default function ResetPasswordPage() {
   }
 
   return (
-    <main className="pt-safe mx-auto flex min-h-dvh w-full max-w-sm flex-col justify-center px-5 py-10">
-      <h1 className="text-lg font-semibold">Definir nova senha</h1>
+    <main className="pt-safe mx-auto flex min-h-dvh w-full max-w-md flex-col justify-center px-4 py-10"><div className="card p-6">
+      <h1 className="text-2xl font-medium tracking-[-0.03em]">Definir nova senha</h1>
       <p className="mb-5 text-sm text-muted">Escolha uma senha com pelo menos 8 caracteres.</p>
       <form onSubmit={submit} className="space-y-4">
         <div>
@@ -38,11 +38,12 @@ export default function ResetPasswordPage() {
           <label htmlFor="pw2" className="label">Repita a senha</label>
           <input id="pw2" type="password" className="input" value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" required />
         </div>
-        {error && <p role="alert" className="rounded-xl bg-danger/10 p-3 text-sm text-danger">{error}</p>}
+        {error && <p role="alert" className="rounded-2xl bg-peach p-3 text-sm">{error}</p>}
         <button type="submit" disabled={loading} className="btn-primary w-full">
           {loading ? "Salvando…" : "Salvar nova senha"}
         </button>
       </form>
+      </div>
     </main>
   );
 }
