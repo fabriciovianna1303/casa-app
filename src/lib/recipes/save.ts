@@ -2,7 +2,7 @@ import { createClient } from "../supabase/client";
 import type { Recipe, RecipeIngredient } from "../types";
 
 export type IngredientDraft = { quantity: number | null; unit: string | null; item: string; note: string | null; uncertain?: boolean };
-export type RecipeForm = Pick<Recipe, "title" | "source_url" | "source_platform" | "source_author" | "source_text" | "photo_path" | "servings" | "total_minutes" | "steps" | "tips" | "tags"> & {
+export type RecipeForm = Pick<Recipe, "title" | "source_url" | "source_platform" | "source_author" | "source_text" | "photo_path" | "servings" | "total_minutes" | "steps" | "tips" | "tags" | "category"> & {
   ingredients: IngredientDraft[];
 };
 
@@ -51,6 +51,7 @@ export function toForm(recipe: Recipe, ingredients: RecipeIngredient[]): RecipeF
     steps: recipe.steps,
     tips: recipe.tips,
     tags: recipe.tags,
+    category: recipe.category ?? null,
     ingredients: ingredients.map((i) => ({ quantity: i.quantity, unit: i.unit, item: i.item, note: i.note })),
   };
 }

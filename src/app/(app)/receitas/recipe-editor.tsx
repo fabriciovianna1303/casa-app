@@ -5,6 +5,7 @@ import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
 import { AttachmentField } from "@/components/attachment-field";
 import { parseDecimal } from "@/lib/format";
 import { formatAmount } from "@/lib/recipes/scale";
+import { RECIPE_CATEGORIES, guessCategory } from "@/lib/recipes/categories";
 import type { IngredientDraft, RecipeForm } from "@/lib/recipes/save";
 
 type Field = "title" | "servings" | "total_minutes" | "ingredients" | "steps";
@@ -63,7 +64,7 @@ export function RecipeEditor({
         const ingredients: IngredientDraft[] = ingText
           .filter((i) => i.item.trim())
           .map((i) => ({ quantity: parseQty(i.qtyText), unit: i.unit, item: i.item, note: i.note }));
-        onSave({ ...f, ingredients });
+        onSave({ ...f, category: f.category ?? guessCategory(f.title, f.tags, ingredients.map((i) => i.item)), ingredients });
       }}
     >
       <div>
@@ -140,6 +141,19 @@ export function RecipeEditor({
       <div>
         <label htmlFor="rtips" className="label">Dicas (uma por linha)</label>
         <textarea id="rtips" className="input min-h-16 py-2 text-sm" value={f.tips.join("\n")} onChange={(e) => set("tips", e.target.value.split("\n"))} />
+      </div>
+      <div>
+        <label htmlFor="rcat" className="label">Tipo de receita</label>
+        <select
+          id="rcat"
+          className="input"
+          value={f.category ?? guessCategory(f.title, f.tags, ingText.map((i) => i.item))}
+          onChange={(e) => set("category", e.target.value)}
+        >
+          {RECIPE_CATEGORIES.map((c) => (
+            <option key={c.id} value={c.id}>{c.icon} {c.label}</option>
+          ))}
+        </select>
       </div>
       <div>
         <label htmlFor="rtags" className="label">Tags (separadas por vírgula)</label>

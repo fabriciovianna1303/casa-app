@@ -93,11 +93,11 @@ const saved = sql(`select string_agg(item_name||':'||price_paid||':'||quantity||
 if (saved !== "Arroz:26.50:1:Camil:5000g,Leite:4.59:6:Jussara:1000ml") throw new Error("compra salva errada: " + saved);
 log("compra com marca, peso e quantidade: Arroz Camil 5 kg a R$ 26,50 (R$ 5,30/kg) e 6 × Leite Jussara 1 L");
 
-// Casa: ler o link do produto
+// Casa: colar o link do produto lê nome, preço e foto
 await p.goto(`${BASE}/casa`);
 await p.getByRole("button", { name: "Novo item da casa" }).click();
 await p.getByLabel("Link do produto").fill("https://loja.teste/p/luminaria");
-await p.getByRole("button", { name: "Ler", exact: true }).click();
+// Colar o link já lê (sem tocar em "Ler")
 await p.getByText("Lido em Loja Teste · marca Tok.").waitFor();
 if ((await p.getByLabel("O que comprar").inputValue()) !== "Luminária de Piso Arco Preta") throw new Error("nome não lido");
 if ((await p.getByLabel("Preço estimado").inputValue()) !== "349,90") throw new Error("preço não lido");

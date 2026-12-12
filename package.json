@@ -10,7 +10,7 @@
     "test": "vitest run src supabase/functions",
     "test:db": "vitest run tests --no-file-parallelism",
     "typecheck": "tsc --noEmit && tsc --noEmit -p supabase/functions",
-    "test:e2e": "node tests/e2e/fluxo-fase1.mjs && node tests/e2e/fluxo-offline.mjs && node tests/e2e/fluxo-fase3.mjs && node tests/e2e/fluxo-fase4.mjs && node tests/e2e/fluxo-fase5.mjs && node tests/e2e/fluxo-importar.mjs && node tests/e2e/fluxo-fase6.mjs && node tests/e2e/fluxo-fase7.mjs && node tests/e2e/fluxo-auto.mjs && node tests/e2e/fluxo-compras.mjs && node tests/e2e/acessibilidade.mjs"
+    "test:e2e": "node tests/e2e/fluxo-fase1.mjs && node tests/e2e/fluxo-offline.mjs && node tests/e2e/fluxo-fase3.mjs && node tests/e2e/fluxo-fase4.mjs && node tests/e2e/fluxo-fase5.mjs && node tests/e2e/fluxo-importar.mjs && node tests/e2e/fluxo-fase6.mjs && node tests/e2e/fluxo-fase7.mjs && node tests/e2e/fluxo-auto.mjs && node tests/e2e/fluxo-compras.mjs && node tests/e2e/fluxo-acervo.mjs && node tests/e2e/acessibilidade.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

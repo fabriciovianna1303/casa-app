@@ -12,7 +12,7 @@ const IMAGE_HOSTS = ["cdninstagram.com", "fbcdn.net", "tiktokcdn.com", "tiktokcd
 
 export type ExtractResponse =
   | { status: "ok"; draft: RecipeDraft; source: SourceInfo | null; photoPath: string | null }
-  | { status: "needs_text" | "not_recipe" | "unavailable"; source: SourceInfo | null; message: string };
+  | { status: "needs_text" | "not_recipe" | "unavailable"; source: SourceInfo | null; message: string; photoPath: string | null };
 
 export async function POST(request: Request) {
   const body = (await request.json().catch(() => null)) as { householdId?: string; url?: string; text?: string } | null;
@@ -46,10 +46,14 @@ export async function POST(request: Request) {
   }
 
   const text = pastedText || source?.caption?.trim() || "";
+  const imageUrl = safeImage(source?.thumbnailUrl);
+  // Capa guardada mesmo sem legenda: o vídeo entra no acervo com miniatura
+  const cover = () => (imageUrl ? copyCover(supabase, house.id, imageUrl) : Promise.resolve(null));
   if (text.length < 20) {
     const r: ExtractResponse = {
       status: "needs_text",
       source,
+      photoPath: await cover(),
       message:
         source?.platform === "instagram"
           ? "O Instagram não mostrou a legenda. Copie a legenda do post e cole abaixo."
@@ -58,7 +62,6 @@ export async function POST(request: Request) {
     return NextResponse.json(r);
   }
 
-  const imageUrl = safeImage(source?.thumbnailUrl);
   let draft: RecipeDraft | null = null;
   try {
     draft = await extractRecipe({ text, title: source?.title, imageUrl }).catch((err) => {
@@ -68,7 +71,7 @@ export async function POST(request: Request) {
     });
   } catch (err) {
     if (err instanceof ExtractionUnavailable) {
-      const r: ExtractResponse = { status: "unavailable", source, message: "A leitura automática ainda não está ligada. Preencha a receita abaixo; a legenda já está guardada." };
+      const r: ExtractResponse = { status: "unavailable", source, photoPath: await cover(), message: "A leitura automática ainda não está ligada. Preencha a receita abaixo; a legenda já está guardada." };
       return NextResponse.json(r);
     }
     console.error("extração de receita falhou", err);
@@ -81,11 +84,11 @@ export async function POST(request: Request) {
 
   await supabase.from("recipe_extractions").insert({ household_id: house.id, source_url: url, ok: !!draft?.is_recipe });
   if (!draft || !draft.is_recipe) {
-    const r: ExtractResponse = { status: "not_recipe", source, message: "O texto não parece ter uma receita. Cole a receita ou preencha à mão." };
+    const r: ExtractResponse = { status: "not_recipe", source, photoPath: await cover(), message: "O texto não parece ter uma receita. Cole a receita ou preencha à mão." };
     return NextResponse.json(r);
   }
 
-  const photoPath = imageUrl ? await copyCover(supabase, house.id, imageUrl) : null;
+  const photoPath = await cover();
   const r: ExtractResponse = { status: "ok", draft, source, photoPath };
   return NextResponse.json(r);
 }
