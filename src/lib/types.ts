@@ -141,3 +141,33 @@ export type PetPurchase = {
   lasts_days: number | null;
   created_at: string;
 };
+
+export type Recipe = {
+  id: string;
+  household_id: string;
+  title: string;
+  source_url: string | null;
+  source_platform: "instagram" | "tiktok" | "youtube" | "outro" | "manual" | null;
+  source_author: string | null;
+  source_text: string | null;
+  photo_path: string | null;
+  servings: number | null;
+  total_minutes: number | null;
+  steps: string[];
+  tips: string[];
+  tags: string[];
+  favorite: boolean;
+  created_at: string;
+  updated_at: string;
+};
+
+export type RecipeIngredient = {
+  id: string;
+  recipe_id: string;
+  household_id: string;
+  position: number;
+  quantity: number | null;
+  unit: string | null;
+  item: string;
+  note: string | null;
+};

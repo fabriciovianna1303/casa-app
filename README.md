@@ -11,7 +11,7 @@ Stack: Next.js 16 (App Router) + TypeScript + Tailwind 4, Supabase (Postgres, Au
 | 1 | Login (Google e e-mail/senha com recuperação), casas, convites por link, PWA, navegação | feito |
 | 2 | Lista de mercado: setores, itens fixos, tempo real, preço pago, funciona sem internet | feita |
 | 3 | Casa por cômodo (prioridade, preço, link, foto, total) e Salem (ficha, saúde com lembretes, peso, compras com aviso de acabando, anexos) | feita |
-| 4 | Receitas a partir de vídeos | a fazer |
+| 4 | Receitas a partir de vídeos | feito (legenda + IA; áudio depois) |
 | 5 | Monitoramento de preços (Tauste e Confiança em Sorocaba) | a fazer |
 | 6 | Alertas por item e grupo, push, central de alertas | a fazer |
 | 7 | Polimento: NFC-e, gráficos, acessibilidade | a fazer |
@@ -34,7 +34,7 @@ E-mails de confirmação e de recuperação de senha aparecem no Mailpit: http:/
 ```bash
 npm test                    # testes de unidade (parser da lista, setores, formatos)
 SUPABASE_PUBLISHABLE_KEY=... SUPABASE_SECRET_KEY=... npm run test:db   # RLS, convites, tempo real (Supabase local)
-npm run build && npm start & npm run test:e2e                           # fluxo completo + offline no navegador
+npm run build && ANTHROPIC_API_KEY=teste ANTHROPIC_BASE_URL=http://127.0.0.1:4010 npm start & npm run test:e2e   # fluxos no navegador (o teste de receitas sobe uma IA falsa na porta 4010)
 ```
 
 ## Publicar (Supabase + Vercel, planos gratuitos)
@@ -59,3 +59,9 @@ npm run build && npm start & npm run test:e2e                           # fluxo 
 - `src/components/household-provider.tsx`: casa atual (dá para pertencer a mais de uma e alternar).
 - `src/app/(app)/mercado`: lista por setores na ordem do percurso da loja, com tempo real entre os membros.
 - `public/sw.js`: service worker (cache do app e, na Fase 6, push).
+
+## Receitas (Fase 4)
+
+Cole o link (Instagram, TikTok, YouTube) ou a legenda. O servidor busca o texto público do post e a IA (Claude Opus 5.5, com fallback automático ligado) monta a receita para você revisar antes de salvar. Limite de 30 leituras por casa a cada 24 h.
+
+Para ligar a IA em produção, crie uma chave no Claude Console e coloque em Vercel > Settings > Environment Variables como `ANTHROPIC_API_KEY`. Sem ela, o app abre o formulário para digitar a receita.
