@@ -34,7 +34,7 @@ E-mails de confirmação e de recuperação de senha aparecem no Mailpit: http:/
 ```bash
 npm test                    # testes de unidade (parser da lista, setores, formatos)
 SUPABASE_PUBLISHABLE_KEY=... SUPABASE_SECRET_KEY=... npm run test:db   # RLS, convites, tempo real (Supabase local)
-npm run build && ANTHROPIC_API_KEY=teste ANTHROPIC_BASE_URL=http://127.0.0.1:4010 npm start & npm run test:e2e   # fluxos no navegador (o teste de receitas sobe uma IA falsa na porta 4010)
+npm run build && GEMINI_API_KEY=teste GEMINI_BASE_URL=http://127.0.0.1:4010 npm start & npm run test:e2e   # fluxos no navegador (o teste de receitas sobe uma IA falsa na porta 4010)
 ```
 
 ## Publicar (Supabase + Vercel, planos gratuitos)
@@ -62,9 +62,9 @@ npm run build && ANTHROPIC_API_KEY=teste ANTHROPIC_BASE_URL=http://127.0.0.1:401
 
 ## Receitas (Fase 4)
 
-Cole o link (Instagram, TikTok, YouTube) ou a legenda. O servidor busca o texto público do post e a IA (Claude Opus 5.5, com fallback automático ligado) monta a receita para você revisar antes de salvar. Limite de 30 leituras por casa a cada 24 h.
+Cole o link (Instagram, TikTok, YouTube) ou a legenda. O servidor busca o texto público do post e a IA (Gemini, do Google) monta a receita para você revisar antes de salvar. Limite de 30 leituras por casa a cada 24 h.
 
-Para ligar a IA em produção, crie uma chave no Claude Console e coloque em Vercel > Settings > Environment Variables como `ANTHROPIC_API_KEY`. Sem ela, o app abre o formulário para digitar a receita.
+A leitura da receita usa a API do Gemini (plano grátis do Google AI Studio, modelo `gemini-3.8-flash`; troque com `GEMINI_MODEL`). Para ligar em produção, crie uma chave em aistudio.google.com (Get API key) e coloque em Vercel > Settings > Environment Variables como `GEMINI_API_KEY`, depois publique de novo. Sem ela, o app abre o formulário para digitar a receita. No plano grátis o Google pode usar o texto enviado (a legenda pública do post) para melhorar os produtos dele.
 
 ## Preços (Fase 5)
 
