@@ -57,7 +57,7 @@ export function HouseholdProvider({ children }: { children: React.ReactNode }) {
     const cacheKey = `casa:casas:${currentUser.id}`;
     const { data, error } = await supabase
       .from("members")
-      .select("role, household:households(id, name, city, state, cep, created_at)")
+      .select("role, household:households(id, name, city, state, cep, created_at, alert_threshold)")
       .eq("user_id", currentUser.id)
       .order("created_at");
     let list: Membership[];

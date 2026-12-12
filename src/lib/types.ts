@@ -7,6 +7,7 @@ export type Household = {
   state: string | null;
   cep: string | null;
   created_at: string;
+  alert_threshold?: number;
 };
 
 export type Membership = { role: Role; household: Household };
@@ -226,3 +227,16 @@ export type RecipeIngredient = {
   item: string;
   note: string | null;
 };
+
+export type AlertKind = "price_down" | "price_up" | "pet_due" | "pet_overdue";
+export type Alert = {
+  id: string;
+  household_id: string;
+  kind: AlertKind;
+  title: string;
+  body: string;
+  url: string;
+  pct: number | null;
+  created_at: string;
+};
+export type AlertPrefs = { user_id: string; household_id: string; price: boolean; pet: boolean };

@@ -58,6 +58,8 @@ describe.skipIf(!run)("banco: preços", () => {
     expect(error).toBeNull();
     const { data } = await ana.c.rpc("add_grocery_item", { p_household: house, p_name: `Detergente ${stamp}`, p_section: null, p_quantity: null, p_unit: null });
     item = (data as { id: string }).id;
+    // A coleta é global: itens monitorados deixados por outros testes no mesmo banco local atrapalhariam a contagem
+    await admin.from("grocery_items").update({ monitored: false }).eq("monitored", true).neq("household_id", house);
     if (fn) mock = startMockStores(4020);
   });
   afterAll(() => mock?.close());
