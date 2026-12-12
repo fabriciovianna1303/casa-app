@@ -13,7 +13,7 @@ Stack: Next.js 16 (App Router) + TypeScript + Tailwind 4, Supabase (Postgres, Au
 | 3 | Casa por cômodo (prioridade, preço, link, foto, total) e Salem (ficha, saúde com lembretes, peso, compras com aviso de acabando, anexos) | feita |
 | 4 | Receitas a partir de vídeos | feito (legenda + IA; áudio depois) |
 | 5 | Preços do Tauste e do Confiança: vincular produto, preço na lista, histórico, painel Preços | feita |
-| 6 | Alertas por item e grupo, push, central de alertas | a fazer |
+| 6 | Alertas de preço e do Salem, push no celular, central de alertas | feita |
 | 7 | Polimento: NFC-e, gráficos, acessibilidade | a fazer |
 
 ## Rodar no computador
@@ -77,3 +77,12 @@ Para ligar a IA em produção, crie uma chave no Claude Console e coloque em Ver
 ## Importar lista
 
 No Mercado, menu ⋯ › Importar lista (ou o botão na lista vazia). Aceita texto colado (app Notas, WhatsApp, e-mail) e arquivos .docx, .doc (melhor esforço), .odt, .rtf, .txt, .md, .csv e .html, lidos no próprio aparelho. Títulos como "Limpeza:" definem o setor; itens riscados na nota vêm desmarcados; repetidos somam a quantidade. Código em `src/lib/import-list.ts` e `src/lib/import-files.ts`; e2e em `tests/e2e/fluxo-importar.mjs`.
+
+## Alertas e push (Fase 6)
+
+- Migration `20261212000007_alertas.sql`: `alerts` (central da casa, sem repetir o mesmo aviso), `push_subscriptions`, `alert_prefs`, `households.alert_threshold` (5% por padrão) e a agenda `alertas` (a cada 30 min, 8h–20h30 em São Paulo).
+- `public.generate_alerts()`: preço atual de produto monitorado vs. última compra do item, a partir do limite da casa; lembretes do Salem no dia do aviso e quando atrasam.
+- Edge Function `alertas` (verify_jwt false): `dispatch` (agenda, mesmo segredo do Vault da coleta de preços), `public_key` e `test`. Web Push próprio em `supabase/functions/_shared/push/webpush.ts` (RFC 8291/8292, só WebCrypto). As chaves VAPID são geradas pela função na primeira vez e ficam no Vault; só envia para serviços de push conhecidos (Apple, Google, Mozilla, Microsoft).
+- iPhone: os avisos só funcionam com o app na Tela de Início (iOS 16.4+); a tela Alertas explica o passo a passo.
+- Publicar: aplicar a migration 0007 e publicar a função `alertas`. Nada para configurar à mão.
+- Testes: `tests/db.fase6.integration.test.ts` e `tests/e2e/fluxo-fase6.mjs` usam um serviço de push falso (`tests/e2e/mock-push.mjs`, porta 4030) que confere a assinatura e decifra como o celular; `functions serve` precisa de `PUSH_TEST_ORIGINS=http://172.18.0.1:4030`.

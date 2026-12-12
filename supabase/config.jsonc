@@ -469,9 +469,10 @@
     // },
   },
 
-  // Edge Functions: "precos" checa o login do usuário ou o segredo da coleta por conta própria
+  // Edge Functions: "precos" e "alertas" checam o login do usuário ou o segredo da agenda por conta própria
   "functions": {
-    "precos": { "verify_jwt": false }
+    "precos": { "verify_jwt": false },
+    "alertas": { "verify_jwt": false }
   },
 
   "analytics": {

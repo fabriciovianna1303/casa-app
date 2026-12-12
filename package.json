@@ -8,9 +8,9 @@
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run src supabase/functions",
-    "test:db": "vitest run tests",
+    "test:db": "vitest run tests --no-file-parallelism",
     "typecheck": "tsc --noEmit && tsc --noEmit -p supabase/functions",
-    "test:e2e": "node tests/e2e/fluxo-fase1.mjs && node tests/e2e/fluxo-offline.mjs && node tests/e2e/fluxo-fase3.mjs && node tests/e2e/fluxo-fase4.mjs && node tests/e2e/fluxo-fase5.mjs && node tests/e2e/fluxo-importar.mjs"
+    "test:e2e": "node tests/e2e/fluxo-fase1.mjs && node tests/e2e/fluxo-offline.mjs && node tests/e2e/fluxo-fase3.mjs && node tests/e2e/fluxo-fase4.mjs && node tests/e2e/fluxo-fase5.mjs && node tests/e2e/fluxo-importar.mjs && node tests/e2e/fluxo-fase6.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.20.0",
