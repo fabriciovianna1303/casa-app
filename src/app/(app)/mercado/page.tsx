@@ -1,7 +1,7 @@
-import { GroceryList } from "./grocery-list";
+import { GroceryListView } from "./grocery-list";
 
 export const metadata = { title: "Mercado" };
 
 export default function MercadoPage() {
-  return <GroceryList />;
+  return <GroceryListView />;
 }

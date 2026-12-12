@@ -9,7 +9,8 @@ import { formatBRL, formatQty } from "@/lib/format";
 import { formatPct, productLabel } from "@/lib/prices";
 import { projectByStore, projectList } from "@/lib/projection";
 import { groupBySection, guessSection, parseQuickAdd, sectionTone } from "@/lib/grocery";
-import type { GroceryItem, GrocerySection } from "@/lib/types";
+import type { GroceryItem, GroceryList, GroceryListItem, GrocerySection } from "@/lib/types";
+import { projectItems, splitPatch } from "@/lib/lists";
 import {
   applyOp,
   applyOps,
@@ -36,17 +37,30 @@ import { SectionsEditor } from "./sections-editor";
 import { PurchaseRecorder } from "./purchase-recorder";
 import { useAutoLink, usePrices } from "./use-prices";
 import { ImportPanel } from "./import-panel";
+import { ListsBar } from "./lists-bar";
+import { useLists } from "./use-lists";
 import type { ImportLine } from "@/lib/import-list";
 
 type Panel = null | "pick" | "staples" | "sections" | "purchase" | "nfce" | "import" | { edit: GroceryItem };
 
-export function GroceryList() {
+export function GroceryListView() {
   const { household } = useHousehold();
-  return <GroceryListInner key={household.id} />;
+  return <GroceryListShell key={household.id} />;
 }
 
-function GroceryListInner() {
+/** Escolhe a lista aberta e mostra as abas; cada lista tem sua própria cópia local e fila sem internet. */
+function GroceryListShell() {
   const { household } = useHousehold();
+  const L = useLists(household.id);
+  if (!L.active) return <div className="mx-auto max-w-5xl px-4 pt-6 md:px-6"><div className="h-40 animate-pulse rounded-[28px] bg-surface" /></div>;
+  const active = L.active;
+  return <GroceryListInner key={`${household.id}:${active.id}`} list={active} bar={<ListsBar api={{ ...L, active }} />} />;
+}
+
+function GroceryListInner({ list, bar }: { list: GroceryList; bar: React.ReactNode }) {
+  const { household } = useHousehold();
+  // Cópia local e fila de envio são separadas por lista
+  const scope = `${household.id}:${list.id}`;
   const [sections, setSections] = useState<GrocerySection[]>([]);
   const [items, setItems] = useState<GroceryItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -65,11 +79,12 @@ function GroceryListInner() {
 
   const load = useCallback(async () => {
     const supabase = createClient();
-    const [s, i] = await Promise.all([
+    const [s, i, m] = await Promise.all([
       supabase.from("grocery_sections").select("*").eq("household_id", household.id).order("position"),
       supabase.from("grocery_items").select("*").eq("household_id", household.id),
+      supabase.from("grocery_list_items").select("*").eq("list_id", list.id),
     ]);
-    const err = s.error ?? i.error;
+    const err = s.error ?? i.error ?? m.error;
     if (err) {
       // Sem internet: continua com a cópia guardada no aparelho
       if (isNetworkError(err)) setOnline(false);
@@ -79,9 +94,9 @@ function GroceryListInner() {
     }
     setSections((s.data ?? []) as GrocerySection[]);
     // Mudanças ainda não enviadas continuam valendo por cima do que veio do servidor
-    setItems(applyOps((i.data ?? []) as GroceryItem[], loadQueue(household.id), household.id));
+    setItems(applyOps(projectItems((i.data ?? []) as GroceryItem[], (m.data ?? []) as GroceryListItem[], list.id), loadQueue(scope), household.id));
     setLoading(false);
-  }, [household.id]);
+  }, [household.id, list.id, scope]);
 
   // Vínculo automático com o menor preço por kg/L em cada supermercado da casa
   const afterAutoLink = useCallback(() => {
@@ -93,7 +108,7 @@ function GroceryListInner() {
   /** Envia a fila de mudanças feitas sem internet. */
   const flush = useCallback(async () => {
     if (flushing.current) return;
-    const queue = loadQueue(household.id);
+    const queue = loadQueue(scope);
     setPending(queue.length);
     if (!queue.length) return;
     flushing.current = true;
@@ -103,24 +118,40 @@ function GroceryListInner() {
     try {
       const result = await flushQueue(queue, {
         add: async (op) => {
-          const { data, error } = await supabase.rpc("add_grocery_item", {
-            p_household: household.id,
+          const { data, error } = await supabase.rpc("add_grocery_item_to_list", {
+            p_list: list.id,
             p_name: op.name,
             p_section: op.sectionId,
             p_quantity: op.quantity,
             p_unit: op.unit,
           });
-          return { row: (data ?? undefined) as GroceryItem | undefined, error: error ?? undefined };
+          // O servidor devolve o item do catálogo; na tela ele já está nesta lista, desmarcado
+          const row = data
+            ? ({ ...(data as GroceryItem), on_list: true, checked: false, checked_at: null, quantity: op.quantity ?? (data as GroceryItem).quantity, unit: op.unit ?? (data as GroceryItem).unit } as GroceryItem)
+            : undefined;
+          return { row, error: error ?? undefined };
         },
         update: async (ids, patch) => {
-          const { error } = await supabase.from("grocery_items").update(patch).in("id", ids);
-          return { error: error ?? undefined };
+          // Parte da mudança é da lista (no carrinho, quantidade); o resto é do catálogo da casa
+          const { list: onThisList, catalog } = splitPatch(patch);
+          if (Object.keys(catalog).length) {
+            const r = await supabase.from("grocery_items").update(catalog).in("id", ids);
+            if (r.error) return { error: r.error };
+          }
+          if (Object.keys(onThisList).length) {
+            const r =
+              onThisList.on_list === true
+                ? await supabase.from("grocery_list_items").upsert(ids.map((id) => ({ list_id: list.id, item_id: id, household_id: household.id, ...onThisList })), { onConflict: "list_id,item_id" })
+                : await supabase.from("grocery_list_items").update(onThisList).eq("list_id", list.id).in("item_id", ids);
+            if (r.error) return { error: r.error };
+          }
+          return {};
         },
       });
       // A fila pode ter crescido enquanto enviava: guarda o que sobrou + o que chegou depois
-      const latest = loadQueue(household.id);
+      const latest = loadQueue(scope);
       const rest = [...result.remaining, ...latest.slice(queue.length)];
-      saveQueue(household.id, rest);
+      saveQueue(scope, rest);
       setPending(rest.length);
       // Mudanças feitas durante o envio (ex.: importação de vários itens) vão na próxima rodada
       again = result.remaining.length === 0 && result.errors.length === 0 && rest.length > 0;
@@ -144,7 +175,7 @@ function GroceryListInner() {
       setSyncing(false);
     }
     if (again) await flushRef.current?.();
-  }, [household.id, load]);
+  }, [household.id, list.id, scope, load]);
   const flushRef = useRef<(() => Promise<void>) | null>(null);
   useEffect(() => {
     flushRef.current = flush;
@@ -154,29 +185,29 @@ function GroceryListInner() {
   const mutate = useCallback(
     (op: ListOp) => {
       setItems((prev) => applyOp(prev, op, household.id));
-      const queue = enqueue(loadQueue(household.id), op);
-      saveQueue(household.id, queue);
+      const queue = enqueue(loadQueue(scope), op);
+      saveQueue(scope, queue);
       setPending(queue.length);
       flush();
     },
-    [household.id, flush],
+    [household.id, scope, flush],
   );
 
   // Abre na hora com a cópia guardada no aparelho
   useEffect(() => {
-    const snap = loadSnapshot(household.id);
+    const snap = loadSnapshot(scope);
     if (!snap) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- leitura do localStorage antes da rede
     setSections(snap.sections);
-    setItems(applyOps(snap.items, loadQueue(household.id), household.id));
+    setItems(applyOps(snap.items, loadQueue(scope), household.id));
     setLoading(false);
-  }, [household.id]);
+  }, [household.id, scope]);
 
   // Guarda a lista no aparelho a cada mudança
   useEffect(() => {
     if (loading) return;
-    saveSnapshot(household.id, { sections, items, savedAt: new Date().toISOString() });
-  }, [household.id, loading, sections, items]);
+    saveSnapshot(scope, { sections, items, savedAt: new Date().toISOString() });
+  }, [household.id, scope, loading, sections, items]);
 
   // Volta da internet: envia a fila e recarrega
   useEffect(() => {
@@ -213,9 +244,33 @@ function GroceryListInner() {
             else {
               const row = payload.new as GroceryItem;
               const idx = prev.findIndex((x) => x.id === row.id);
-              next = idx === -1 ? [...prev, row] : prev.map((x, i) => (i === idx ? row : x));
+              // O catálogo não diz quem está nesta lista: mantém o que a tela já sabe da lista aberta
+              next =
+                idx === -1
+                  ? [...prev, { ...row, on_list: false, checked: false, checked_at: null }]
+                  : prev.map((x, i) => (i === idx ? { ...row, on_list: x.on_list, checked: x.checked, checked_at: x.checked_at, quantity: x.on_list ? x.quantity : row.quantity, unit: x.on_list ? x.unit : row.unit } : x));
             }
-            return applyOps(next, loadQueue(household.id), household.id);
+            return applyOps(next, loadQueue(scope), household.id);
+          });
+        },
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "grocery_list_items", filter: `household_id=eq.${household.id}` },
+        (payload) => {
+          // Só interessa a lista aberta: o outro celular marcou, tirou ou adicionou um item
+          const row = (payload.eventType === "DELETE" ? payload.old : payload.new) as Partial<GroceryListItem>;
+          if (row.list_id !== list.id) return;
+          setItems((prev) => {
+            const next =
+              payload.eventType === "DELETE"
+                ? prev.map((x) => (x.id === row.item_id ? { ...x, on_list: false, checked: false, checked_at: null } : x))
+                : prev.map((x) => {
+                    if (x.id !== row.item_id) return x;
+                    const m = row as GroceryListItem;
+                    return { ...x, on_list: m.on_list, checked: m.checked, checked_at: m.checked_at, quantity: m.quantity ?? x.quantity, unit: m.unit ?? x.unit };
+                  });
+            return applyOps(next, loadQueue(scope), household.id);
           });
         },
       )
@@ -231,7 +286,7 @@ function GroceryListInner() {
       supabase.removeChannel(channel);
       document.removeEventListener("visibilitychange", onFocus);
     };
-  }, [household.id, load, flush]);
+  }, [household.id, list.id, scope, load, flush]);
 
   const groups = useMemo(() => groupBySection(items, sections), [items, sections]);
   const onList = items.filter((i) => i.on_list);
@@ -361,13 +416,14 @@ function GroceryListInner() {
       </PageHeader>
 
       <div className="mx-auto max-w-5xl space-y-3 px-4 md:px-6">
+        {bar}
         {/* Resumo + adicionar, em grade tipo bento */}
         <div className="grid gap-3 md:grid-cols-5">
           {onList.length > 0 && (
             <section className="card flex flex-col justify-between gap-5 bg-slate p-5 md:col-span-3 md:p-6" aria-label="Resumo da lista">
               <div className="flex items-center justify-between gap-2">
                 <p className="flex items-center gap-2 text-sm">
-                  <span className="size-1.5 rounded-full bg-foreground" aria-hidden /> Lista da semana
+                  <span className="size-1.5 rounded-full bg-foreground" aria-hidden /> {list.name}
                 </p>
                 {checkedCount > 0 && <span className="chip">{checkedCount} no carrinho</span>}
               </div>
@@ -507,7 +563,7 @@ function GroceryListInner() {
         ) : onList.length === 0 ? (
           <div className="card flex min-h-64 flex-col justify-between gap-6 bg-sage p-6 md:p-8">
             <p className="flex items-center gap-2 text-sm">
-              <ListChecks className="size-4" aria-hidden /> Lista da semana
+              <ListChecks className="size-4" aria-hidden /> {list.name}
             </p>
             <div className="space-y-4">
               <p className="headline text-4xl md:text-5xl">
