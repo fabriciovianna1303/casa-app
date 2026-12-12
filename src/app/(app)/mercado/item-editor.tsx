@@ -97,7 +97,8 @@ export function ItemEditor({
         <button type="submit" className="btn-primary flex-1">Salvar</button>
       </div>
     </form>
-    {!isTempId(item.id) && <PricePanel item={item} last={last} />}
+    {/* Remonta quando o vínculo automático liga o monitoramento com o painel aberto */}
+    {!isTempId(item.id) && <PricePanel key={`${item.id}:${item.monitored ? 1 : 0}`} item={item} last={last} />}
     </div>
   );
 }

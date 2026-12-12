@@ -1,6 +1,7 @@
 // Funções de exibição de preços (sem recomendação de compra: só fatos).
 import { formatBRL, formatDate } from "./format";
 import { parsePack, unitPrice, type Pack } from "../../supabase/functions/_shared/prices/units";
+import { brandAndSize } from "../../supabase/functions/_shared/prices/pick";
 import type { PriceSnapshot, StoreProduct } from "./types";
 
 export { parsePack, unitPrice };
@@ -46,14 +47,23 @@ export function checkedText(iso: string | null, now = new Date()) {
   return formatDate(d);
 }
 
-/** Produto com o menor preço atual disponível (só informação). */
+/** Produto com o menor preço atual disponível (só informação). Compara por kg/L quando todos têm tamanho conhecido. */
 export function lowest(products: StoreProduct[]): StoreProduct | null {
-  let best: StoreProduct | null = null;
-  for (const p of products) {
-    if (p.last_price == null || p.last_available === false) continue;
-    if (!best || Number(p.last_price) < Number(best.last_price)) best = p;
+  const avail = products.filter((p) => p.last_price != null && p.last_available !== false);
+  if (!avail.length) return null;
+  const unitOf = (p: StoreProduct) => {
+    const pack = p.pack_qty && p.pack_unit ? { qty: Number(p.pack_qty), unit: p.pack_unit } : parsePack(p.name);
+    return unitPrice(Number(p.last_price), pack);
+  };
+  const units = avail.map(unitOf);
+  const byUnit = units.every((u) => u && u.per === units[0]!.per);
+  let best = 0;
+  for (let i = 1; i < avail.length; i++) {
+    const a = byUnit ? units[i]!.value : Number(avail[i].last_price);
+    const b = byUnit ? units[best]!.value : Number(avail[best].last_price);
+    if (a < b) best = i;
   }
-  return best;
+  return avail[best];
 }
 
 export type BrandMatch = "preferred" | "accepted" | "other";
@@ -95,4 +105,10 @@ export function sortByChange<T extends PriceRow>(rows: T[], mode: "queda" | "alt
     if (pb == null) return -1;
     return mode === "queda" ? pa - pb : pb - pa;
   });
+}
+
+/** Marca e tamanho do produto: "Camil · 5 kg". */
+export function productLabel(p: Pick<StoreProduct, "brand" | "name" | "pack_qty" | "pack_unit">): string {
+  const pack = p.pack_qty && p.pack_unit ? { qty: Number(p.pack_qty), unit: p.pack_unit } : parsePack(p.name);
+  return brandAndSize(p.brand, pack);
 }

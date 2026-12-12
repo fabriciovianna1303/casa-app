@@ -8,8 +8,8 @@ import { ptError } from "@/lib/errors";
 import { safeNext } from "@/lib/paths";
 import { GoogleButton } from "@/components/google-button";
 
-// Liga o botão do Google só depois de configurar o provedor no Supabase.
-const GOOGLE_ON = process.env.NEXT_PUBLIC_GOOGLE_LOGIN === "on";
+// Provedor Google configurado no Supabase; NEXT_PUBLIC_GOOGLE_LOGIN=off esconde o botão se precisar.
+const GOOGLE_ON = process.env.NEXT_PUBLIC_GOOGLE_LOGIN !== "off";
 
 export function LoginForm() {
   const router = useRouter();

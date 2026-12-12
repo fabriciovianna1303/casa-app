@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { comparePaid, lowest, type Comparison } from "@/lib/prices";
 import type { Store, StoreProduct } from "@/lib/types";
@@ -64,4 +64,42 @@ export function usePrices(householdId: string) {
   }, [householdId, load]);
 
   return { byItem, stores, reload: load };
+}
+
+/**
+ * Vincula sozinho os itens da lista ao produto de menor preço por kg/L em cada supermercado da casa.
+ * Roda ao abrir a lista e quando entram itens novos; o servidor só busca o que não foi conferido nas últimas 6 h
+ * e processa em lotes, então repete enquanto houver itens pendentes.
+ */
+export function useAutoLink(householdId: string, items: { id: string; auto_price?: boolean; auto_checked_at?: string | null }[], enabled: boolean, onDone: () => void) {
+  const tried = useRef(new Set<string>());
+  const running = useRef(false);
+  const first = useRef(true);
+  const key = items
+    .filter((i) => i.auto_price !== false && !i.auto_checked_at)
+    .map((i) => i.id)
+    .join(",");
+
+  useEffect(() => {
+    if (!enabled || running.current) return;
+    const fresh = key ? key.split(",").filter((id) => !tried.current.has(id)) : [];
+    if (!first.current && !fresh.length) return;
+    const t = setTimeout(async () => {
+      running.current = true;
+      first.current = false;
+      for (const id of fresh) tried.current.add(id);
+      const supabase = createClient();
+      try {
+        for (let round = 0; round < 8; round++) {
+          const { data, error } = await supabase.functions.invoke("precos", { body: { action: "auto", householdId } });
+          if (error || !data) break;
+          if (data.results?.length) onDone();
+          if (!data.pending) break;
+        }
+      } finally {
+        running.current = false;
+      }
+    }, 1500);
+    return () => clearTimeout(t);
+  }, [householdId, key, enabled, onDone]);
 }

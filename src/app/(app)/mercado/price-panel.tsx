@@ -11,6 +11,7 @@ import {
   comparePaid,
   formatUnitPrice,
   paidText,
+  productLabel,
   sparkline,
   unitPrice,
   type BrandMatch,
@@ -44,6 +45,8 @@ export function PricePanel({ item, last }: { item: GroceryItem; last: LastPurcha
   const [monitored, setMonitored] = useState(!!item.monitored);
   const [preferred, setPreferred] = useState(item.preferred_brand ?? "");
   const [accepted, setAccepted] = useState((item.accepted_brands ?? []).join(", "));
+  const [autoPrice, setAutoPrice] = useState(item.auto_price !== false);
+  const [query, setQuery] = useState(item.price_query ?? "");
   const [linking, setLinking] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [msg, setMsg] = useState("");
@@ -92,17 +95,65 @@ export function PricePanel({ item, last }: { item: GroceryItem; last: LastPurcha
   // Ao abrir: carrega e atualiza o preço (é assim que o Tauste é consultado)
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- busca assíncrona no Supabase
-    load().then((prods) => {
-      if (!refreshedOnce.current && prods.length && navigator.onLine) {
+    load().then(async (prods) => {
+      if (refreshedOnce.current || !navigator.onLine) return;
+      if (autoRef.current) {
+        refreshedOnce.current = true;
+        await runAuto(false);
+        refresh();
+      } else if (prods.length) {
         refreshedOnce.current = true;
         refresh();
       }
     });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- só ao abrir
   }, [load, refresh]);
 
   async function saveMonitoring(patch: Partial<GroceryItem>) {
     const { error } = await createClient().from("grocery_items").update(patch).eq("id", item.id);
     if (error) setMsg(ptError(error));
+    return !error;
+  }
+
+  const autoRef = useRef(autoPrice);
+  /** Procura em cada loja e fica com o produto de menor preço por kg/L (só quando a pessoa pede ou abre o item). */
+  async function runAuto(force: boolean) {
+    setRefreshing(true);
+    setMsg("");
+    try {
+      const r = await callPrices({ action: "auto", householdId: item.household_id, itemId: item.id, force });
+      const none = (r?.results ?? []).filter((x: { status: string }) => x.status === "none").map((x: { storeId: string }) => x.storeId);
+      const failed = (r?.results ?? []).filter((x: { status: string }) => x.status === "error").length;
+      const names = none.map((id: string) => stores.find((s) => s.store_id === id)?.store.name ?? id);
+      const parts = [];
+      if (names.length) parts.push(`Nenhum produto que bata com “${query.trim() || item.name}” ${names.length === 1 ? "no" : "em"} ${names.join(" e ")}.`);
+      if (failed) parts.push(`${failed} ${failed === 1 ? "loja não respondeu" : "lojas não responderam"}.`);
+      if (parts.length) setMsg(parts.join(" "));
+    } catch (e) {
+      setMsg((e as Error).message);
+    }
+    await load();
+    setRefreshing(false);
+  }
+
+  async function toggleAuto() {
+    const next = !autoPrice;
+    setAutoPrice(next);
+    autoRef.current = next;
+    const patch: Partial<GroceryItem> = next ? { auto_price: true, monitored: true } : { auto_price: false };
+    if (!(await saveMonitoring(patch))) return setAutoPrice(!next);
+    if (next) {
+      setMonitored(true);
+      await runAuto(true);
+    } else {
+      // Desligado: os produtos escolhidos pelo app ficam vinculados, mas passam a ser escolha da pessoa
+      await createClient().from("store_products").update({ auto: false }).eq("item_id", item.id).eq("auto", true);
+      await load();
+    }
+  }
+
+  async function saveAndRepick(patch: Partial<GroceryItem>) {
+    if ((await saveMonitoring(patch)) && autoRef.current) await runAuto(true);
   }
 
   async function toggleMonitored() {
@@ -124,7 +175,7 @@ export function PricePanel({ item, last }: { item: GroceryItem; last: LastPurcha
       <div className="flex items-center gap-3 px-1">
         <p className="flex-1 font-medium tracking-[-0.02em]">Preços nas lojas</p>
         {products.length > 0 && (
-          <button type="button" onClick={() => refresh(true)} disabled={refreshing} className="btn-ghost min-h-10 gap-1.5 px-3 text-sm">
+          <button type="button" onClick={async () => { if (autoPrice) await runAuto(true); refresh(true); }} disabled={refreshing} className="btn-ghost min-h-10 gap-1.5 px-3 text-sm">
             <RefreshCw className={`size-4 ${refreshing ? "animate-spin" : ""}`} aria-hidden /> {refreshing ? "Atualizando…" : "Atualizar"}
           </button>
         )}
@@ -148,7 +199,7 @@ export function PricePanel({ item, last }: { item: GroceryItem; last: LastPurcha
               placeholder="Ex.: Tio João"
               value={preferred}
               onChange={(e) => setPreferred(e.target.value)}
-              onBlur={() => saveMonitoring({ preferred_brand: preferred.trim() || null })}
+              onBlur={() => (preferred.trim() || null) !== (item.preferred_brand ?? null) && saveAndRepick({ preferred_brand: preferred.trim() || null })}
             />
           </div>
           <div>
@@ -159,9 +210,35 @@ export function PricePanel({ item, last }: { item: GroceryItem; last: LastPurcha
               placeholder="Ex.: Camil, Prato Fino"
               value={accepted}
               onChange={(e) => setAccepted(e.target.value)}
-              onBlur={() => saveMonitoring({ accepted_brands: acceptedList })}
+              onBlur={() => acceptedList.join(",") !== (item.accepted_brands ?? []).join(",") && saveAndRepick({ accepted_brands: acceptedList })}
             />
           </div>
+        </div>
+      )}
+
+      {monitored && (
+        <div className="space-y-2 rounded-2xl bg-surface p-3">
+          <label className="flex min-h-11 items-center gap-3">
+            <input type="checkbox" className="size-5 accent-[var(--foreground)]" checked={autoPrice} onChange={toggleAuto} disabled={refreshing} />
+            <span className="flex-1">
+              Vincular sozinho pelo menor preço
+              <span className="block text-xs text-muted">Em cada supermercado da casa, fica com o produto mais barato por kg ou litro e mostra a marca e o tamanho. Respeita as marcas acima e o tamanho da lista. Lojas onde você escolheu o produto à mão ficam como estão.</span>
+            </span>
+          </label>
+          {autoPrice && (
+            <div>
+              <label htmlFor="pquery" className="label">Procurar nas lojas como</label>
+              <input
+                id="pquery"
+                className="input"
+                placeholder={item.name}
+                value={query}
+                maxLength={80}
+                onChange={(e) => setQuery(e.target.value)}
+                onBlur={() => (query.trim() || null) !== (item.price_query ?? null) && saveAndRepick({ price_query: query.trim().length >= 2 ? query.trim() : null })}
+              />
+            </div>
+          )}
         </div>
       )}
 
@@ -231,7 +308,13 @@ function LinkedRow({ p, last, onUnlink }: { p: StoreProduct; last: LastPurchase 
         <span className="size-14 shrink-0 rounded-xl bg-surface-2" aria-hidden />
       )}
       <div className="min-w-0 flex-1 space-y-1">
-        <p className="text-sm leading-snug">
+        {(p.auto || productLabel(p)) && (
+          <p className="flex flex-wrap items-center gap-1.5">
+            {productLabel(p) && <span className="font-medium" data-testid="product-label">{productLabel(p)}</span>}
+            {p.auto && <span className="rounded-full bg-lime px-2 py-0.5 text-xs text-foreground">menor preço por kg/L na loja</span>}
+          </p>
+        )}
+        <p className="text-sm leading-snug text-muted">
           {p.name}
           {p.is_similar && <span className="ml-1.5 rounded-full bg-lilac px-2 py-0.5 text-xs text-foreground">similar</span>}
         </p>

@@ -39,6 +39,7 @@ export type StoreProduct = {
   pack_qty: number | null;
   pack_unit: "g" | "ml" | "un" | null;
   is_similar: boolean;
+  auto?: boolean;
   last_price: number | null;
   last_list_price: number | null;
   last_available: boolean | null;
@@ -100,6 +101,9 @@ export type GroceryItem = {
   monitored?: boolean;
   preferred_brand?: string | null;
   accepted_brands?: string[];
+  auto_price?: boolean;
+  price_query?: string | null;
+  auto_checked_at?: string | null;
 };
 
 export type Invite = {
