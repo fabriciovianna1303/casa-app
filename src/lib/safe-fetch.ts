@@ -1,18 +1,7 @@
 import "server-only";
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
-
-/** Endereços que o servidor nunca acessa por conta de um link colado (rede interna, nuvem, loopback). */
-function privateIp(ip: string): boolean {
-  if (isIP(ip) === 6) {
-    const v = ip.toLowerCase();
-    if (v === "::1" || v === "::" || v.startsWith("fc") || v.startsWith("fd") || v.startsWith("fe80")) return true;
-    const m = v.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
-    return m ? privateIp(m[1]) : false;
-  }
-  const [a, b] = ip.split(".").map(Number);
-  return a === 10 || a === 127 || a === 0 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || a >= 224;
-}
+import { isBlockedIp } from "./blocked-ip";
 
 export class SafeFetchError extends Error {}
 
@@ -32,7 +21,7 @@ export async function safeFetch(raw: string, opts: { maxBytes: number; timeoutMs
     const host = u.hostname.replace(/^\[|\]$/g, "");
     const addrs = isIP(host) ? [{ address: host }] : await lookup(host, { all: true }).catch(() => []);
     if (!addrs.length) throw new SafeFetchError("Não encontramos esse site.");
-    if (addrs.some((a) => privateIp(a.address))) throw new SafeFetchError("Esse endereço não pode ser lido.");
+    if (addrs.some((a) => isBlockedIp(a.address))) throw new SafeFetchError("Esse endereço não pode ser lido.");
     const res = await fetch(u, {
       redirect: "manual",
       signal: AbortSignal.timeout(opts.timeoutMs),
