@@ -34,7 +34,7 @@ async function fetchSefaz(start: URL): Promise<string> {
     const target = test ? new URL(url.pathname + url.search, test) : url;
     const res = await fetch(target, {
       redirect: "manual",
-      headers: { "User-Agent": "Mozilla/5.0 (compatible; CasaApp/1.0; leitura de cupom fiscal)", Accept: "text/html" },
+      headers: { "User-Agent": "Mozilla/5.0 (compatible; HestiaApp/1.0; leitura de cupom fiscal)", Accept: "text/html" },
       signal: AbortSignal.timeout(15000),
       cache: "no-store",
     });

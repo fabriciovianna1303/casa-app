@@ -2,8 +2,8 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Casa",
-    short_name: "Casa",
+    name: "Hestia",
+    short_name: "Hestia",
     description: "Mercado, preços, receitas, compras da casa e cuidados com o pet.",
     lang: "pt-BR",
     start_url: "/mercado",

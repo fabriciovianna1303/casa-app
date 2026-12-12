@@ -107,7 +107,7 @@ export default function OnboardingPage() {
       {step === 3 && (
         <div className="space-y-6">
           <div>
-            <h1 className="headline text-4xl">Coloque o Casa na tela inicial</h1>
+            <h1 className="headline text-4xl">Coloque o Hestia na tela inicial</h1>
             <p className="text-muted">Assim ele abre como app e, no iPhone, pode receber os alertas de preço e os lembretes do Salem.</p>
           </div>
           <InstallHelp />

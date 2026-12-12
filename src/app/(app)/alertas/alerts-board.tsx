@@ -234,7 +234,7 @@ function DeviceCard({ className = "" }: { className?: string }) {
       </p>
       {support === null ? null : support === "ios-browser" ? (
         <div className="space-y-2 text-sm">
-          <p className="text-muted">No iPhone, os avisos só funcionam com o Casa na Tela de Início:</p>
+          <p className="text-muted">No iPhone, os avisos só funcionam com o Hestia na Tela de Início:</p>
           <ol className="space-y-1.5">
             <li className="flex items-center gap-2">
               <span className="chip size-7 justify-center px-0">1</span> Toque em <Share className="size-4" aria-label="Compartilhar" /> no Safari
@@ -243,7 +243,7 @@ function DeviceCard({ className = "" }: { className?: string }) {
               <span className="chip size-7 justify-center px-0">2</span> Escolha <SquarePlus className="size-4" aria-hidden /> Adicionar à Tela de Início
             </li>
             <li className="flex items-center gap-2">
-              <span className="chip size-7 justify-center px-0">3</span> Abra o Casa pelo ícone e volte aqui
+              <span className="chip size-7 justify-center px-0">3</span> Abra o Hestia pelo ícone e volte aqui
             </li>
           </ol>
         </div>
