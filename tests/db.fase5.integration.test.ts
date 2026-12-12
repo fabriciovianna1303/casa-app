@@ -1,7 +1,8 @@
 /**
  * Fase 5: preços. Rode com: npm run test:db (Supabase local)
  * A parte da Edge Function precisa de `npx supabase functions serve --env-file` apontando para as lojas falsas
- * (TAUSTE_BASE_URL=http://<gateway docker>:4020/tauste, CONFIANCA_BASE_URL=.../confianca, CRON_SECRET=teste-cron).
+ * (TAUSTE_BASE_URL=http://<gateway docker>:4020/tauste, CONFIANCA_BASE_URL=.../confianca) e, no Vault local,
+ * o segredo da coleta igual a "teste-cron": update vault.secrets via vault.update_secret, ou CRON_SECRET=teste-cron no env-file.
  */
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
