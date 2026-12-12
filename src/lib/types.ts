@@ -228,7 +228,7 @@ export type RecipeIngredient = {
   note: string | null;
 };
 
-export type AlertKind = "price_down" | "price_up" | "pet_due" | "pet_overdue";
+export type AlertKind = "price_down" | "price_up" | "basket_down" | "basket_up" | "pet_due" | "pet_overdue";
 export type Alert = {
   id: string;
   household_id: string;

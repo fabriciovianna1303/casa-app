@@ -13,7 +13,7 @@ export default function AuthLayout({ children }: LayoutProps<"/">) {
         </div>
         <p className="headline text-4xl md:text-6xl">
           Sua casa,<br />
-          <span className="text-foreground/45">organizada em</span> um lugar.
+          <span className="text-foreground/55">organizada em</span> um lugar.
         </p>
       </section>
       <section className="card p-6 md:p-8">{children}</section>

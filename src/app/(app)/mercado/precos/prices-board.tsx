@@ -93,7 +93,7 @@ export function PricesBoard() {
           </div>
           <p className="headline text-4xl md:text-5xl">
             {items.length} {items.length === 1 ? "item" : "itens"}
-            <span className="text-foreground/45">
+            <span className="text-foreground/55">
               {" "}· {down} abaixo e {up} acima do preço pago
             </span>
           </p>
@@ -128,7 +128,7 @@ export function PricesBoard() {
           <div className="grid gap-3 md:grid-cols-2">{[0, 1].map((i) => <div key={i} className="h-36 animate-pulse rounded-[28px] bg-surface" />)}</div>
         ) : items.length === 0 ? (
           <div className="card space-y-3 bg-sage p-6">
-            <p className="headline text-3xl">Nenhum item monitorado<span className="text-foreground/45">. Abra um item da lista e vincule o produto de cada loja.</span></p>
+            <p className="headline text-3xl">Nenhum item monitorado<span className="text-foreground/55">. Abra um item da lista e vincule o produto de cada loja.</span></p>
             <Link href="/mercado" className="btn-primary">Ir para a lista</Link>
           </div>
         ) : (

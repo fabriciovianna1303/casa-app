@@ -86,3 +86,11 @@ No Mercado, menu ⋯ › Importar lista (ou o botão na lista vazia). Aceita tex
 - iPhone: os avisos só funcionam com o app na Tela de Início (iOS 16.4+); a tela Alertas explica o passo a passo.
 - Publicar: aplicar a migration 0007 e publicar a função `alertas`. Nada para configurar à mão.
 - Testes: `tests/db.fase6.integration.test.ts` e `tests/e2e/fluxo-fase6.mjs` usam um serviço de push falso (`tests/e2e/mock-push.mjs`, porta 4030) que confere a assinatura e decifra como o celular; `functions serve` precisa de `PUSH_TEST_ORIGINS=http://172.18.0.1:4030`.
+
+## Polimento (Fase 7)
+
+- Cupom fiscal: “Ler QR Code do cupom” (câmera, foto ou link) em Mercado → Registrar compra. O navegador lê o QR Code (jsQR); a rota `/api/nfce` busca a página da Sefaz (só `https` em `*.gov.br` de Sefaz/Fazenda, até 4 redirecionamentos, 15 s, 2 MB) e `src/lib/nfce.ts` extrai loja, CNPJ, data, total e itens. A pessoa revisa, liga cada linha a um item da lista e grava `receipts` + `purchases` (chave de acesso única por casa).
+- Gastos (`/mercado/gastos`): gasto por mês (12 meses), por loja, itens que mais pesaram e cupons lidos. Histórico de 90 dias com a linha do preço pago no painel de preços do item.
+- Alertas: contador de novos na aba (por pessoa, `alert_reads` + `mark_alerts_read`) e alerta da cesta do setor (soma do menor preço atual de 2+ itens monitorados do setor vs. o que foi pago).
+- Migration `20261212000008_polimento.sql`. Publicar: aplicar a migration 0008 (a função `alertas` não muda).
+- Testes: `tests/db.fase7.integration.test.ts`, `tests/e2e/fluxo-fase7.mjs` (Sefaz falsa na porta 4040: rodar o app com `NFCE_TEST_ORIGIN=http://127.0.0.1:4040 npm start`) e `tests/e2e/acessibilidade.mjs` (axe-core em todas as telas, claro e escuro, e Lighthouse no celular).

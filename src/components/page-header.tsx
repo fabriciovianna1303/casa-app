@@ -53,7 +53,7 @@ export function ComingSoon({
             <span className="size-1.5 rounded-full bg-foreground" aria-hidden /> {phase}
           </p>
           <p className="headline max-w-xl text-4xl md:text-5xl">
-            Em breve<span className="text-foreground/45">, {text}</span>
+            Em breve<span className="text-foreground/55">, {text}</span>
           </p>
         </div>
       </div>

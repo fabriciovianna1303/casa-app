@@ -5,17 +5,27 @@ import { createClient } from "@/lib/supabase/client";
 import { ptError } from "@/lib/errors";
 import { formatBRL, parseDecimal } from "@/lib/format";
 import type { GroceryItem, Store } from "@/lib/types";
+import { QrCode } from "lucide-react";
+import { NfceImport } from "./nfce-import";
+import { lineTotal } from "@/lib/spending";
 
 /** Registra o preço pago de cada item comprado. Esse preço é a referência dos alertas. */
 export function PurchaseRecorder({
   householdId,
   items,
+  allItems,
   onDone,
+  onReceipt,
+  startWithNfce = false,
 }: {
+  startWithNfce?: boolean;
   householdId: string;
   items: GroceryItem[];
+  allItems: GroceryItem[];
   onDone: (clearList: boolean) => void;
+  onReceipt: (itemIds: string[], removeFromList: boolean) => void;
 }) {
+  const [nfce, setNfce] = useState(startWithNfce);
   const [stores, setStores] = useState<Store[]>([]);
   const [storeId, setStoreId] = useState("");
   const [otherStore, setOtherStore] = useState("");
@@ -42,7 +52,7 @@ export function PurchaseRecorder({
   const filled = items
     .map((i) => ({ item: i, price: parseDecimal(prices[i.id] ?? "") }))
     .filter((r) => r.price != null);
-  const total = filled.reduce((sum, r) => sum + (r.price ?? 0), 0);
+  const total = filled.reduce((sum, r) => sum + lineTotal({ price_paid: r.price ?? 0, quantity: r.item.quantity, unit: r.item.unit }), 0);
 
   async function save() {
     if (filled.length === 0) return setMsg("Preencha o preço de pelo menos um item.");
@@ -68,13 +78,31 @@ export function PurchaseRecorder({
     onDone(true);
   }
 
+  if (nfce) return <NfceImport householdId={householdId} items={allItems} onSaved={onReceipt} onCancel={() => setNfce(false)} />;
+
+  const scan = (
+    <button onClick={() => setNfce(true)} className="card flex w-full items-center gap-3 bg-sky p-4 text-left text-foreground">
+      <QrCode className="size-6 shrink-0" aria-hidden />
+      <span className="flex-1">
+        <span className="block font-medium">Ler o QR Code do cupom</span>
+        <span className="block text-sm text-foreground/70">Todos os preços pagos de uma vez, direto da nota fiscal.</span>
+      </span>
+    </button>
+  );
+
   if (items.length === 0) {
-    return <p className="text-sm text-muted">Marque os itens que estão no carrinho e volte aqui para registrar quanto pagou em cada um.</p>;
+    return (
+      <div className="space-y-4">
+        {scan}
+        <p className="text-sm text-muted">Ou marque os itens que estão no carrinho e volte aqui para digitar quanto pagou em cada um.</p>
+      </div>
+    );
   }
 
   return (
     <div className="space-y-4">
-      <p className="text-sm text-muted">O preço pago vira a referência dos alertas de queda ou alta. Em breve, também pelo QR Code do cupom.</p>
+      {scan}
+      <p className="text-sm text-muted">Ou digite o preço pago de cada item (por unidade, kg ou litro). Ele vira a referência dos alertas de queda ou alta.</p>
       <div className="grid grid-cols-2 gap-3">
         <div>
           <label htmlFor="ps" className="label">Loja</label>

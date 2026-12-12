@@ -70,7 +70,7 @@ function RecipeListInner() {
             <p className="flex items-center gap-2 text-sm"><ChefHat className="size-4" aria-hidden /> Receitas</p>
             <div className="space-y-4">
               <p className="headline text-4xl md:text-5xl">
-                Cole um link de receita<span className="text-foreground/45"> do Instagram, TikTok ou YouTube. A legenda vira ingredientes e passos.</span>
+                Cole um link de receita<span className="text-foreground/55"> do Instagram, TikTok ou YouTube. A legenda vira ingredientes e passos.</span>
               </p>
               <Link href="/receitas/nova" className="btn-primary">Adicionar receita</Link>
             </div>
@@ -102,8 +102,8 @@ function RecipeListInner() {
                         <span className="flex h-24 items-center justify-center" aria-hidden><ChefHat className="size-8 opacity-40" /></span>
                       )}
                       <span className="flex flex-1 flex-col gap-2 p-5">
-                        <span className="text-xl leading-tight font-medium tracking-[-0.02em] text-[#141414] dark:text-foreground">{r.title}</span>
-                        <span className="flex flex-wrap gap-3 text-xs text-foreground/60">
+                        <span className="text-xl leading-tight font-medium tracking-[-0.02em] text-foreground dark:text-foreground">{r.title}</span>
+                        <span className="flex flex-wrap gap-3 text-xs text-foreground/70">
                           {r.total_minutes && <span className="flex items-center gap-1"><Clock className="size-3.5" aria-hidden /> {r.total_minutes} min</span>}
                           {r.servings && <span className="flex items-center gap-1"><Users className="size-3.5" aria-hidden /> {r.servings} porções</span>}
                         </span>

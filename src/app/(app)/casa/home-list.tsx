@@ -19,8 +19,8 @@ import { RoomsEditor } from "./rooms-editor";
 type Panel = null | "rooms" | { edit: HomeItem | null };
 
 const PRIORITY_STYLE = {
-  precisa: "bg-peach text-[#141414] border-transparent",
-  quero: "bg-lilac text-[#141414] border-transparent",
+  precisa: "bg-peach text-foreground border-transparent",
+  quero: "bg-lilac text-foreground border-transparent",
   um_dia: "",
 } as const;
 
@@ -140,7 +140,7 @@ function HomeListInner() {
             <p className="flex items-center gap-2 text-sm"><Sofa className="size-4" aria-hidden /> Compras da casa</p>
             <div className="space-y-4">
               <p className="headline text-4xl md:text-5xl">
-                Nada anotado ainda<span className="text-foreground/45">. Guarde aqui o que falta em cada cômodo, com preço e link.</span>
+                Nada anotado ainda<span className="text-foreground/55">. Guarde aqui o que falta em cada cômodo, com preço e link.</span>
               </p>
               <button onClick={() => setPanel({ edit: null })} className="btn-primary">Adicionar primeiro item</button>
             </div>
@@ -150,7 +150,7 @@ function HomeListInner() {
             <section className="card flex flex-col gap-5 bg-sage p-5 md:p-6" aria-label="Resumo das compras da casa">
               <p className="flex items-center gap-2 text-sm"><span className="size-1.5 rounded-full bg-foreground" aria-hidden /> Total estimado</p>
               <p className="headline text-5xl md:text-6xl">
-                {formatBRL(total)} <span className="text-foreground/45">em {open.length} {open.length === 1 ? "item" : "itens"}</span>
+                {formatBRL(total)} <span className="text-foreground/55">em {open.length} {open.length === 1 ? "item" : "itens"}</span>
               </p>
               <div className="flex flex-wrap gap-2 text-sm">
                 {byPriority.map((p) =>
