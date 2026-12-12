@@ -77,3 +77,59 @@ export function parseProductPage(html: string, pageUrl: string): ProductPage {
   const store = meta["og:site_name"]?.trim() || host;
   return { name: name ? name.slice(0, 120) : null, price, imageUrl, brand: ld.brand ?? meta["product:brand"] ?? null, store: store.slice(0, 80) };
 }
+
+const TRACKING = /^(utm_\w+|gclid|gclsrc|gbraid|wbraid|gad_\w+|fbclid|msclkid|partner_id|seller_id|srsltid|_gl|ref|ref_)$/i;
+
+/** Link sem parâmetros de anúncio/rastreamento (utm, gclid…), para guardar limpo. */
+export function cleanProductUrl(raw: string): string {
+  try {
+    const u = new URL(raw);
+    for (const k of [...u.searchParams.keys()]) if (TRACKING.test(k)) u.searchParams.delete(k);
+    u.hash = "";
+    return u.toString().replace(/\?$/, "").replace(/\?&/, "?");
+  } catch {
+    return raw;
+  }
+}
+
+const SMALL = new Set(["de", "da", "do", "das", "dos", "e", "com", "para", "em", "x"]);
+
+/** Quando a loja não deixa ler a página: nome a partir do próprio link (ex.: /purificador-de-agua-electrolux-.../p/123). */
+export function productFromUrl(raw: string): ProductPage {
+  let u: URL;
+  try {
+    u = new URL(raw);
+  } catch {
+    return { name: null, price: null, imageUrl: null, brand: null, store: null };
+  }
+  const slug = u.pathname
+    .split("/")
+    .map((s) => decodeURIComponent(s))
+    .filter((s) => (s.match(/-/g) ?? []).length >= 2 && /[a-z]{3}/i.test(s))
+    .sort((a, b) => b.length - a.length)[0];
+  const name = slug
+    ? slug
+        .replace(/\.html?$/i, "")
+        .split("-")
+        .filter(Boolean)
+        .map((w, i) => (i > 0 && SMALL.has(w.toLowerCase()) ? w.toLowerCase() : /\d/.test(w) && w.length <= 8 ? w.toUpperCase() : w[0].toUpperCase() + w.slice(1).toLowerCase()))
+        .join(" ")
+        .slice(0, 120)
+    : null;
+  return { name, price: null, imageUrl: null, brand: null, store: storeName(u.hostname) };
+}
+
+function storeName(host: string) {
+  const known: Record<string, string> = {
+    "magazineluiza.com.br": "Magazine Luiza",
+    "amazon.com.br": "Amazon",
+    "mercadolivre.com.br": "Mercado Livre",
+    "casasbahia.com.br": "Casas Bahia",
+    "leroymerlin.com.br": "Leroy Merlin",
+    "tokstok.com.br": "Tok&Stok",
+    "americanas.com.br": "Americanas",
+    "shopee.com.br": "Shopee",
+  };
+  const h = host.replace(/^www\./, "");
+  return known[h] ?? Object.entries(known).find(([k]) => h.endsWith(`.${k}`))?.[1] ?? h;
+}

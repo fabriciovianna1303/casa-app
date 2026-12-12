@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseProductPage } from "../product-page";
+import { cleanProductUrl, parseProductPage, productFromUrl } from "../product-page";
 
 describe("leitura do link do produto", () => {
   it("usa o JSON-LD de Product", () => {
@@ -18,5 +18,21 @@ describe("leitura do link do produto", () => {
   });
   it("sem preço na página, devolve null", () => {
     expect(parseProductPage("<title>Algo</title>", "https://a.com/x").price).toBeNull();
+  });
+});
+
+describe("loja que não deixa ler a página", () => {
+  const link =
+    "https://www.magazineluiza.com.br/purificador-de-agua-electrolux-de-mesa-cinza-acqua-pure-4x-agua-gelada-e-natural-pe12g/p/010302900/ep/pams/?&seller_id=magazineluiza&utm_source=google&gclid=abc&gad_source=1";
+  it("tira os parâmetros de anúncio do link", () => {
+    expect(cleanProductUrl(link)).toBe(
+      "https://www.magazineluiza.com.br/purificador-de-agua-electrolux-de-mesa-cinza-acqua-pure-4x-agua-gelada-e-natural-pe12g/p/010302900/ep/pams/",
+    );
+  });
+  it("usa o nome que está no próprio link", () => {
+    const p = productFromUrl(link);
+    expect(p.name).toBe("Purificador de Agua Electrolux de Mesa Cinza Acqua Pure 4X Agua Gelada e Natural PE12G");
+    expect(p.store).toBe("Magazine Luiza");
+    expect(p.price).toBeNull();
   });
 });
