@@ -31,10 +31,19 @@ export function formatAmount(q: number | null, unit: string | null): string {
   return (Math.round(q * 10) / 10).toLocaleString("pt-BR");
 }
 
+/** "pacote" → "pacotes", "colher de sopa" → "colheres de sopa"; abreviações (g, kg, ml, un) ficam iguais. */
+export function pluralUnit(unit: string, q: number | null): string {
+  if (q == null || q <= 1 || /^(g|kg|mg|ml|l|un|und|cx|pct|dz)\.?$/i.test(unit)) return unit;
+  const [first, ...rest] = unit.split(" ");
+  if (/s$/i.test(first)) return unit;
+  const plural = /ão$/i.test(first) ? first.replace(/ão$/i, "ões") : /[rz]$/i.test(first) ? `${first}es` : /l$/i.test(first) ? first.replace(/l$/i, "is") : /[aeiouáéíóú]$/i.test(first) ? `${first}s` : first;
+  return [plural, ...rest].join(" ");
+}
+
 /** "2 xícaras de farinha", "3 ovos", "sal (a gosto)" */
 export function ingredientText(q: number | null, unit: string | null, item: string, note: string | null): string {
   const amount = formatAmount(q, unit);
-  const u = unit?.trim();
+  const u = unit?.trim() ? pluralUnit(unit.trim(), q) : undefined;
   let text: string;
   if (u && amount) text = `${amount} ${u} de ${item}`;
   else if (u) text = `${u} de ${item}`;

@@ -47,7 +47,7 @@ const hasBrand = (c: Candidate, b: string) => !!b.trim() && norm(`${c.brand ?? "
 export function wantedPack(quantity: number | null | undefined, unit: string | null | undefined): Pack | null {
   if (!quantity || !unit) return null;
   // "2 un" na lista é quantos levar, não o tamanho da embalagem
-  const p = parsePack(`${quantity} ${unit}`);
+  const p = parsePack(`${String(quantity).replace(".", ",")} ${unit}`);
   return p && p.unit !== "un" ? p : null;
 }
 

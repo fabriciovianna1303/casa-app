@@ -35,7 +35,7 @@ export class ExtractionUnavailable extends Error {}
 /** Todos os modelos grátis ocupados ou sem cota agora. */
 export class ExtractionBusy extends Error {}
 
-/** Modelos com plano grátis no Google AI Studio, na ordem de tentativa; o primeiro pode ser trocado com GEMINI_MODEL.
+/** Modelos do Gemini na ordem de tentativa; o primeiro pode ser trocado com GEMINI_MODEL.
  *  Quando um está sobrecarregado (503) ou sem cota (429), tenta o próximo. */
 const MODELS = [...new Set([process.env.GEMINI_MODEL || "gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"])];
 const BUSY = new Set([429, 500, 503, 504]);

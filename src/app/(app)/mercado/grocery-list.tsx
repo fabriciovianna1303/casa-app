@@ -2,11 +2,12 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowDown, ArrowUp, Check, CloudOff, FileUp, LineChart, ListChecks, MoreHorizontal, Pin, Plus, QrCode, Receipt, RefreshCw, Rows3, Wallet } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, CloudOff, FileUp, LineChart, ListChecks, ListPlus, MoreHorizontal, Pin, Plus, QrCode, Receipt, RefreshCw, Rows3, Wallet } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { ptError } from "@/lib/errors";
 import { formatBRL, formatQty } from "@/lib/format";
 import { formatPct, productLabel } from "@/lib/prices";
+import { projectList } from "@/lib/projection";
 import { groupBySection, guessSection, parseQuickAdd, sectionTone } from "@/lib/grocery";
 import type { GroceryItem, GrocerySection } from "@/lib/types";
 import {
@@ -29,13 +30,14 @@ import { PageHeader } from "@/components/page-header";
 import { Sheet } from "@/components/sheet";
 import { ItemEditor } from "./item-editor";
 import { StaplesPicker } from "./staples-picker";
+import { ProductPicker } from "./product-picker";
 import { SectionsEditor } from "./sections-editor";
 import { PurchaseRecorder } from "./purchase-recorder";
 import { useAutoLink, usePrices } from "./use-prices";
 import { ImportPanel } from "./import-panel";
 import type { ImportLine } from "@/lib/import-list";
 
-type Panel = null | "staples" | "sections" | "purchase" | "nfce" | "import" | { edit: GroceryItem };
+type Panel = null | "pick" | "staples" | "sections" | "purchase" | "nfce" | "import" | { edit: GroceryItem };
 
 export function GroceryList() {
   const { household } = useHousehold();
@@ -233,6 +235,11 @@ function GroceryListInner() {
   const groups = useMemo(() => groupBySection(items, sections), [items, sections]);
   const onList = items.filter((i) => i.on_list);
   const checkedCount = onList.filter((i) => i.checked).length;
+  const toBuy = onList.filter((i) => !i.checked);
+  const projection = useMemo(
+    () => projectList(toBuy, (i) => { const p = prices.get(i.id); return p ? { best: p.best, paid: p.paid } : undefined; }),
+    [toBuy, prices],
+  );
 
   // Autocomplete com o que a casa já comprou
   const parsed = parseQuickAdd(input);
@@ -330,6 +337,7 @@ function GroceryListInner() {
             <MoreHorizontal className="size-5" aria-hidden />
           </summary>
           <div className="absolute right-0 z-30 mt-1 w-60 overflow-hidden rounded-3xl bg-surface p-1.5 shadow-[0_8px_30px_rgba(0,0,0,0.12)]" onClick={(e) => e.currentTarget.closest("details")?.removeAttribute("open")}>
+            <button onClick={() => setPanel("pick")} className="flex min-h-12 w-full items-center gap-3 rounded-2xl px-4 text-left text-sm hover:bg-surface-2"><ListPlus className="size-4" aria-hidden /> Escolher produtos</button>
             <button onClick={() => setPanel("staples")} className="flex min-h-12 w-full items-center gap-3 rounded-2xl px-4 text-left text-sm hover:bg-surface-2"><Pin className="size-4" aria-hidden /> Itens fixos</button>
             <button onClick={() => setPanel("import")} className="flex min-h-12 w-full items-center gap-3 rounded-2xl px-4 text-left text-sm hover:bg-surface-2"><FileUp className="size-4" aria-hidden /> Importar lista</button>
             <button onClick={() => setPanel("sections")} className="flex min-h-12 w-full items-center gap-3 rounded-2xl px-4 text-left text-sm hover:bg-surface-2"><Rows3 className="size-4" aria-hidden /> Organizar setores</button>
@@ -355,25 +363,23 @@ function GroceryListInner() {
               <p className="headline text-5xl md:text-6xl">
                 {onList.length - checkedCount} <span className="text-foreground/55">{onList.length - checkedCount === 1 ? "item" : "itens"} a comprar</span>
               </p>
-              <div className="flex h-9 gap-1" aria-hidden>
-                {groups.map(({ section, items: list }) => {
-                  const left = list.filter((i) => !i.checked).length;
-                  return left > 0 ? (
-                    <span
-                      key={section?.id ?? "none"}
-                      className="flex items-end rounded-xl px-2 pb-1 text-xs text-foreground"
-                      style={{ flexGrow: left, background: sectionTone(section?.position).fill }}
-                    >
-                      {left}
-                    </span>
-                  ) : null;
-                })}
-                {checkedCount > 0 && (
-                  <span className="flex items-end rounded-xl bg-[#141414] px-2 pb-1 text-xs text-white" style={{ flexGrow: checkedCount }}>
-                    {checkedCount}
-                  </span>
-                )}
+              <div className="flex flex-wrap items-end justify-between gap-3 border-t border-foreground/10 pt-4">
+                <div>
+                  <p className="text-sm text-foreground/70">Total previsto</p>
+                  <p className="headline text-3xl md:text-4xl" data-testid="list-total">
+                    {projection.priced ? formatBRL(projection.total) : "—"}
+                  </p>
+                </div>
+                <button type="button" onClick={() => setPanel("pick")} className="btn min-h-10 bg-foreground px-4 text-sm text-background">
+                  <ListPlus className="size-4" aria-hidden /> Escolher produtos
+                </button>
               </div>
+              <p className="text-xs text-foreground/70">
+                {projection.priced === 0
+                  ? "Ainda sem preços: vincule produtos às lojas ou registre o que pagou para ver a soma."
+                  : `${projection.priced} de ${toBuy.length} ${toBuy.length === 1 ? "item" : "itens"} com preço: menor preço atual nas suas lojas${projection.fromStores < projection.priced ? " ou, sem ele, o último que vocês pagaram" : ""}, vezes as embalagens da lista.`}
+                {projection.missing.length > 0 && projection.priced > 0 && ` Sem preço: ${projection.missing.slice(0, 3).map((i) => i.name).join(", ")}${projection.missing.length > 3 ? ` e mais ${projection.missing.length - 3}` : ""}.`}
+              </p>
             </section>
           )}
 
@@ -467,7 +473,8 @@ function GroceryListInner() {
                 A lista está vazia<span className="text-foreground/55">. Cada item lembra o setor e segue a ordem dos corredores.</span>
               </p>
               <div className="flex flex-wrap gap-2">
-                <button onClick={() => setPanel("staples")} className="btn-primary">Adicionar itens fixos</button>
+                {items.length > 0 && <button onClick={() => setPanel("pick")} className="btn-primary">Escolher produtos</button>}
+                <button onClick={() => setPanel("staples")} className={items.length > 0 ? "btn border border-[#141414]/20" : "btn-primary"}>Adicionar itens fixos</button>
                 <button onClick={() => setPanel("import")} className="btn border border-[#141414]/20">Importar lista</button>
               </div>
             </div>
@@ -568,6 +575,18 @@ function GroceryListInner() {
           />
         )}
       </Sheet>
+      <Sheet open={panel === "pick"} title="Escolher produtos" onClose={() => setPanel(null)}>
+        <ProductPicker
+          items={items}
+          sections={sections}
+          prices={prices}
+          listTotal={projection.total}
+          onAdd={(ids) => {
+            mutate({ kind: "update", ids, patch: { on_list: true, checked: false, checked_at: null } });
+            setPanel(null);
+          }}
+        />
+      </Sheet>
       <Sheet open={panel === "staples"} title="Itens fixos" onClose={() => setPanel(null)}>
         <StaplesPicker
           items={items}
@@ -592,6 +611,7 @@ function GroceryListInner() {
           householdId={household.id}
           items={onList.filter((i) => i.checked)}
           allItems={items}
+          prices={prices}
           onDone={async (clear) => {
             setPanel(null);
             if (clear) clearChecked();

@@ -177,8 +177,18 @@ function HomeListInner() {
               ))}
             </nav>
 
+            {visible.some((g) => g.items.length === 0) && (
+              <div className="flex flex-wrap items-center gap-2 px-1 text-sm" aria-label="Cômodos sem itens">
+                <span className="text-muted">Sem itens:</span>
+                {visible.filter((g) => g.items.length === 0).map((g) => (
+                  <button key={g.room?.id ?? "none"} onClick={() => { setFilter(g.room?.id ?? "todos"); setPanel({ edit: null }); }} className="chip min-h-10 bg-surface" aria-label={`Adicionar item em ${g.room?.name ?? "Sem cômodo"}`}>
+                    <Plus className="size-3.5" aria-hidden /> {g.room?.icon} {g.room?.name ?? "Sem cômodo"}
+                  </button>
+                ))}
+              </div>
+            )}
             <div className="grid items-start gap-3 md:grid-cols-2">
-              {visible.map((g) => (
+              {visible.filter((g) => g.items.length > 0).map((g) => (
                 <section key={g.room?.id ?? "none"} className="card p-2" aria-label={g.room?.name ?? "Sem cômodo"}>
                   <h2 className="flex items-center gap-2 px-3 pt-3 pb-2">
                     <span aria-hidden>{g.room?.icon ?? "📦"}</span>
@@ -206,7 +216,9 @@ function HomeListInner() {
                               <span className="block truncate">{item.name}</span>
                               <span className="flex items-center gap-2 text-xs text-muted">
                                 <span className={`rounded-full border border-border px-2 py-0.5 ${PRIORITY_STYLE[item.priority]}`}>{priorityLabel(item.priority)}</span>
-                                {item.note && <span className="truncate">{item.note}</span>}
+                                <span className="shrink-0">desde {new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit" }).format(new Date(item.created_at))}</span>
+                                {item.store_name && <span className="truncate">{item.store_name}</span>}
+                                {!item.store_name && item.note && <span className="truncate">{item.note}</span>}
                               </span>
                             </span>
                             <span className="text-sm">{item.estimated_price != null ? formatBRL(Number(item.estimated_price)) : <span className="text-muted">—</span>}</span>

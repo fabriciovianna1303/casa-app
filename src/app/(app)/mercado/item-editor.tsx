@@ -98,7 +98,7 @@ export function ItemEditor({
       </div>
     </form>
     {/* Remonta quando o vínculo automático liga o monitoramento com o painel aberto */}
-    {!isTempId(item.id) && <PricePanel key={`${item.id}:${item.monitored ? 1 : 0}`} item={item} last={last} />}
+    {!isTempId(item.id) && <PricePanel key={item.id} item={item} last={last} />}
     </div>
   );
 }

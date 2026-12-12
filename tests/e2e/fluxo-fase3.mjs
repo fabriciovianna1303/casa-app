@@ -44,7 +44,7 @@ async function addHome(name, room, priority, price, url) {
   await p.getByLabel("Cômodo", { exact: true }).selectOption({ label: room });
   await p.getByRole("radio", { name: priority }).click();
   if (price) await p.getByLabel("Preço estimado").fill(price);
-  if (url) await p.getByLabel("Link da loja").fill(url);
+  if (url) await p.getByLabel("Link do produto").fill(url);
   await p.getByRole("button", { name: "Salvar" }).click();
   await p.getByRole("region", { name: room.replace(/^\S+ /, "") }).getByText(name).waitFor();
 }

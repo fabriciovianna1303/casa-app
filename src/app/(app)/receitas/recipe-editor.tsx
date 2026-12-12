@@ -73,54 +73,69 @@ export function RecipeEditor({
       <div className="grid grid-cols-2 gap-3">
         <div>
           <label htmlFor="rserv" className="label">Porções</label>
-          <input id="rserv" type="number" min={1} max={100} className={`input ${flag("servings")}`} value={f.servings ?? ""} onChange={(e) => set("servings", e.target.value ? Math.max(1, Number(e.target.value)) : null)} />
+          <input id="rserv" type="number" inputMode="numeric" min={1} max={100} placeholder="Ex.: 8" className={`input ${flag("servings")}`} value={f.servings ?? ""} onChange={(e) => set("servings", e.target.value ? Math.max(1, Number(e.target.value)) : null)} />
         </div>
         <div>
           <label htmlFor="rmin" className="label">Tempo (min)</label>
-          <input id="rmin" type="number" min={1} className={`input ${flag("total_minutes")}`} value={f.total_minutes ?? ""} onChange={(e) => set("total_minutes", e.target.value ? Math.max(1, Number(e.target.value)) : null)} />
+          <input id="rmin" type="number" inputMode="numeric" min={1} placeholder="Ex.: 45" className={`input ${flag("total_minutes")}`} value={f.total_minutes ?? ""} onChange={(e) => set("total_minutes", e.target.value ? Math.max(1, Number(e.target.value)) : null)} />
         </div>
       </div>
 
-      <fieldset className={`space-y-2 rounded-2xl p-1 ${flag("ingredients")}`}>
-        <legend className="label px-1">Ingredientes</legend>
-        {ingText.map((ing, idx) => (
-          <div key={idx} className={`grid grid-cols-[4.5rem_5.5rem_1fr_auto] items-center gap-1.5 rounded-2xl ${ing.uncertain ? "bg-peach/60 p-1" : ""}`}>
-            <input className="input min-h-10 px-3 text-sm" aria-label={`Quantidade do ingrediente ${idx + 1}`} placeholder="Qtd." value={ing.qtyText} onChange={(e) => updateIng(idx, { qtyText: e.target.value })} />
-            <input className="input min-h-10 px-3 text-sm" aria-label={`Unidade do ingrediente ${idx + 1}`} placeholder="un." list="recipe-units" value={ing.unit ?? ""} onChange={(e) => updateIng(idx, { unit: e.target.value || null })} />
-            <input className="input min-h-10 px-3 text-sm" aria-label={`Ingrediente ${idx + 1}`} placeholder="Ingrediente" value={ing.item} onChange={(e) => updateIng(idx, { item: e.target.value })} />
-            <button type="button" className="btn-ghost size-10 px-0 text-danger" aria-label={`Remover ingrediente ${idx + 1}`} onClick={() => setIngText((l) => l.filter((_, i) => i !== idx))}>
-              <Trash2 className="size-4" />
-            </button>
-            {(ing.note || ing.uncertain) && (
-              <input className="input col-span-4 min-h-9 px-3 text-xs" aria-label={`Observação do ingrediente ${idx + 1}`} placeholder="Observação" value={ing.note ?? ""} onChange={(e) => updateIng(idx, { note: e.target.value || null })} />
-            )}
-          </div>
-        ))}
+      <section className="space-y-2" aria-labelledby="ring-title">
+        <div className="flex items-center gap-2 px-1">
+          <h2 id="ring-title" className="label mb-0">Ingredientes</h2>
+          {uncertain.includes("ingredients") && <span className="chip bg-peach text-xs text-[#141414]">Confira</span>}
+        </div>
+        <ul className="space-y-2">
+          {ingText.map((ing, idx) => (
+            <li
+              key={idx}
+              className={`grid grid-cols-[4.5rem_1fr_auto] gap-1.5 rounded-3xl p-1.5 md:grid-cols-[4.5rem_7.5rem_1fr_11rem_auto] ${ing.uncertain ? "bg-peach/60" : "bg-surface-2"}`}
+              data-testid="ingredient-row"
+            >
+              <input className="input min-h-11 bg-surface px-3 text-sm" inputMode="decimal" aria-label={`Quantidade do ingrediente ${idx + 1}`} placeholder="Qtd." value={ing.qtyText} onChange={(e) => updateIng(idx, { qtyText: e.target.value })} />
+              <input className="input min-h-11 bg-surface px-3 text-sm" aria-label={`Unidade do ingrediente ${idx + 1}`} placeholder="Unidade" list="recipe-units" value={ing.unit ?? ""} onChange={(e) => updateIng(idx, { unit: e.target.value || null })} />
+              <input className="input col-span-3 min-h-11 bg-surface px-3 text-sm order-4 md:order-none md:col-span-1" aria-label={`Ingrediente ${idx + 1}`} placeholder="Ingrediente" value={ing.item} onChange={(e) => updateIng(idx, { item: e.target.value })} />
+              <input className="input col-span-3 min-h-10 bg-surface px-3 text-xs order-5 md:order-none md:col-span-1 md:min-h-11 md:text-sm" aria-label={`Observação do ingrediente ${idx + 1}`} placeholder="Observação (opcional)" value={ing.note ?? ""} onChange={(e) => updateIng(idx, { note: e.target.value || null })} />
+              <button type="button" className="btn-ghost size-11 px-0 text-danger order-3 md:order-none" aria-label={`Remover ingrediente ${idx + 1}`} onClick={() => setIngText((l) => l.filter((_, i) => i !== idx))}>
+                <Trash2 className="size-4" aria-hidden />
+              </button>
+            </li>
+          ))}
+        </ul>
         <datalist id="recipe-units">
-          {["g", "kg", "ml", "l", "xícara", "colher de sopa", "colher de chá", "un", "dente", "pitada", "lata", "maço", "fatia"].map((u) => <option key={u} value={u} />)}
+          {["g", "kg", "ml", "l", "xícara", "colher de sopa", "colher de chá", "un", "dente", "pitada", "lata", "pacote", "maço", "fatia"].map((u) => <option key={u} value={u} />)}
         </datalist>
-        <button type="button" className="chip" onClick={() => setIngText((l) => [...l, { quantity: null, unit: null, item: "", note: null, qtyText: "" }])}>
+        <button type="button" className="chip min-h-11" onClick={() => setIngText((l) => [...l, { quantity: null, unit: null, item: "", note: null, qtyText: "" }])}>
           <Plus className="size-4" aria-hidden /> Ingrediente
         </button>
-      </fieldset>
+      </section>
 
-      <fieldset className={`space-y-2 rounded-2xl p-1 ${flag("steps")}`}>
-        <legend className="label px-1">Modo de preparo</legend>
-        {f.steps.map((s, idx) => (
-          <div key={idx} className="flex items-start gap-1.5">
-            <span className="mt-2.5 w-6 text-center text-sm text-muted">{idx + 1}</span>
-            <textarea className="input min-h-16 flex-1 py-2 text-sm" aria-label={`Passo ${idx + 1}`} value={s} onChange={(e) => set("steps", f.steps.map((x, i) => (i === idx ? e.target.value : x)))} />
-            <div className="flex flex-col">
-              <button type="button" className="btn-ghost size-8 px-0" aria-label={`Subir passo ${idx + 1}`} onClick={() => set("steps", move(f.steps, idx, -1))}><ArrowUp className="size-3.5" /></button>
-              <button type="button" className="btn-ghost size-8 px-0" aria-label={`Descer passo ${idx + 1}`} onClick={() => set("steps", move(f.steps, idx, 1))}><ArrowDown className="size-3.5" /></button>
-              <button type="button" className="btn-ghost size-8 px-0 text-danger" aria-label={`Remover passo ${idx + 1}`} onClick={() => set("steps", f.steps.filter((_, i) => i !== idx))}><Trash2 className="size-3.5" /></button>
-            </div>
-          </div>
-        ))}
-        <button type="button" className="chip" onClick={() => set("steps", [...f.steps, ""])}>
+      <section className="space-y-2" aria-labelledby="steps-title">
+        <div className="flex items-center gap-2 px-1">
+          <h2 id="steps-title" className="label mb-0">Modo de preparo</h2>
+          {uncertain.includes("steps") && <span className="chip bg-peach text-xs text-[#141414]">Confira</span>}
+        </div>
+        {f.steps.length === 0 && <p className="px-1 text-sm text-muted">Nenhum passo ainda.</p>}
+        <ol className="space-y-2">
+          {f.steps.map((s, idx) => (
+            <li key={idx} className="space-y-1 rounded-3xl bg-surface-2 p-1.5">
+              <div className="flex items-start gap-2">
+                <span className="mt-3 flex size-6 shrink-0 items-center justify-center rounded-full bg-lime text-xs font-medium text-[#141414]" aria-hidden>{idx + 1}</span>
+                <textarea className="input min-h-20 flex-1 bg-surface py-2.5 text-sm" aria-label={`Passo ${idx + 1}`} placeholder="Descreva o passo" value={s} onChange={(e) => set("steps", f.steps.map((x, i) => (i === idx ? e.target.value : x)))} />
+              </div>
+              <div className="flex justify-end gap-1">
+                <button type="button" className="btn-ghost size-10 px-0" disabled={idx === 0} aria-label={`Subir passo ${idx + 1}`} onClick={() => set("steps", move(f.steps, idx, -1))}><ArrowUp className="size-4" aria-hidden /></button>
+                <button type="button" className="btn-ghost size-10 px-0" disabled={idx === f.steps.length - 1} aria-label={`Descer passo ${idx + 1}`} onClick={() => set("steps", move(f.steps, idx, 1))}><ArrowDown className="size-4" aria-hidden /></button>
+                <button type="button" className="btn-ghost size-10 px-0 text-danger" aria-label={`Remover passo ${idx + 1}`} onClick={() => set("steps", f.steps.filter((_, i) => i !== idx))}><Trash2 className="size-4" aria-hidden /></button>
+              </div>
+            </li>
+          ))}
+        </ol>
+        <button type="button" className="chip min-h-11" onClick={() => set("steps", [...f.steps, ""])}>
           <Plus className="size-4" aria-hidden /> Passo
         </button>
-      </fieldset>
+      </section>
 
       <div>
         <label htmlFor="rtips" className="label">Dicas (uma por linha)</label>
