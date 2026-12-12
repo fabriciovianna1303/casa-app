@@ -73,3 +73,7 @@ Para ligar a IA em produção, crie uma chave no Claude Console e coloque em Ver
 - `stores.auto_collect`: o Confiança é coletado às 9h e 17h (pg_cron, migration 0006). O robots.txt do Tauste não permite robôs, então o preço dele só atualiza quando alguém da casa abre o item ou toca em "Atualizar".
 - Publicar: aplicar as migrations (a 0006 gera o segredo da coleta no Vault), `supabase functions deploy precos --no-verify-jwt` e criar no Vault `precos_project_url` com a URL do projeto.
 - Testes locais: `npx supabase functions serve --env-file` com `TAUSTE_BASE_URL`, `CONFIANCA_BASE_URL` (lojas falsas de `tests/e2e/mock-stores.mjs`, porta 4020, pelo gateway da rede docker) ; o segredo da coleta local é o do Vault (`teste-cron` nos testes).
+
+## Importar lista
+
+No Mercado, menu ⋯ › Importar lista (ou o botão na lista vazia). Aceita texto colado (app Notas, WhatsApp, e-mail) e arquivos .docx, .doc (melhor esforço), .odt, .rtf, .txt, .md, .csv e .html, lidos no próprio aparelho. Títulos como "Limpeza:" definem o setor; itens riscados na nota vêm desmarcados; repetidos somam a quantidade. Código em `src/lib/import-list.ts` e `src/lib/import-files.ts`; e2e em `tests/e2e/fluxo-importar.mjs`.
