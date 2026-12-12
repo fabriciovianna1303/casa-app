@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { extractUrl } from "@/lib/recipes/sources";
 import { cleanProductUrl, parseProductPage, productFromUrl, type ProductPage } from "@/lib/product-page";
 import { safeFetch, SafeFetchError } from "@/lib/safe-fetch";
+import { splitProductName } from "@/lib/product-name";
 
 export const maxDuration = 30;
 
@@ -30,7 +31,7 @@ export async function POST(request: Request) {
       // A loja não deixa programas lerem a página (comum em Magazine Luiza, Amazon…): o nome sai do próprio link
       // O nome sai do link original, que costuma trazer o nome do produto (o link limpo da Amazon não traz)
       const fromRaw = productFromUrl(raw);
-      const product = fromRaw.name ? fromRaw : productFromUrl(link);
+      const product = short(fromRaw.name ? fromRaw : productFromUrl(link), link);
       const r: ReadLinkResponse = {
         url: link,
         product,
@@ -44,7 +45,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ message: `${msg} Preencha nome e preço à mão; o link fica guardado.` }, { status: 502 });
   }
   if (!/html/i.test(page.type)) return NextResponse.json({ message: "O link não é uma página de produto." }, { status: 422 });
-  const product = parseProductPage(page.body.toString("utf8"), page.url);
+  const product = short(parseProductPage(page.body.toString("utf8"), page.url), page.url);
 
   let photoPath: string | null = null;
   if (product.imageUrl) {
@@ -69,4 +70,14 @@ export async function POST(request: Request) {
     message: !product.name && !product.price ? "A página não mostrou nome nem preço. Preencha à mão." : !product.price ? "A página não mostrou o preço. Preencha à mão." : undefined,
   };
   return NextResponse.json(r);
+}
+
+/** Nome da loja vira marca + modelo curto (o app mostra a marca em cima e o modelo embaixo). */
+function short(p: ProductPage, url: string): ProductPage {
+  let host: string | null = null;
+  try {
+    host = new URL(url).hostname;
+  } catch {}
+  const { brand, model } = splitProductName(p.name, p.brand, host);
+  return { ...p, name: model, brand };
 }

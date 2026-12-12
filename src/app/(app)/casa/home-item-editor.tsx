@@ -11,7 +11,7 @@ import { Link2 } from "lucide-react";
 import type { ReadLinkResponse } from "@/app/api/casa/ler-link/route";
 import type { HomeItem, HomePriority, Room } from "@/lib/types";
 
-export type HomeItemDraft = Pick<HomeItem, "name" | "room_id" | "priority" | "estimated_price" | "store_url" | "photo_path" | "note" | "status" | "store_name" | "price_read_at">;
+export type HomeItemDraft = Pick<HomeItem, "name" | "room_id" | "priority" | "estimated_price" | "store_url" | "photo_path" | "note" | "status" | "store_name" | "price_read_at" | "brand">;
 
 export function HomeItemEditor({
   householdId,
@@ -30,6 +30,9 @@ export function HomeItemEditor({
   onDelete?: () => void;
 }) {
   const [name, setName] = useState(item?.name ?? "");
+  const [brand, setBrand] = useState(item?.brand ?? "");
+  // Marca que veio de um link: um link novo pode trocá-la; uma marca digitada à mão fica
+  const [autoBrand, setAutoBrand] = useState<string | null>(null);
   const [room, setRoom] = useState(item?.room_id ?? defaultRoom ?? "");
   const [priority, setPriority] = useState<HomePriority>(item?.priority ?? "quero");
   const [price, setPrice] = useState(item?.estimated_price != null ? Number(item.estimated_price).toFixed(2).replace(".", ",") : "");
@@ -54,6 +57,10 @@ export function HomeItemEditor({
       if (data.product.name && (!name.trim() || name === autoName)) {
         setName(data.product.name);
         setAutoName(data.product.name);
+      }
+      if (data.product.brand && (!brand.trim() || brand === autoBrand)) {
+        setBrand(data.product.brand);
+        setAutoBrand(data.product.brand);
       }
       if (data.product.price != null) {
         setPrice(data.product.price.toFixed(2).replace(".", ","));
@@ -80,7 +87,7 @@ export function HomeItemEditor({
       onSubmit={async (e) => {
         e.preventDefault();
         if (saving) return;
-        if (!name.trim()) return setMsg("Escreva o nome do item.");
+        if (!name.trim()) return setMsg("Escreva o modelo ou o nome do item.");
         if (price.trim() && parseDecimal(price) == null) return setMsg("Preço inválido. Use só números, como 1.299,90.");
         setMsg("");
         const link = url.trim();
@@ -95,6 +102,7 @@ export function HomeItemEditor({
         setSaving(true);
         const err = await onSave({
           name: name.trim(),
+          brand: brand.trim().slice(0, 40) || null,
           room_id: room || null,
           priority,
           estimated_price: parseDecimal(price),
@@ -131,8 +139,12 @@ export function HomeItemEditor({
         <p className="mt-1.5 text-xs text-muted" aria-live="polite">{info || "Ao colar o link, o app lê nome, preço e foto da página e guarda a data da leitura."}</p>
       </div>
       <div>
-        <label htmlFor="hname" className="label">O que comprar</label>
-        <input id="hname" className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="Ex.: cortina blackout" autoFocus={!item} />
+        <label htmlFor="hbrand" className="label">Marca <span className="text-muted">(opcional)</span></label>
+        <input id="hbrand" className="input" value={brand} maxLength={40} onChange={(e) => setBrand(e.target.value)} placeholder="Ex.: Brastemp" autoComplete="off" />
+      </div>
+      <div>
+        <label htmlFor="hname" className="label">Modelo</label>
+        <input id="hname" className="input" value={name} maxLength={120} onChange={(e) => setName(e.target.value)} placeholder="Ex.: Geladeira Frost Free Inox 385L" autoFocus={!item} />
       </div>
       <div>
         <label htmlFor="hroom" className="label">Cômodo</label>

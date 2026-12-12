@@ -78,26 +78,47 @@ function HomeListInner() {
   const missing = groups.reduce((s, g) => s + g.missingPrice, 0);
   const byPriority = totalsByPriority(items);
 
-  async function save(item: HomeItem | null, draft: HomeItemDraft): Promise<string | void> {
+  /**
+   * Salva sem esperar o servidor: o painel fecha e a lista muda na hora; a gravação segue por trás.
+   * Se falhar, o item volta como estava e o erro aparece no topo da tela.
+   */
+  function save(item: HomeItem | null, draft: HomeItemDraft): void {
     const supabase = createClient();
     const patch = {
       ...draft,
       bought_at: draft.status === "comprado" ? (item?.bought_at ?? todaySP()) : null,
     };
+    setError("");
+    setPanel(null);
     if (item) {
       setItems((prev) => prev.map((x) => (x.id === item.id ? { ...x, ...patch } : x)));
-      const { error } = await supabase.from("home_items").update(patch).eq("id", item.id);
-      if (error) {
-        load();
-        return ptError(error);
-      }
-      if (item.photo_path && item.photo_path !== draft.photo_path) removeAttachment(item.photo_path);
+      supabase
+        .from("home_items")
+        .update(patch)
+        .eq("id", item.id)
+        .then(({ error }) => {
+          if (error) {
+            setError(`Não salvou “${draft.name}”: ${ptError(error)}`);
+            load();
+            return;
+          }
+          if (item.photo_path && item.photo_path !== draft.photo_path) removeAttachment(item.photo_path);
+        });
     } else {
-      const { data, error } = await supabase.from("home_items").insert({ ...patch, household_id: household.id }).select().single();
-      if (error) return ptError(error);
-      setItems((prev) => (prev.some((x) => x.id === data.id) ? prev : [...prev, data as HomeItem]));
+      // O id nasce aqui para o item aparecer já, e o retorno do tempo real não duplicá-lo
+      const id = crypto.randomUUID();
+      const now = new Date().toISOString();
+      const row = { ...patch, id, household_id: household.id } as const;
+      setItems((prev) => [...prev, { ...row, created_at: now, updated_at: now } as HomeItem]);
+      supabase
+        .from("home_items")
+        .insert(row)
+        .then(({ error }) => {
+          if (!error) return;
+          setItems((prev) => prev.filter((x) => x.id !== id));
+          setError(`Não salvou “${draft.name}”: ${ptError(error)}`);
+        });
     }
-    setPanel(null);
   }
 
   async function setStatus(item: HomeItem, status: HomeItem["status"]) {
@@ -217,9 +238,10 @@ function HomeListInner() {
                           >
                             <span className="size-6 rounded-full border-[1.5px] border-foreground/25" />
                           </button>
-                          <button onClick={() => setPanel({ edit: item })} className="flex min-h-13 flex-1 items-center gap-3 py-2 pr-2 text-left" aria-label={`Editar ${item.name}`}>
+                          <button onClick={() => setPanel({ edit: item })} className="flex min-h-13 min-w-0 flex-1 items-center gap-3 py-2 pr-2 text-left" aria-label={`Editar ${[item.brand, item.name].filter(Boolean).join(" ")}`}>
                             {item.photo_path && <AttachmentPreview path={item.photo_path} className="size-10" />}
                             <span className="min-w-0 flex-1">
+                              {item.brand && <span className="block truncate text-xs font-medium tracking-wide text-muted">{item.brand}</span>}
                               <span className="block truncate">{item.name}</span>
                               <span className="flex items-center gap-2 text-xs text-muted">
                                 <span className={`rounded-full border border-border px-2 py-0.5 ${PRIORITY_STYLE[item.priority]}`}>{priorityLabel(item.priority)}</span>
@@ -228,7 +250,7 @@ function HomeListInner() {
                                 {!item.store_name && item.note && <span className="truncate">{item.note}</span>}
                               </span>
                             </span>
-                            <span className="text-sm">{item.estimated_price != null ? formatBRL(Number(item.estimated_price)) : <span className="text-muted">—</span>}</span>
+                            <span className="shrink-0 text-sm">{item.estimated_price != null ? formatBRL(Number(item.estimated_price)) : <span className="text-muted">—</span>}</span>
                           </button>
                           {item.store_url ? (
                             <a href={item.store_url} target="_blank" rel="noreferrer" className="btn-ghost size-11 shrink-0 px-0 text-muted" aria-label={`Abrir loja de ${item.name}`}>
