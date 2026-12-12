@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowDown, ArrowUp, Check, CloudOff, FileUp, LineChart, ListChecks, ListPlus, MoreHorizontal, Pin, Plus, QrCode, Receipt, RefreshCw, Rows3, Wallet } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, CloudOff, FileUp, ShoppingBasket, LineChart, ListChecks, ListPlus, MoreHorizontal, Pin, Plus, QrCode, Receipt, RefreshCw, Rows3, Wallet } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { ptError } from "@/lib/errors";
 import { formatBRL, formatQty } from "@/lib/format";
@@ -37,6 +37,7 @@ import { SectionsEditor } from "./sections-editor";
 import { PurchaseRecorder } from "./purchase-recorder";
 import { useAutoLink, usePrices } from "./use-prices";
 import { ImportPanel } from "./import-panel";
+import { ShoppingMode } from "./shopping-mode";
 import { ListsBar } from "./lists-bar";
 import { useLists } from "./use-lists";
 import type { ImportLine } from "@/lib/import-list";
@@ -68,6 +69,7 @@ function GroceryListInner({ list, bar }: { list: GroceryList; bar: React.ReactNo
   const [input, setInput] = useState("");
   const [sectionChoice, setSectionChoice] = useState<string | "">("");
   const [panel, setPanel] = useState<Panel>(null);
+  const [shopping, setShopping] = useState(false);
   const [undo, setUndo] = useState<{ label: string; run: () => void } | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -438,9 +440,14 @@ function GroceryListInner({ list, bar }: { list: GroceryList; bar: React.ReactNo
                     {projection.priced ? formatBRL(projection.total) : "—"}
                   </p>
                 </div>
-                <button type="button" onClick={() => setPanel("pick")} className="btn min-h-10 bg-foreground px-4 text-sm text-background">
-                  <ListPlus className="size-4" aria-hidden /> Escolher produtos
-                </button>
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" onClick={() => setPanel("pick")} className="btn min-h-10 bg-foreground px-4 text-sm text-background">
+                    <ListPlus className="size-4" aria-hidden /> Escolher produtos
+                  </button>
+                  <button type="button" onClick={() => setShopping(true)} className="btn-primary min-h-10 px-4 text-sm" data-testid="open-shopping">
+                    <ShoppingBasket className="size-4" aria-hidden /> Ir ao mercado
+                  </button>
+                </div>
               </div>
               <p className="text-xs text-foreground/70">
                 {projection.priced === 0
@@ -706,6 +713,22 @@ function GroceryListInner({ list, bar }: { list: GroceryList; bar: React.ReactNo
           </>
         )}
       </div>
+
+      {shopping && (
+        <ShoppingMode
+          listName={list.name}
+          items={items}
+          sections={sections}
+          prices={prices}
+          stores={storeMap}
+          online={online}
+          pending={pending}
+          onToggle={(item) => toggle(item)}
+          onNotFound={(item) => update(item.id, { on_list: false, checked: false, checked_at: null })}
+          onRestore={(item) => update(item.id, { on_list: true, checked: item.checked, checked_at: item.checked_at })}
+          onClose={() => setShopping(false)}
+        />
+      )}
 
       {undo && (
         <div role="status" className="fixed inset-x-4 bottom-28 z-40 mx-auto flex max-w-md items-center gap-3 rounded-full bg-foreground px-5 py-3 text-sm text-background shadow-lg md:bottom-6">
