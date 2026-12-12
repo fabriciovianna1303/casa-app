@@ -55,18 +55,48 @@ function fromJsonLd(html: string): Partial<ProductPage> {
   return {};
 }
 
+/**
+ * Lojas que não publicam o produto em JSON-LD nem em metatags (Amazon): preço, foto e nome pelo HTML da página.
+ * Procura primeiro o preço "a pagar" do bloco principal, para não pegar preço de outro vendedor ou de produto sugerido.
+ */
+function fromMarkup(html: string): Partial<ProductPage> {
+  const offscreen = (re: RegExp) => money(decodeEntities(html.match(re)?.[1] ?? ""));
+  const price =
+    offscreen(/apex-pricetopay-value[^>]*>\s*<span class="a-offscreen">([^<]+)</) ??
+    offscreen(/id="corePrice(?:Display_desktop)?_feature_div"[\s\S]{0,4000}?<span class="a-offscreen">([^<]+)</) ??
+    offscreen(/id="priceblock_(?:ourprice|dealprice)"[^>]*>([^<]+)</) ??
+    money(html.match(/"priceAmount":\s*([\d.]+)/)?.[1]);
+  const image =
+    html.match(/id="landingImage"[^>]*data-old-hires="(https:[^"]+)"/)?.[1] ||
+    html.match(/data-old-hires="(https:[^"]+)"[^>]*id="landingImage"/)?.[1] ||
+    html.match(/id="(?:landingImage|imgBlkFront)"[^>]*data-a-dynamic-image="\{&quot;(https:[^&]+)&quot;/)?.[1] ||
+    html.match(/id="landingImage"[^>]*src="(https:[^"]+)"/)?.[1] ||
+    null;
+  const title = html.match(/id="productTitle"[^>]*>([\s\S]*?)<\/span>/)?.[1];
+  const brand = html.match(/id="bylineInfo"[^>]*>(?:Marca:\s*|Visite a loja\s*)?([^<]{2,60})</)?.[1];
+  return {
+    price,
+    imageUrl: image,
+    name: title ? decodeEntities(title).replace(/\s+/g, " ").trim() || null : null,
+    brand: brand ? decodeEntities(brand).replace(/^(Marca:|Visite a loja)\s*/i, "").trim() || null : null,
+  };
+}
+
 export function parseProductPage(html: string, pageUrl: string): ProductPage {
   const ld = fromJsonLd(html);
+  const mk = fromMarkup(html);
   const meta = parseMetaTags(html);
   const title = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1];
-  const name = ld.name ?? meta["og:title"] ?? meta["twitter:title"] ?? (title ? decodeEntities(title).replace(/\s+/g, " ").trim() : null);
+  const name = ld.name ?? meta["og:title"] ?? meta["twitter:title"] ?? mk.name ?? (title ? decodeEntities(title).replace(/\s+/g, " ").trim() : null);
   const price =
     ld.price ??
     money(meta["product:price:amount"]) ??
     money(meta["og:price:amount"]) ??
     money(html.match(/itemprop=["']price["'][^>]*content=["']([^"']+)["']/i)?.[1]) ??
-    money(html.match(/content=["']([^"']+)["'][^>]*itemprop=["']price["']/i)?.[1]);
-  let imageUrl: string | null = ld.imageUrl ?? meta["og:image"] ?? meta["twitter:image"] ?? null;
+    money(html.match(/content=["']([^"']+)["'][^>]*itemprop=["']price["']/i)?.[1]) ??
+    mk.price ??
+    null;
+  let imageUrl: string | null = ld.imageUrl ?? meta["og:image"] ?? meta["twitter:image"] ?? mk.imageUrl ?? null;
   try {
     imageUrl = imageUrl ? new URL(imageUrl, pageUrl).toString() : null;
     if (imageUrl && !imageUrl.startsWith("https://")) imageUrl = null;
@@ -74,8 +104,8 @@ export function parseProductPage(html: string, pageUrl: string): ProductPage {
     imageUrl = null;
   }
   const host = new URL(pageUrl).hostname.replace(/^www\./, "");
-  const store = meta["og:site_name"]?.trim() || host;
-  return { name: name ? name.slice(0, 120) : null, price, imageUrl, brand: ld.brand ?? meta["product:brand"] ?? null, store: store.slice(0, 80) };
+  const store = meta["og:site_name"]?.trim() || storeName(host);
+  return { name: name ? name.slice(0, 120) : null, price, imageUrl, brand: ld.brand ?? meta["product:brand"] ?? mk.brand ?? null, store: store.slice(0, 80) };
 }
 
 const TRACKING = /^(utm_\w+|gclid|gclsrc|gbraid|wbraid|gad_\w+|fbclid|msclkid|partner_id|seller_id|srsltid|_gl|ref|ref_)$/i;
@@ -84,6 +114,9 @@ const TRACKING = /^(utm_\w+|gclid|gclsrc|gbraid|wbraid|gad_\w+|fbclid|msclkid|pa
 export function cleanProductUrl(raw: string): string {
   try {
     const u = new URL(raw);
+    // Amazon: o link curto /dp/CÓDIGO abre a mesma página e chama menos a atenção do bloqueio de robôs
+    const asin = /(^|\.)amazon\.[a-z.]+$/i.test(u.hostname) ? u.pathname.match(/\/(?:dp|gp\/product|gp\/aw\/d)\/([A-Z0-9]{10})(?:[/?]|$)/i)?.[1] : null;
+    if (asin) return `https://${u.hostname}/dp/${asin.toUpperCase()}`;
     for (const k of [...u.searchParams.keys()]) if (TRACKING.test(k)) u.searchParams.delete(k);
     u.hash = "";
     return u.toString().replace(/\?$/, "").replace(/\?&/, "?");
