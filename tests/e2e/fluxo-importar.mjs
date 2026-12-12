@@ -58,7 +58,7 @@ if ((await p.getByLabel("Setor de Tomate").inputValue()) === "") throw new Error
 await p.screenshot({ path: `${OUT}/importar-02-revisar.png` });
 await p.getByRole("button", { name: "Adicionar 5 itens" }).click();
 for (const n of ["Bananas", "Tomate", "Arroz", "Feijão", "Azeite"]) await p.getByRole("button", { name: new RegExp(`^${n}`) }).waitFor();
-if (await p.getByRole("button", { name: /^Alface/ }).count()) throw new Error("alface não deveria entrar");
+if (await p.getByRole("button", { name: /^(?:Marcar|Desmarcar) Alface/ }).count()) throw new Error("alface não deveria entrar");
 log("texto colado: 5 itens, setores pelos títulos, item marcado ficou de fora");
 
 // 2) Arquivo .docx
@@ -68,8 +68,8 @@ await p.getByLabel("Escolher arquivo da lista").setInputFiles(docx);
 await p.getByText("lista-teste.docx").waitFor();
 await p.getByRole("button", { name: "Revisar 2 itens" }).click();
 await p.getByRole("button", { name: "Adicionar 2 itens" }).click();
-await p.getByRole("button", { name: /^Detergente/ }).waitFor();
-await p.getByRole("region", { name: "Limpeza" }).getByRole("button", { name: /^Esponja/ }).waitFor();
+await p.getByRole("button", { name: /^(?:Marcar|Desmarcar) Detergente/ }).waitFor();
+await p.getByRole("region", { name: "Limpeza" }).getByRole("button", { name: /^(?:Marcar|Desmarcar) Esponja/ }).waitFor();
 await p.waitForTimeout(800);
 await p.screenshot({ path: `${OUT}/importar-03-lista.png`, fullPage: true });
 log("arquivo .docx importado no setor Limpeza");

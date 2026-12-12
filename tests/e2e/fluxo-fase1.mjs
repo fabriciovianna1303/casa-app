@@ -87,7 +87,7 @@ await a.getByRole("region", { name: "Mercearia" }).getByText("arroz").waitFor();
 await a.getByRole("region", { name: "Hortifrúti" }).getByText("banana").waitFor();
 await a.getByRole("region", { name: "Pet" }).getByText("ração do salem").waitFor();
 log("itens caem nos setores certos, na ordem do percurso");
-await a.getByRole("button", { name: /^banana/ }).click();
+await a.getByRole("button", { name: /^(?:Marcar|Desmarcar) banana/ }).click();
 await a.screenshot({ path: `${OUT}/04-lista.png`, fullPage: true });
 
 // 4. Convite
@@ -130,7 +130,7 @@ await a.getByRole("region", { name: "Matinais" }).getByText("café").waitFor({ t
 log(`item da esposa aparece no celular do Fabrício em ${Date.now() - t0} ms`);
 
 // 6. Registrar preço pago
-await a.getByRole("button", { name: /^arroz/ }).click();
+await a.getByRole("button", { name: /^(?:Marcar|Desmarcar) arroz/ }).click();
 await a.getByRole("button", { name: "Registrar preços" }).click();
 await a.getByLabel("Loja").selectOption({ label: "Tauste" });
 await a.getByTestId("purchase-row").filter({ hasText: "arroz" }).getByLabel("Preço da embalagem").fill("27,90");

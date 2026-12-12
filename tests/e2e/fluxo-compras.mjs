@@ -75,7 +75,7 @@ await p.getByTestId("list-total").getByText("R$ 75,14").waitFor();
 log("escolher produtos: Café entra na lista e o total vai para R$ 75,14");
 
 // Compra com marca, tamanho e quantidade (sugeridos do produto da loja)
-await p.getByRole("button", { name: /^arroz/i, pressed: false }).click();
+await p.getByRole("button", { name: /^(?:Marcar|Desmarcar) arroz/i, pressed: false }).click();
 await p.getByRole("button", { name: "Registrar preços" }).click();
 const row = p.getByTestId("purchase-row").filter({ hasText: "Arroz" });
 if ((await row.getByLabel("Marca").inputValue()) !== "Camil") throw new Error("marca não sugerida");
