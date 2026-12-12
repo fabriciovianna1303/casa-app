@@ -75,7 +75,7 @@ await p.getByLabel("Similares aceitas").blur();
 
 // Confiança: vincula a marca preferida
 const conf = p.getByTestId("store-confianca");
-await conf.getByRole("button", { name: "Vincular produto" }).click();
+// Sem produto vinculado, a busca da loja já abre sozinha
 const confResults = p.getByRole("list", { name: "Resultados no Confiança" });
 await confResults.getByText("Leite Longa Vida Integral Jussara 1 Litro").waitFor();
 await confResults.getByText("marca preferida").first().waitFor();
@@ -90,7 +90,6 @@ log("vincula o produto do Confiança e mostra preço, preço 'de', preço por li
 
 // Tauste: a marca preferida não existe, vincula similar aceita
 const tau = p.getByTestId("store-tauste");
-await tau.getByRole("button", { name: "Vincular produto" }).click();
 const tauResults = p.getByRole("list", { name: "Resultados no Tauste" });
 await tauResults.getByText("similar aceita").waitFor();
 await tauResults.getByRole("listitem").filter({ hasText: "Italac" }).getByRole("button", { name: "Vincular" }).click();
