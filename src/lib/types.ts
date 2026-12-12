@@ -54,3 +54,90 @@ export type Invite = {
   revoked_at: string | null;
   created_at: string;
 };
+
+export type Room = { id: string; household_id: string; name: string; icon: string | null; position: number };
+
+export type HomePriority = "precisa" | "quero" | "um_dia";
+
+export type HomeItem = {
+  id: string;
+  household_id: string;
+  room_id: string | null;
+  name: string;
+  priority: HomePriority;
+  estimated_price: number | null;
+  store_url: string | null;
+  photo_path: string | null;
+  note: string | null;
+  status: "a_comprar" | "comprado";
+  bought_at: string | null;
+  updated_at: string;
+  created_at: string;
+};
+
+export type Pet = {
+  id: string;
+  household_id: string;
+  name: string;
+  species: string;
+  breed: string | null;
+  sex: "macho" | "femea" | null;
+  birth_date: string | null;
+  microchip: string | null;
+  neutered: boolean | null;
+  vet_name: string | null;
+  vet_phone: string | null;
+  vet_notes: string | null;
+  photo_path: string | null;
+};
+
+export type PetEventKind = "vacina" | "vermifugo" | "antipulgas" | "exame" | "consulta" | "peso" | "outro";
+
+export type PetEvent = {
+  id: string;
+  household_id: string;
+  pet_id: string;
+  kind: PetEventKind;
+  title: string | null;
+  dose: string | null;
+  vet: string | null;
+  weight_kg: number | null;
+  notes: string | null;
+  attachment_path: string | null;
+  event_date: string;
+  next_date: string | null;
+  remind_days: number;
+  created_at: string;
+};
+
+export type PetReminder = {
+  event_id: string;
+  household_id: string;
+  pet_id: string;
+  pet_name: string;
+  kind: PetEventKind;
+  title: string | null;
+  event_date: string;
+  next_date: string;
+  remind_days: number;
+  remind_on: string;
+  due: boolean;
+  overdue: boolean;
+};
+
+export type PetPurchaseCategory = "racao" | "areia" | "petisco" | "remedio" | "outro";
+
+export type PetPurchase = {
+  id: string;
+  household_id: string;
+  pet_id: string | null;
+  category: PetPurchaseCategory;
+  item_name: string;
+  quantity: number | null;
+  unit: string | null;
+  price_paid: number | null;
+  store_name: string | null;
+  purchased_at: string;
+  lasts_days: number | null;
+  created_at: string;
+};

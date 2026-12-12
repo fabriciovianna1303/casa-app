@@ -1,5 +1,5 @@
-"use client";
-import { ComingSoon } from "@/components/page-header";
+import { HomeList } from "./home-list";
+
 export default function Page() {
-  return <ComingSoon title="Casa" phase="Fase 3" tone="sage" text="compras da casa por cômodo, com prioridade e total estimado." />;
+  return <HomeList />;
 }
