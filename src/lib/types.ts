@@ -248,3 +248,24 @@ export type Alert = {
   created_at: string;
 };
 export type AlertPrefs = { user_id: string; household_id: string; price: boolean; pet: boolean };
+
+export type GroceryList = {
+  id: string;
+  household_id: string;
+  name: string;
+  is_default: boolean;
+  position: number;
+  created_at: string;
+};
+
+/** Quem está em cada lista, com quantidade, unidade e marcação daquela lista. */
+export type GroceryListItem = {
+  list_id: string;
+  item_id: string;
+  household_id: string;
+  on_list: boolean;
+  checked: boolean;
+  checked_at: string | null;
+  quantity: number | null;
+  unit: string | null;
+};
