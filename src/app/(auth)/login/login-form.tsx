@@ -8,6 +8,9 @@ import { ptError } from "@/lib/errors";
 import { safeNext } from "@/lib/paths";
 import { GoogleButton } from "@/components/google-button";
 
+// Liga o botão do Google só depois de configurar o provedor no Supabase.
+const GOOGLE_ON = process.env.NEXT_PUBLIC_GOOGLE_LOGIN === "on";
+
 export function LoginForm() {
   const router = useRouter();
   const params = useSearchParams();
@@ -80,11 +83,14 @@ export function LoginForm() {
         ))}
       </div>
 
-      <GoogleButton next={next} onError={setError} />
-
-      <div className="flex items-center gap-3 text-xs text-muted">
-        <span className="h-px flex-1 bg-border" /> ou com e-mail <span className="h-px flex-1 bg-border" />
-      </div>
+      {GOOGLE_ON && (
+        <>
+          <GoogleButton next={next} onError={setError} />
+          <div className="flex items-center gap-3 text-xs text-muted">
+            <span className="h-px flex-1 bg-border" /> ou com e-mail <span className="h-px flex-1 bg-border" />
+          </div>
+        </>
+      )}
 
       <form onSubmit={submit} className="space-y-4">
         {mode === "cadastrar" && (
