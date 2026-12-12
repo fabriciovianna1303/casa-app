@@ -14,9 +14,12 @@ export function formatBRL(value: number) {
 export function parseDecimal(input: string): number | null {
   const s = input.trim().replace(/\s/g, "").replace(/^R\$/i, "");
   if (!s) return null;
-  const normalized = s.includes(",") ? s.replace(/\./g, "").replace(",", ".") : s;
+  // "1.299" ou "1.299.000" (sem vírgula) é milhar em português, não decimal
+  const thousands = !s.includes(",") && /^\d{1,3}(\.\d{3})+$/.test(s);
+  const normalized = s.includes(",") || thousands ? s.replace(/\./g, "").replace(",", ".") : s;
   const n = Number(normalized);
-  return Number.isFinite(n) ? n : null;
+  // Negativo ou texto inválido não vale como número
+  return Number.isFinite(n) && n >= 0 ? n : null;
 }
 
 export function formatQty(quantity: number | null, unit: string | null) {

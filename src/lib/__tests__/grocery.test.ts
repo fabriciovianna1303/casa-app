@@ -85,6 +85,11 @@ describe("helpers", () => {
     expect(parseDecimal("R$ 1.234,50")).toBe(1234.5);
     expect(parseDecimal("7.5")).toBe(7.5);
     expect(parseDecimal("")).toBeNull();
+    expect(parseDecimal("1.299")).toBe(1299);
+    expect(parseDecimal("1.299.000")).toBe(1299000);
+    expect(parseDecimal("1299.90")).toBe(1299.9);
+    expect(parseDecimal("-50")).toBeNull();
+    expect(parseDecimal("abc")).toBeNull();
   });
   it("safeNext bloqueia redirecionamento externo", () => {
     expect(safeNext("/convite/abc")).toBe("/convite/abc");

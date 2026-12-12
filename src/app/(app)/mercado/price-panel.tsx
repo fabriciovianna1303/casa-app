@@ -50,6 +50,7 @@ export function PricePanel({ item, last }: { item: GroceryItem; last: LastPurcha
   const [linking, setLinking] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [msg, setMsg] = useState("");
+  const [dismissed, setDismissed] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
   // Acompanha mudanças que chegam de fora (outro aparelho, vínculo automático) sem remontar o painel,
   // para não fechar uma busca aberta.
@@ -258,6 +259,8 @@ export function PricePanel({ item, last }: { item: GroceryItem; last: LastPurcha
         stores.map((s) => {
           const list = products.filter((p) => p.store_id === s.store_id);
           const locLabel = s.store.locations?.find((l) => l.id === s.location)?.label;
+          // Loja sem nenhum produto vinculado: já mostra o que ela tem, para escolher no primeiro cadastro
+          const searching = linking === s.store_id || (!list.length && !dismissed.has(s.store_id));
           return (
             <div key={s.store_id} className="space-y-2 rounded-2xl bg-surface p-3" data-testid={`store-${s.store_id}`}>
               <p className="flex items-center gap-2 text-sm">
@@ -270,13 +273,16 @@ export function PricePanel({ item, last }: { item: GroceryItem; last: LastPurcha
               ))}
               {!s.location ? (
                 <p className="text-xs text-muted">Escolha a unidade do {s.store.name} em Ajustes.</p>
-              ) : linking === s.store_id ? (
+              ) : searching ? (
                 <ProductSearch
                   item={item}
                   store={s}
                   preferred={preferred.trim() || null}
                   accepted={acceptedList}
-                  onCancel={() => setLinking(null)}
+                  onCancel={() => {
+                    setLinking(null);
+                    setDismissed((d) => new Set(d).add(s.store_id));
+                  }}
                   onLinked={async () => {
                     setLinking(null);
                     if (!monitored) {
@@ -288,7 +294,7 @@ export function PricePanel({ item, last }: { item: GroceryItem; last: LastPurcha
                 />
               ) : (
                 <button type="button" onClick={() => setLinking(s.store_id)} className="chip">
-                  <Link2 className="size-3.5" aria-hidden /> {list.length ? "Vincular outro produto" : "Vincular produto"}
+                  <Link2 className="size-3.5" aria-hidden /> {list.length ? "Ver outros produtos" : "Buscar produto"}
                 </button>
               )}
             </div>

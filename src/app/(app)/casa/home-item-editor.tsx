@@ -25,7 +25,8 @@ export function HomeItemEditor({
   item: HomeItem | null;
   rooms: Room[];
   defaultRoom: string | null;
-  onSave: (draft: HomeItemDraft) => Promise<void> | void;
+  /** Devolve a mensagem de erro (o painel fica aberto e mostra) ou nada se salvou. */
+  onSave: (draft: HomeItemDraft) => Promise<string | void> | string | void;
   onDelete?: () => void;
 }) {
   const [name, setName] = useState(item?.name ?? "");
@@ -36,6 +37,9 @@ export function HomeItemEditor({
   const [readAt, setReadAt] = useState(item?.price_read_at ?? null);
   const [reading, setReading] = useState(false);
   const [info, setInfo] = useState("");
+  const [saving, setSaving] = useState(false);
+  // Nome que veio de um link: um link novo pode trocá-lo; um nome digitado à mão fica como está
+  const [autoName, setAutoName] = useState<string | null>(null);
 
   async function readLink(target = url) {
     if (!target.trim()) return setMsg("Cole o link da página do produto.");
@@ -47,7 +51,10 @@ export function HomeItemEditor({
       const data = (await res.json()) as ReadLinkResponse | { message: string };
       if (!res.ok || !("product" in data)) return setMsg(("message" in data && data.message) || "Não deu para ler o link.");
       setUrl(data.url);
-      if (data.product.name && !name.trim()) setName(data.product.name);
+      if (data.product.name && (!name.trim() || name === autoName)) {
+        setName(data.product.name);
+        setAutoName(data.product.name);
+      }
       if (data.product.price != null) {
         setPrice(data.product.price.toFixed(2).replace(".", ","));
         setReadAt(data.readAt);
@@ -72,6 +79,10 @@ export function HomeItemEditor({
       className="space-y-4"
       onSubmit={async (e) => {
         e.preventDefault();
+        if (saving) return;
+        if (!name.trim()) return setMsg("Escreva o nome do item.");
+        if (price.trim() && parseDecimal(price) == null) return setMsg("Preço inválido. Use só números, como 1.299,90.");
+        setMsg("");
         const link = url.trim();
         const fixed = link && !/^https?:\/\//i.test(link) ? `https://${link}` : link;
         if (fixed) {
@@ -81,7 +92,8 @@ export function HomeItemEditor({
             return setMsg("Link inválido.");
           }
         }
-        await onSave({
+        setSaving(true);
+        const err = await onSave({
           name: name.trim(),
           room_id: room || null,
           priority,
@@ -93,17 +105,23 @@ export function HomeItemEditor({
           store_name: fixed ? storeName : null,
           price_read_at: fixed ? readAt : null,
         });
+        setSaving(false);
+        if (err) setMsg(err);
       }}
     >
       <div className="rounded-3xl bg-surface-2 p-3">
         <label htmlFor="hurl" className="label">Link do produto</label>
         <div className="flex gap-2">
           <input id="hurl" className="input min-w-0 flex-1 bg-surface" inputMode="url" placeholder="Cole o link da loja" value={url}
-            onChange={(e) => {
-              const v = e.target.value;
-              setUrl(v);
-              // Link colado de uma vez (não digitado letra a letra): lê preço e foto na hora
-              if (v.length - url.length > 8 && /^https?:\/\/\S+\.\S+/i.test(v.trim()) && !reading) readLink(v);
+            onChange={(e) => setUrl(e.target.value)}
+            onPaste={(e) => {
+              // Link colado (mesmo por cima de outro): lê nome, preço e foto na hora
+              const pasted = e.clipboardData.getData("text").trim();
+              if (/^https?:\/\/\S+\.\S+/i.test(pasted) && !reading) {
+                e.preventDefault();
+                setUrl(pasted);
+                readLink(pasted);
+              }
             }}
           />
           <button type="button" onClick={() => readLink()} disabled={reading || !url.trim()} className="btn-primary shrink-0 px-4">
@@ -114,7 +132,7 @@ export function HomeItemEditor({
       </div>
       <div>
         <label htmlFor="hname" className="label">O que comprar</label>
-        <input id="hname" className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="Ex.: cortina blackout" required autoFocus={!item} />
+        <input id="hname" className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="Ex.: cortina blackout" autoFocus={!item} />
       </div>
       <div>
         <label htmlFor="hroom" className="label">Cômodo</label>
@@ -163,7 +181,7 @@ export function HomeItemEditor({
       {msg && <p role="alert" className="text-sm text-danger">{msg}</p>}
       <div className="flex gap-2">
         {onDelete && <button type="button" onClick={onDelete} className="btn-secondary flex-1 text-danger">Apagar</button>}
-        <button type="submit" className="btn-primary flex-1">Salvar</button>
+        <button type="submit" className="btn-primary flex-1" disabled={saving}>{saving ? "Salvando…" : "Salvar"}</button>
       </div>
     </form>
   );
