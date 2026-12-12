@@ -1,0 +1,114 @@
+"use client";
+
+import { usePathname, useRouter } from "next/navigation";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import type { User } from "@supabase/supabase-js";
+import { createClient } from "@/lib/supabase/client";
+import type { Household, Membership, Role } from "@/lib/types";
+
+const KEY = "casa:household";
+
+type Ctx = {
+  user: User;
+  memberships: Membership[];
+  household: Household;
+  role: Role;
+  switchHousehold: (id: string) => void;
+  reload: () => Promise<void>;
+};
+
+const HouseholdContext = createContext<Ctx | null>(null);
+
+export function useHousehold() {
+  const ctx = useContext(HouseholdContext);
+  if (!ctx) throw new Error("useHousehold fora do HouseholdProvider");
+  return ctx;
+}
+
+export function rememberHousehold(id: string) {
+  try {
+    localStorage.setItem(KEY, id);
+  } catch {}
+}
+
+export function HouseholdProvider({ children }: { children: React.ReactNode }) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const [user, setUser] = useState<User | null>(null);
+  const [memberships, setMemberships] = useState<Membership[] | null>(null);
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const [error, setError] = useState("");
+
+  const load = useCallback(async () => {
+    const supabase = createClient();
+    const { data: auth } = await supabase.auth.getUser();
+    if (!auth.user) {
+      router.replace(`/login?next=${encodeURIComponent(pathname)}`);
+      return;
+    }
+    setUser(auth.user);
+    const { data, error } = await supabase
+      .from("members")
+      .select("role, household:households(id, name, city, state, cep, created_at)")
+      .eq("user_id", auth.user.id)
+      .order("created_at");
+    if (error) {
+      setError("Não foi possível carregar sua casa. Verifique a conexão.");
+      return;
+    }
+    const list = (data ?? []).filter((m) => m.household) as unknown as Membership[];
+    if (list.length === 0) {
+      router.replace("/onboarding");
+      return;
+    }
+    let saved: string | null = null;
+    try {
+      saved = localStorage.getItem(KEY);
+    } catch {}
+    const active = list.find((m) => m.household.id === saved) ?? list[0];
+    rememberHousehold(active.household.id);
+    setActiveId(active.household.id);
+    setMemberships(list);
+  }, [router, pathname]);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- busca assíncrona no Supabase
+    load();
+    // Só no primeiro carregamento; trocas de rota não recarregam a casa.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const value = useMemo<Ctx | null>(() => {
+    if (!user || !memberships || !activeId) return null;
+    const current = memberships.find((m) => m.household.id === activeId) ?? memberships[0];
+    return {
+      user,
+      memberships,
+      household: current.household,
+      role: current.role,
+      switchHousehold: (id: string) => {
+        rememberHousehold(id);
+        setActiveId(id);
+      },
+      reload: load,
+    };
+  }, [user, memberships, activeId, load]);
+
+  if (error) {
+    return (
+      <div className="flex min-h-dvh flex-col items-center justify-center gap-4 p-6 text-center">
+        <p>{error}</p>
+        <button className="btn-primary" onClick={() => { setError(""); load(); }}>Tentar de novo</button>
+      </div>
+    );
+  }
+  if (!value) {
+    return (
+      <div className="flex min-h-dvh items-center justify-center" aria-busy="true">
+        <div className="size-8 animate-spin rounded-full border-2 border-accent border-t-transparent" />
+        <span className="sr-only">Carregando…</span>
+      </div>
+    );
+  }
+  return <HouseholdContext.Provider value={value}>{children}</HouseholdContext.Provider>;
+}

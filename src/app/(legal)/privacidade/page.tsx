@@ -1,0 +1,16 @@
+export const metadata = { title: "Privacidade" };
+
+export default function Privacy() {
+  return (
+    <>
+      <h1>Política de privacidade</h1>
+      <p>Guardamos só o necessário para o app funcionar, de acordo com a LGPD.</p>
+      <h2>O que guardamos</h2>
+      <p>Seu nome e e-mail, as casas de que você participa e o que vocês cadastram nelas (listas, preços pagos, receitas, itens da casa e dados do pet).</p>
+      <h2>Quem vê</h2>
+      <p>Só as pessoas da mesma casa veem os dados dela. Não vendemos nem compartilhamos seus dados.</p>
+      <h2>Seus direitos</h2>
+      <p>Em Ajustes você pode exportar os dados da casa, sair de uma casa e apagar sua conta a qualquer momento.</p>
+    </>
+  );
+}
