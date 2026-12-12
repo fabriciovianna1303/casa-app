@@ -28,7 +28,9 @@ export async function POST(request: Request) {
   } catch (e) {
     if (e instanceof SafeFetchError && /respondeu (401|403|429|503)/.test(e.message)) {
       // A loja não deixa programas lerem a página (comum em Magazine Luiza, Amazon…): o nome sai do próprio link
-      const product = productFromUrl(link);
+      // O nome sai do link original, que costuma trazer o nome do produto (o link limpo da Amazon não traz)
+      const fromRaw = productFromUrl(raw);
+      const product = fromRaw.name ? fromRaw : productFromUrl(link);
       const r: ReadLinkResponse = {
         url: link,
         product,
