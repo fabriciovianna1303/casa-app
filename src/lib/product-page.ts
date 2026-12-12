@@ -73,7 +73,10 @@ function fromMarkup(html: string): Partial<ProductPage> {
     html.match(/id="landingImage"[^>]*src="(https:[^"]+)"/)?.[1] ||
     null;
   const title = html.match(/id="productTitle"[^>]*>([\s\S]*?)<\/span>/)?.[1];
-  const brand = html.match(/id="bylineInfo"[^>]*>(?:Marca:\s*|Visite a loja\s*)?([^<]{2,60})</)?.[1];
+  // Linha "Marca" da tabela de detalhes; senão o link "Visite a loja X" / "Marca: X"
+  const brand =
+    html.match(/po-brand"[\s\S]{0,400}?po-break-word">\s*([^<]{1,60}?)\s*</)?.[1] ??
+    html.match(/id="bylineInfo"[^>]*>\s*([^<]{2,120}?)\s*</)?.[1];
   return {
     price,
     imageUrl: image,
@@ -164,5 +167,6 @@ function storeName(host: string) {
     "shopee.com.br": "Shopee",
   };
   const h = host.replace(/^www\./, "");
-  return known[h] ?? Object.entries(known).find(([k]) => h.endsWith(`.${k}`))?.[1] ?? h;
+  const found = known[h] ?? Object.entries(known).find(([k]) => h.endsWith(`.${k}`))?.[1];
+  return found ?? h;
 }

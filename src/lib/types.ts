@@ -132,6 +132,8 @@ export type HomeItem = {
   status: "a_comprar" | "comprado";
   bought_at: string | null;
   store_name?: string | null;
+  /** Marca (ex.: Brastemp); o nome guarda o modelo. */
+  brand?: string | null;
   /** Quando o preço foi lido no link da loja. */
   price_read_at?: string | null;
   updated_at: string;
