@@ -11,6 +11,7 @@ import type { HomeItem, Room } from "@/lib/types";
 import { useHousehold } from "@/components/household-provider";
 import { PageHeader } from "@/components/page-header";
 import { Sheet } from "@/components/sheet";
+import { Masonry } from "@/components/masonry";
 import { AttachmentPreview } from "@/components/attachment-field";
 import { removeAttachment } from "@/lib/attachments";
 import { HomeItemEditor, type HomeItemDraft } from "./home-item-editor";
@@ -187,8 +188,11 @@ function HomeListInner() {
                 ))}
               </div>
             )}
-            <div className="grid items-start gap-3 md:grid-cols-2">
-              {visible.filter((g) => g.items.length > 0).map((g) => (
+            <Masonry
+              items={visible.filter((g) => g.items.length > 0)}
+              getKey={(g) => g.room?.id ?? "none"}
+              weight={(g) => g.items.length + 1.5}
+              render={(g) => (
                 <section key={g.room?.id ?? "none"} className="card p-2" aria-label={g.room?.name ?? "Sem cômodo"}>
                   <h2 className="flex items-center gap-2 px-3 pt-3 pb-2">
                     <span aria-hidden>{g.room?.icon ?? "📦"}</span>
@@ -235,8 +239,8 @@ function HomeListInner() {
                     </ul>
                   )}
                 </section>
-              ))}
-            </div>
+              )}
+            />
 
             {bought.length > 0 && (
               <details className="card p-2">

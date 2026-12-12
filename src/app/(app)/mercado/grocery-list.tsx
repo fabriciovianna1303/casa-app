@@ -28,6 +28,7 @@ import {
 import { useHousehold } from "@/components/household-provider";
 import { PageHeader } from "@/components/page-header";
 import { Sheet } from "@/components/sheet";
+import { Masonry } from "@/components/masonry";
 import { ItemEditor } from "./item-editor";
 import { StaplesPicker } from "./staples-picker";
 import { ProductPicker } from "./product-picker";
@@ -488,8 +489,11 @@ function GroceryListInner() {
                 <button onClick={clearChecked} className="btn min-h-10 border border-[#141414]/20">Limpar comprados</button>
               </div>
             )}
-            <div className="grid items-start gap-3 md:grid-cols-2">
-              {groups.map(({ section, items: list }) => (
+            <Masonry
+              items={groups}
+              getKey={(g) => g.section?.id ?? "none"}
+              weight={(g) => g.items.length + 1.5}
+              render={({ section, items: list }) => (
                 <section key={section?.id ?? "none"} className="card p-2" aria-label={section?.name ?? "Sem setor"}>
                   <h2 className="flex items-center gap-2 px-3 pt-3 pb-2">
                     <span
@@ -552,8 +556,8 @@ function GroceryListInner() {
                     ))}
                   </ul>
                 </section>
-              ))}
-            </div>
+              )}
+            />
           </>
         )}
       </div>
