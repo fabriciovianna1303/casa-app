@@ -132,7 +132,7 @@ log(`item da esposa aparece no celular do Fabrício em ${Date.now() - t0} ms`);
 // 6. Registrar preço pago
 await a.getByRole("button", { name: /^arroz/ }).click();
 await a.getByRole("button", { name: "Registrar preços" }).click();
-await a.getByRole("textbox", { name: "arroz" }).fill("27,90");
+await a.getByTestId("purchase-row").filter({ hasText: "arroz" }).getByLabel("Preço da embalagem").fill("27,90");
 await a.screenshot({ path: `${OUT}/07-preco-pago.png` });
 await a.getByRole("button", { name: "Salvar e limpar" }).click();
 await a.getByText(/removidos da lista/).waitFor();

@@ -54,7 +54,7 @@ describe("porções e medidas", () => {
     expect(formatAmount(1.25, "kg")).toBe("1,3");
   });
   it("texto do ingrediente", () => {
-    expect(ingredientText(2, "xícara", "farinha de trigo", null)).toBe("2 xícara de farinha de trigo");
+    expect(ingredientText(2, "xícara", "farinha de trigo", null)).toBe("2 xícaras de farinha de trigo");
     expect(ingredientText(3, null, "ovos", null)).toBe("3 ovos");
     expect(ingredientText(null, null, "sal", "a gosto")).toBe("sal (a gosto)");
   });
@@ -72,5 +72,17 @@ describe("busca", () => {
   });
   it("tags mais usadas", () => {
     expect(topTags([...recipes, r("4", "x", ["doce"])])[0]).toBe("doce");
+  });
+});
+
+describe("unidade no plural", () => {
+  it("pluraliza palavras e mantém abreviações", async () => {
+    const { pluralUnit, ingredientText } = await import("../recipes/scale");
+    expect(pluralUnit("pacote", 3)).toBe("pacotes");
+    expect(pluralUnit("colher de sopa", 4)).toBe("colheres de sopa");
+    expect(pluralUnit("xícara", 2)).toBe("xícaras");
+    expect(pluralUnit("g", 300)).toBe("g");
+    expect(pluralUnit("lata", 1)).toBe("lata");
+    expect(ingredientText(3, "pacote", "biscoito maisena", null)).toBe("3 pacotes de biscoito maisena");
   });
 });

@@ -3,10 +3,15 @@
 import { useState } from "react";
 import { AttachmentField } from "@/components/attachment-field";
 import { parseDecimal } from "@/lib/format";
+
+const formatDateTime = (iso: string) =>
+  new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
 import { PRIORITIES } from "@/lib/home";
+import { Link2 } from "lucide-react";
+import type { ReadLinkResponse } from "@/app/api/casa/ler-link/route";
 import type { HomeItem, HomePriority, Room } from "@/lib/types";
 
-export type HomeItemDraft = Pick<HomeItem, "name" | "room_id" | "priority" | "estimated_price" | "store_url" | "photo_path" | "note" | "status">;
+export type HomeItemDraft = Pick<HomeItem, "name" | "room_id" | "priority" | "estimated_price" | "store_url" | "photo_path" | "note" | "status" | "store_name" | "price_read_at">;
 
 export function HomeItemEditor({
   householdId,
@@ -26,7 +31,36 @@ export function HomeItemEditor({
   const [name, setName] = useState(item?.name ?? "");
   const [room, setRoom] = useState(item?.room_id ?? defaultRoom ?? "");
   const [priority, setPriority] = useState<HomePriority>(item?.priority ?? "quero");
-  const [price, setPrice] = useState(item?.estimated_price != null ? String(item.estimated_price).replace(".", ",") : "");
+  const [price, setPrice] = useState(item?.estimated_price != null ? Number(item.estimated_price).toFixed(2).replace(".", ",") : "");
+  const [storeName, setStoreName] = useState(item?.store_name ?? null);
+  const [readAt, setReadAt] = useState(item?.price_read_at ?? null);
+  const [reading, setReading] = useState(false);
+  const [info, setInfo] = useState("");
+
+  async function readLink() {
+    if (!url.trim()) return setMsg("Cole o link da página do produto.");
+    setReading(true);
+    setMsg("");
+    setInfo("");
+    try {
+      const res = await fetch("/api/casa/ler-link", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ householdId, url }) });
+      const data = (await res.json()) as ReadLinkResponse | { message: string };
+      if (!res.ok || !("product" in data)) return setMsg(("message" in data && data.message) || "Não deu para ler o link.");
+      setUrl(data.url);
+      if (data.product.name && !name.trim()) setName(data.product.name);
+      if (data.product.price != null) {
+        setPrice(data.product.price.toFixed(2).replace(".", ","));
+        setReadAt(data.readAt);
+      }
+      setStoreName(data.product.store);
+      if (data.photoPath) setPhoto(data.photoPath);
+      setInfo(data.message ?? `Lido em ${data.product.store ?? "loja"}${data.product.brand ? ` · marca ${data.product.brand}` : ""}.`);
+    } catch {
+      setMsg("Sem conexão para ler o link agora.");
+    } finally {
+      setReading(false);
+    }
+  }
   const [url, setUrl] = useState(item?.store_url ?? "");
   const [photo, setPhoto] = useState(item?.photo_path ?? null);
   const [note, setNote] = useState(item?.note ?? "");
@@ -56,9 +90,21 @@ export function HomeItemEditor({
           photo_path: photo,
           note: note.trim() || null,
           status: bought ? "comprado" : "a_comprar",
+          store_name: fixed ? storeName : null,
+          price_read_at: fixed ? readAt : null,
         });
       }}
     >
+      <div className="rounded-3xl bg-surface-2 p-3">
+        <label htmlFor="hurl" className="label">Link do produto</label>
+        <div className="flex gap-2">
+          <input id="hurl" className="input min-w-0 flex-1 bg-surface" inputMode="url" placeholder="Cole o link da loja" value={url} onChange={(e) => setUrl(e.target.value)} />
+          <button type="button" onClick={readLink} disabled={reading || !url.trim()} className="btn-primary shrink-0 px-4">
+            <Link2 className="size-4" aria-hidden /> {reading ? "Lendo…" : "Ler"}
+          </button>
+        </div>
+        <p className="mt-1.5 text-xs text-muted" aria-live="polite">{info || "O app preenche nome, preço e foto da página e guarda a data da leitura."}</p>
+      </div>
       <div>
         <label htmlFor="hname" className="label">O que comprar</label>
         <input id="hname" className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="Ex.: cortina blackout" required autoFocus={!item} />
@@ -87,21 +133,20 @@ export function HomeItemEditor({
           ))}
         </div>
       </fieldset>
-      <div className="grid grid-cols-2 gap-3">
-        <div>
-          <label htmlFor="hprice" className="label">Preço estimado</label>
-          <input id="hprice" className="input" inputMode="decimal" placeholder="R$ 0,00" value={price} onChange={(e) => setPrice(e.target.value)} />
+      <div>
+        <label htmlFor="hprice" className="label">Preço estimado</label>
+        <div className="relative">
+          <span className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-sm text-muted">R$</span>
+          <input id="hprice" className="input pl-11" inputMode="decimal" placeholder="0,00" value={price} onChange={(e) => { setPrice(e.target.value); setReadAt(null); }} />
         </div>
-        <div>
-          <label htmlFor="hurl" className="label">Link da loja</label>
-          <input id="hurl" className="input" inputMode="url" placeholder="https://…" value={url} onChange={(e) => setUrl(e.target.value)} />
-        </div>
+        {readAt && <p className="mt-1.5 text-xs text-muted" data-testid="price-read-at">Preço lido no link em {formatDateTime(readAt)}{storeName ? ` · ${storeName}` : ""}</p>}
       </div>
       <AttachmentField householdId={householdId} folder="casa" value={photo} onChange={setPhoto} label="Foto" accept="image/*" />
       <div>
         <label htmlFor="hnote" className="label">Observação</label>
         <input id="hnote" className="input" placeholder="Medidas, cor, modelo…" value={note} onChange={(e) => setNote(e.target.value)} />
       </div>
+      {item && <p className="text-xs text-muted">Adicionado em {formatDateTime(item.created_at)}</p>}
       {item && (
         <label className="flex min-h-11 items-center gap-3">
           <input type="checkbox" className="size-5 accent-[var(--foreground)]" checked={bought} onChange={(e) => setBought(e.target.checked)} />

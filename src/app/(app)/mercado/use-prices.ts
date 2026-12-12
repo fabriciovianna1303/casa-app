@@ -2,15 +2,23 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { comparePaid, lowest, type Comparison } from "@/lib/prices";
+import { comparePaid, lowest, parsePack, type Comparison, type Pack } from "@/lib/prices";
 import type { Store, StoreProduct } from "@/lib/types";
 
 export type ItemPrices = {
   products: StoreProduct[];
   best: StoreProduct | null;
-  paid: { price: number; at: string; store: string | null } | null;
+  paid: { price: number; at: string; store: string | null; brand: string | null; pack: Pack | null } | null;
   comparison: Comparison | null;
 };
+
+/** Compara por kg/L quando os dois lados têm o tamanho da embalagem na mesma medida; senão, preço da embalagem. */
+function compareToPaid(best: StoreProduct | null, pd: ItemPrices["paid"]) {
+  if (best?.last_price == null || !pd) return null;
+  const bp = best.pack_qty && best.pack_unit ? { qty: Number(best.pack_qty), unit: best.pack_unit } : parsePack(best.name);
+  if (bp && pd.pack && bp.unit === pd.pack.unit) return comparePaid(Number(best.last_price) / bp.qty, pd.price / pd.pack.qty);
+  return comparePaid(Number(best.last_price), pd.price);
+}
 
 /** Preços atuais vinculados a cada item da casa + último preço pago. */
 export function usePrices(householdId: string) {
@@ -23,7 +31,7 @@ export function usePrices(householdId: string) {
       supabase.from("store_products").select("*").eq("household_id", householdId),
       supabase
         .from("purchases")
-        .select("item_id, price_paid, purchased_at, store_name")
+        .select("item_id, price_paid, purchased_at, store_name, brand, pack_qty, pack_unit")
         .eq("household_id", householdId)
         .not("item_id", "is", null)
         .order("purchased_at", { ascending: false })
@@ -34,7 +42,14 @@ export function usePrices(householdId: string) {
     if (sp.error) return; // sem internet: a lista segue sem preços
     const paid = new Map<string, ItemPrices["paid"]>();
     for (const p of pu.data ?? []) {
-      if (!paid.has(p.item_id)) paid.set(p.item_id, { price: Number(p.price_paid), at: p.purchased_at, store: p.store_name });
+      if (!paid.has(p.item_id))
+        paid.set(p.item_id, {
+          price: Number(p.price_paid),
+          at: p.purchased_at,
+          store: p.store_name,
+          brand: p.brand ?? null,
+          pack: p.pack_qty && p.pack_unit ? { qty: Number(p.pack_qty), unit: p.pack_unit as Pack["unit"] } : null,
+        });
     }
     const grouped = new Map<string, StoreProduct[]>();
     for (const p of (sp.data ?? []) as StoreProduct[]) grouped.set(p.item_id, [...(grouped.get(p.item_id) ?? []), p]);
@@ -42,7 +57,7 @@ export function usePrices(householdId: string) {
     for (const [itemId, products] of grouped) {
       const best = lowest(products);
       const pd = paid.get(itemId) ?? null;
-      next.set(itemId, { products, best, paid: pd, comparison: comparePaid(best?.last_price == null ? null : Number(best.last_price), pd?.price) });
+      next.set(itemId, { products, best, paid: pd, comparison: compareToPaid(best, pd) });
     }
     // itens só com preço pago também aparecem no painel
     for (const [itemId, pd] of paid) if (!next.has(itemId)) next.set(itemId, { products: [], best: null, paid: pd, comparison: null });

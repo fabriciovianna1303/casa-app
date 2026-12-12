@@ -64,7 +64,7 @@ npm run build && GEMINI_API_KEY=teste GEMINI_BASE_URL=http://127.0.0.1:4010 npm 
 
 Cole o link (Instagram, TikTok, YouTube) ou a legenda. O servidor busca o texto público do post e a IA (Gemini, do Google) monta a receita para você revisar antes de salvar. Limite de 30 leituras por casa a cada 24 h.
 
-A leitura da receita usa a API do Gemini (plano grátis do Google AI Studio, modelo `gemini-3.8-flash`; troque com `GEMINI_MODEL`). Para ligar em produção, crie uma chave em aistudio.google.com (Get API key) e coloque em Vercel > Settings > Environment Variables como `GEMINI_API_KEY`, depois publique de novo. Sem ela, o app abre o formulário para digitar a receita. No plano grátis o Google pode usar o texto enviado (a legenda pública do post) para melhorar os produtos dele.
+A leitura da receita usa a API do Gemini (modelo `gemini-3.8-flash`, com `gemini-3.6-flash` e `gemini-3.5-flash-lite` de reserva quando o principal está sobrecarregado; troque o principal com `GEMINI_MODEL`). A chave fica em Vercel > Settings > Environment Variables como `GEMINI_API_KEY` (projeto do Google AI Studio com faturamento ativo). Sem ela, o app abre o formulário para digitar a receita.
 
 ## Preços (Fase 5)
 

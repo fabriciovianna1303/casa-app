@@ -1,0 +1,79 @@
+/** Lê nome, preço, imagem, marca e loja de uma página de produto (JSON-LD Product, metatags og:/product:). Código puro. */
+import { decodeEntities, parseMetaTags } from "./recipes/sources";
+
+export type ProductPage = { name: string | null; price: number | null; imageUrl: string | null; brand: string | null; store: string | null };
+
+const money = (v: unknown): number | null => {
+  if (v == null) return null;
+  let s = String(v).trim().replace(/[^\d.,]/g, "");
+  if (!s) return null;
+  // "1.299,90" (pt-BR) ou "1299.90" / "1,299.90" (en)
+  if (s.includes(",") && (!s.includes(".") || s.lastIndexOf(",") > s.lastIndexOf("."))) s = s.replace(/\./g, "").replace(",", ".");
+  else s = s.replace(/,/g, "");
+  const n = Number(s);
+  return Number.isFinite(n) && n > 0 && n < 10_000_000 ? Math.round(n * 100) / 100 : null;
+};
+
+type Json = Record<string, unknown>;
+function* walk(node: unknown): Generator<Json> {
+  if (Array.isArray(node)) for (const n of node) yield* walk(n);
+  else if (node && typeof node === "object") {
+    yield node as Json;
+    const o = node as Json;
+    if (o["@graph"]) yield* walk(o["@graph"]);
+  }
+}
+const isProduct = (o: Json) => {
+  const t = o["@type"];
+  return t === "Product" || (Array.isArray(t) && t.includes("Product"));
+};
+const first = (v: unknown): unknown => (Array.isArray(v) ? v[0] : v);
+const str = (v: unknown): string | null => {
+  const x = first(v);
+  if (typeof x === "string") return decodeEntities(x).trim() || null;
+  if (x && typeof x === "object" && typeof (x as Json).name === "string") return ((x as Json).name as string).trim() || null;
+  if (x && typeof x === "object" && typeof (x as Json).url === "string") return (x as Json).url as string;
+  return null;
+};
+
+function fromJsonLd(html: string): Partial<ProductPage> {
+  for (const m of html.matchAll(/<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)) {
+    let data: unknown;
+    try {
+      data = JSON.parse(m[1].trim());
+    } catch {
+      continue;
+    }
+    for (const o of walk(data)) {
+      if (!isProduct(o)) continue;
+      const offers = [...walk(o.offers)];
+      let price: number | null = null;
+      for (const of of offers) price ??= money(of.price) ?? money(of.lowPrice) ?? money((first(of.priceSpecification) as Json | undefined)?.price);
+      return { name: str(o.name), price, imageUrl: str(o.image), brand: str(o.brand) };
+    }
+  }
+  return {};
+}
+
+export function parseProductPage(html: string, pageUrl: string): ProductPage {
+  const ld = fromJsonLd(html);
+  const meta = parseMetaTags(html);
+  const title = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1];
+  const name = ld.name ?? meta["og:title"] ?? meta["twitter:title"] ?? (title ? decodeEntities(title).replace(/\s+/g, " ").trim() : null);
+  const price =
+    ld.price ??
+    money(meta["product:price:amount"]) ??
+    money(meta["og:price:amount"]) ??
+    money(html.match(/itemprop=["']price["'][^>]*content=["']([^"']+)["']/i)?.[1]) ??
+    money(html.match(/content=["']([^"']+)["'][^>]*itemprop=["']price["']/i)?.[1]);
+  let imageUrl: string | null = ld.imageUrl ?? meta["og:image"] ?? meta["twitter:image"] ?? null;
+  try {
+    imageUrl = imageUrl ? new URL(imageUrl, pageUrl).toString() : null;
+    if (imageUrl && !imageUrl.startsWith("https://")) imageUrl = null;
+  } catch {
+    imageUrl = null;
+  }
+  const host = new URL(pageUrl).hostname.replace(/^www\./, "");
+  const store = meta["og:site_name"]?.trim() || host;
+  return { name: name ? name.slice(0, 120) : null, price, imageUrl, brand: ld.brand ?? meta["product:brand"] ?? null, store: store.slice(0, 80) };
+}

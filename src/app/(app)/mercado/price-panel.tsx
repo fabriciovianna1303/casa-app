@@ -51,6 +51,14 @@ export function PricePanel({ item, last }: { item: GroceryItem; last: LastPurcha
   const [refreshing, setRefreshing] = useState(false);
   const [msg, setMsg] = useState("");
   const [loading, setLoading] = useState(true);
+  // Acompanha mudanças que chegam de fora (outro aparelho, vínculo automático) sem remontar o painel,
+  // para não fechar uma busca aberta.
+  const [seen, setSeen] = useState({ monitored: item.monitored, auto: item.auto_price });
+  if (seen.monitored !== item.monitored || seen.auto !== item.auto_price) {
+    setSeen({ monitored: item.monitored, auto: item.auto_price });
+    setMonitored(!!item.monitored);
+    setAutoPrice(item.auto_price !== false);
+  }
   const refreshedOnce = useRef(false);
 
   const load = useCallback(async () => {
