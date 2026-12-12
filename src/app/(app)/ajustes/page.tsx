@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { Copy, LogOut, Share2, Trash2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { clearLocalData } from "@/lib/offline-list";
 import { ptError } from "@/lib/errors";
 import { formatDate } from "@/lib/format";
 import { useHousehold } from "@/components/household-provider";
@@ -143,6 +144,7 @@ function Settings() {
     const { error } = await supabase.rpc("delete_my_account");
     if (error) return setMsg(ptError(error));
     await supabase.auth.signOut();
+    clearLocalData();
     window.location.href = "/login";
   }
 
@@ -228,7 +230,7 @@ function Settings() {
             <p className="px-4 py-3 text-sm text-muted">{user.email}</p>
             <Link href="/onboarding" className="flex min-h-12 items-center px-4 text-sm">Criar outra casa</Link>
             <button onClick={exportData} className="flex min-h-12 w-full items-center px-4 text-left text-sm">Exportar dados da casa (JSON)</button>
-            <form action="/auth/sair" method="post">
+            <form action="/auth/sair" method="post" onSubmit={clearLocalData}>
               <button className="flex min-h-12 w-full items-center gap-2 px-4 text-left text-sm"><LogOut className="size-4" aria-hidden /> Sair</button>
             </form>
           </div>

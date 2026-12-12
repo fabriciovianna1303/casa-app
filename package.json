@@ -10,7 +10,7 @@
     "test": "vitest run src",
     "test:db": "vitest run tests",
     "typecheck": "tsc --noEmit",
-    "test:e2e": "node tests/e2e/fluxo-fase1.mjs"
+    "test:e2e": "node tests/e2e/fluxo-fase1.mjs && node tests/e2e/fluxo-offline.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

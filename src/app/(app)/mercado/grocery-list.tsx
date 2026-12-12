@@ -1,12 +1,27 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Check, ListChecks, MoreHorizontal, Pin, Plus, Receipt, Rows3 } from "lucide-react";
+import { Check, CloudOff, ListChecks, MoreHorizontal, Pin, Plus, Receipt, RefreshCw, Rows3 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { ptError } from "@/lib/errors";
 import { formatQty } from "@/lib/format";
 import { groupBySection, guessSection, parseQuickAdd, sectionTone } from "@/lib/grocery";
 import type { GroceryItem, GrocerySection } from "@/lib/types";
+import {
+  applyOp,
+  applyOps,
+  enqueue,
+  flushQueue,
+  isNetworkError,
+  isTempId,
+  loadQueue,
+  loadSnapshot,
+  newTempId,
+  saveQueue,
+  saveSnapshot,
+  type ItemPatch,
+  type ListOp,
+} from "@/lib/offline-list";
 import { useHousehold } from "@/components/household-provider";
 import { PageHeader } from "@/components/page-header";
 import { Sheet } from "@/components/sheet";
@@ -34,17 +49,128 @@ function GroceryListInner() {
   const [undo, setUndo] = useState<{ label: string; run: () => void } | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
+  const [online, setOnline] = useState(true);
+  const [pending, setPending] = useState(0);
+  const [syncing, setSyncing] = useState(false);
+  const flushing = useRef(false);
+
   const load = useCallback(async () => {
     const supabase = createClient();
     const [s, i] = await Promise.all([
       supabase.from("grocery_sections").select("*").eq("household_id", household.id).order("position"),
       supabase.from("grocery_items").select("*").eq("household_id", household.id),
     ]);
-    if (s.error || i.error) setError(ptError(s.error ?? i.error));
+    const err = s.error ?? i.error;
+    if (err) {
+      // Sem internet: continua com a cópia guardada no aparelho
+      if (isNetworkError(err)) setOnline(false);
+      else setError(ptError(err));
+      setLoading(false);
+      return;
+    }
     setSections((s.data ?? []) as GrocerySection[]);
-    setItems((i.data ?? []) as GroceryItem[]);
+    // Mudanças ainda não enviadas continuam valendo por cima do que veio do servidor
+    setItems(applyOps((i.data ?? []) as GroceryItem[], loadQueue(household.id), household.id));
     setLoading(false);
   }, [household.id]);
+
+  /** Envia a fila de mudanças feitas sem internet. */
+  const flush = useCallback(async () => {
+    if (flushing.current) return;
+    const queue = loadQueue(household.id);
+    setPending(queue.length);
+    if (!queue.length) return;
+    flushing.current = true;
+    setSyncing(true);
+    const supabase = createClient();
+    try {
+      const result = await flushQueue(queue, {
+        add: async (op) => {
+          const { data, error } = await supabase.rpc("add_grocery_item", {
+            p_household: household.id,
+            p_name: op.name,
+            p_section: op.sectionId,
+            p_quantity: op.quantity,
+            p_unit: op.unit,
+          });
+          return { row: (data ?? undefined) as GroceryItem | undefined, error: error ?? undefined };
+        },
+        update: async (ids, patch) => {
+          const { error } = await supabase.from("grocery_items").update(patch).in("id", ids);
+          return { error: error ?? undefined };
+        },
+      });
+      // A fila pode ter crescido enquanto enviava: guarda o que sobrou + o que chegou depois
+      const latest = loadQueue(household.id);
+      const rest = [...result.remaining, ...latest.slice(queue.length)];
+      saveQueue(household.id, rest);
+      setPending(rest.length);
+      setOnline(result.remaining.length === 0);
+      if (result.created.length || result.errors.length) {
+        const map = new Map(result.created.map((c) => [c.tempId, c.row]));
+        setItems((prev) => {
+          const seen = new Set<string>();
+          return prev
+            .map((x) => map.get(x.id) ?? x)
+            .filter((x) => (seen.has(x.id) ? false : (seen.add(x.id), true)))
+            .filter((x) => !(result.errors.length && isTempId(x.id) && !rest.some((op) => op.kind === "add" && op.targetId === x.id)));
+        });
+      }
+      if (result.errors.length) {
+        setError(ptError(result.errors[0]));
+        load();
+      }
+    } finally {
+      flushing.current = false;
+      setSyncing(false);
+    }
+  }, [household.id, load]);
+
+  /** Toda mudança na lista passa por aqui: aparece na hora e vai para a fila de envio. */
+  const mutate = useCallback(
+    (op: ListOp) => {
+      setItems((prev) => applyOp(prev, op, household.id));
+      const queue = enqueue(loadQueue(household.id), op);
+      saveQueue(household.id, queue);
+      setPending(queue.length);
+      flush();
+    },
+    [household.id, flush],
+  );
+
+  // Abre na hora com a cópia guardada no aparelho
+  useEffect(() => {
+    const snap = loadSnapshot(household.id);
+    if (!snap) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- leitura do localStorage antes da rede
+    setSections(snap.sections);
+    setItems(applyOps(snap.items, loadQueue(household.id), household.id));
+    setLoading(false);
+  }, [household.id]);
+
+  // Guarda a lista no aparelho a cada mudança
+  useEffect(() => {
+    if (loading) return;
+    saveSnapshot(household.id, { sections, items, savedAt: new Date().toISOString() });
+  }, [household.id, loading, sections, items]);
+
+  // Volta da internet: envia a fila e recarrega
+  useEffect(() => {
+    const goOnline = () => {
+      setOnline(true);
+      flush().then(load);
+    };
+    const goOffline = () => setOnline(false);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- estado inicial da conexão
+    setOnline(navigator.onLine);
+    flush();
+    window.addEventListener("online", goOnline);
+    window.addEventListener("offline", goOffline);
+    return () => {
+      window.removeEventListener("online", goOnline);
+      window.removeEventListener("offline", goOffline);
+    };
+  }, [flush, load]);
 
   // Carga inicial + tempo real entre os membros da casa
   useEffect(() => {
@@ -58,13 +184,14 @@ function GroceryListInner() {
         { event: "*", schema: "public", table: "grocery_items", filter: `household_id=eq.${household.id}` },
         (payload) => {
           setItems((prev) => {
-            if (payload.eventType === "DELETE") return prev.filter((x) => x.id !== (payload.old as GroceryItem).id);
-            const row = payload.new as GroceryItem;
-            const idx = prev.findIndex((x) => x.id === row.id);
-            if (idx === -1) return [...prev, row];
-            const copy = prev.slice();
-            copy[idx] = row;
-            return copy;
+            let next: GroceryItem[];
+            if (payload.eventType === "DELETE") next = prev.filter((x) => x.id !== (payload.old as GroceryItem).id);
+            else {
+              const row = payload.new as GroceryItem;
+              const idx = prev.findIndex((x) => x.id === row.id);
+              next = idx === -1 ? [...prev, row] : prev.map((x, i) => (i === idx ? row : x));
+            }
+            return applyOps(next, loadQueue(household.id), household.id);
           });
         },
       )
@@ -74,13 +201,13 @@ function GroceryListInner() {
         () => load(),
       )
       .subscribe();
-    const onFocus = () => document.visibilityState === "visible" && load();
+    const onFocus = () => document.visibilityState === "visible" && flush().then(load);
     document.addEventListener("visibilitychange", onFocus);
     return () => {
       supabase.removeChannel(channel);
       document.removeEventListener("visibilitychange", onFocus);
     };
-  }, [household.id, load]);
+  }, [household.id, load, flush]);
 
   const groups = useMemo(() => groupBySection(items, sections), [items, sections]);
   const onList = items.filter((i) => i.on_list);
@@ -100,31 +227,14 @@ function GroceryListInner() {
   const guessed = remembered?.section_id ?? guessSection(parsed.name, sections);
   const effectiveSection = sectionChoice || guessed || "";
 
-  function patchLocal(id: string, patch: Partial<GroceryItem>) {
-    setItems((prev) => prev.map((x) => (x.id === id ? { ...x, ...patch } : x)));
+  function update(id: string, patch: ItemPatch) {
+    mutate({ kind: "update", ids: [id], patch });
   }
 
-  async function update(id: string, patch: Partial<GroceryItem>) {
-    patchLocal(id, patch);
-    const { error } = await createClient().from("grocery_items").update(patch).eq("id", id);
-    if (error) {
-      setError(ptError(error));
-      load();
-    }
-  }
-
-  async function add(name: string, quantity: number | null, unit: string | null, sectionId: string | null) {
+  function add(name: string, quantity: number | null, unit: string | null, sectionId: string | null) {
     if (!name.trim()) return;
-    const { data, error } = await createClient().rpc("add_grocery_item", {
-      p_household: household.id,
-      p_name: name,
-      p_section: sectionId,
-      p_quantity: quantity,
-      p_unit: unit,
-    });
-    if (error) return setError(ptError(error));
-    const row = data as GroceryItem;
-    setItems((prev) => (prev.some((x) => x.id === row.id) ? prev.map((x) => (x.id === row.id ? row : x)) : [...prev, row]));
+    const existing = items.find((x) => x.name.toLowerCase() === name.trim().toLowerCase());
+    mutate({ kind: "add", targetId: existing?.id ?? newTempId(), name: name.trim(), quantity, unit, sectionId });
   }
 
   async function submit(e: React.FormEvent) {
@@ -136,7 +246,7 @@ function GroceryListInner() {
     setInput("");
     setSectionChoice("");
     inputRef.current?.focus();
-    await add(name, quantity, unit, section);
+    add(name, quantity, unit, section);
   }
 
   function toggle(item: GroceryItem) {
@@ -144,27 +254,18 @@ function GroceryListInner() {
     update(item.id, { checked, checked_at: checked ? new Date().toISOString() : null });
   }
 
-  async function clearChecked() {
+  function clearChecked() {
     const ids = onList.filter((i) => i.checked).map((i) => i.id);
     if (!ids.length) return;
-    setItems((prev) => prev.map((x) => (ids.includes(x.id) ? { ...x, on_list: false, checked: false, checked_at: null } : x)));
-    const supabase = createClient();
-    const { error } = await supabase
-      .from("grocery_items")
-      .update({ on_list: false, checked: false, checked_at: null })
-      .in("id", ids);
-    if (error) return setError(ptError(error));
+    mutate({ kind: "update", ids, patch: { on_list: false, checked: false, checked_at: null } });
     setUndo({
       label: `${ids.length} ${ids.length === 1 ? "item removido" : "itens removidos"} da lista`,
-      run: async () => {
-        await supabase.from("grocery_items").update({ on_list: true, checked: true }).in("id", ids);
-        load();
-      },
+      run: () => mutate({ kind: "update", ids, patch: { on_list: true, checked: true } }),
     });
   }
 
-  async function removeFromList(item: GroceryItem) {
-    await update(item.id, { on_list: false, checked: false, checked_at: null });
+  function removeFromList(item: GroceryItem) {
+    update(item.id, { on_list: false, checked: false, checked_at: null });
     setUndo({ label: `“${item.name}” saiu da lista`, run: () => update(item.id, { on_list: true }) });
   }
 
@@ -297,6 +398,19 @@ function GroceryListInner() {
           </form>
         </div>
 
+        {(!online || pending > 0) && (
+          <p role="status" className="flex items-center gap-2 rounded-2xl bg-sky p-3 text-sm" data-testid="offline-status">
+            {!online ? <CloudOff className="size-4 shrink-0" aria-hidden /> : <RefreshCw className={`size-4 shrink-0 ${syncing ? "animate-spin" : ""}`} aria-hidden />}
+            <span className="flex-1">
+              {!online
+                ? pending > 0
+                  ? `Sem internet. ${pending} ${pending === 1 ? "mudança guardada" : "mudanças guardadas"} no celular; enviamos quando a conexão voltar.`
+                  : "Sem internet. Você pode marcar e adicionar itens normalmente."
+                : "Enviando mudanças feitas sem internet…"}
+            </span>
+          </p>
+        )}
+
         {error && (
           <p role="alert" className="rounded-2xl bg-peach p-3 text-sm" onClick={() => setError("")}>{error}</p>
         )}
@@ -388,7 +502,7 @@ function GroceryListInner() {
           <ItemEditor
             item={items.find((i) => i.id === panel.edit.id) ?? panel.edit}
             sections={sections}
-            onSave={async (patch) => { await update(panel.edit.id, patch); setPanel(null); }}
+            onSave={(patch) => { update(panel.edit.id, patch); setPanel(null); }}
             onRemove={() => { removeFromList(panel.edit); setPanel(null); }}
           />
         )}
@@ -397,11 +511,8 @@ function GroceryListInner() {
         <StaplesPicker
           items={items}
           sections={sections}
-          onAdd={async (ids) => {
-            const supabase = createClient();
-            setItems((prev) => prev.map((x) => (ids.includes(x.id) ? { ...x, on_list: true, checked: false } : x)));
-            const { error } = await supabase.from("grocery_items").update({ on_list: true, checked: false, checked_at: null }).in("id", ids);
-            if (error) setError(ptError(error));
+          onAdd={(ids) => {
+            mutate({ kind: "update", ids, patch: { on_list: true, checked: false, checked_at: null } });
             setPanel(null);
           }}
           onToggleStaple={(item) => update(item.id, { is_staple: !item.is_staple })}
@@ -416,7 +527,7 @@ function GroceryListInner() {
           items={onList.filter((i) => i.checked)}
           onDone={async (clear) => {
             setPanel(null);
-            if (clear) await clearChecked();
+            if (clear) clearChecked();
           }}
         />
       </Sheet>
