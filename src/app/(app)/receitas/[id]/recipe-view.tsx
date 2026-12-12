@@ -8,6 +8,8 @@ import { createClient } from "@/lib/supabase/client";
 import { ptError } from "@/lib/errors";
 import { guessSection } from "@/lib/grocery";
 import { ingredientText, scaleQuantity } from "@/lib/recipes/scale";
+import { recipeCost } from "@/lib/recipes/cost";
+import { formatBRL } from "@/lib/format";
 import { saveRecipe, toForm, type RecipeForm } from "@/lib/recipes/save";
 import { removeAttachment } from "@/lib/attachments";
 import type { GrocerySection, Recipe, RecipeIngredient } from "@/lib/types";
@@ -16,6 +18,7 @@ import { PageHeader } from "@/components/page-header";
 import { AttachmentPreview } from "@/components/attachment-field";
 import { RecipeEditor } from "../recipe-editor";
 import { CookMode } from "./cook-mode";
+import { usePrices } from "../../mercado/use-prices";
 
 const PLATFORM = { instagram: "Instagram", tiktok: "TikTok", youtube: "YouTube", outro: "Link", manual: null } as const;
 /** Só levamos a quantidade para a lista quando ela faz sentido no mercado. */
@@ -34,6 +37,8 @@ export function RecipeView() {
   const [cooking, setCooking] = useState(false);
   const [msg, setMsg] = useState("");
   const [error, setError] = useState("");
+  const [catalog, setCatalog] = useState<{ id: string; name: string }[]>([]);
+  const { byItem: prices } = usePrices(household.id);
 
   const load = useCallback(async () => {
     const supabase = createClient();
@@ -55,6 +60,15 @@ export function RecipeView() {
     load();
   }, [load]);
 
+  // Itens que a casa já compra: base para ligar os ingredientes aos preços monitorados
+  useEffect(() => {
+    createClient()
+      .from("grocery_items")
+      .select("id, name")
+      .eq("household_id", household.id)
+      .then(({ data }) => setCatalog((data ?? []) as { id: string; name: string }[]));
+  }, [household.id]);
+
   const lines = useMemo(
     () =>
       ingredients.map((i) => {
@@ -63,6 +77,12 @@ export function RecipeView() {
       }),
     [ingredients, recipe?.servings, servings],
   );
+
+  const cost = useMemo(
+    () => recipeCost(lines.map((l) => ({ id: l.id, item: l.item, scaled: l.scaled, unit: l.unit })), catalog, (itemId) => prices.get(itemId)?.products ?? []),
+    [lines, catalog, prices],
+  );
+  const costById = useMemo(() => new Map(cost.lines.map((c) => [c.id, c])), [cost]);
 
   if (recipe === undefined) {
     return (
@@ -201,6 +221,18 @@ export function RecipeView() {
                     </div>
                   )}
                 </div>
+                {cost.priced > 0 && (
+                  <div className="rounded-2xl bg-lime p-3 text-foreground" data-testid="recipe-cost">
+                    <p className="text-sm">Custo estimado</p>
+                    <p className="headline text-3xl">
+                      {formatBRL(cost.total)}
+                      {servings ? <span className="text-lg text-foreground/60"> · {formatBRL(cost.total / servings)} por porção</span> : null}
+                    </p>
+                    <p className="mt-1 text-xs text-foreground/70">
+                      Só a parte de cada embalagem que a receita usa, com o menor preço nas suas lojas. {cost.priced} de {cost.countable} {cost.countable === 1 ? "ingrediente tem" : "ingredientes têm"} preço.
+                    </p>
+                  </div>
+                )}
                 {lines.length === 0 ? (
                   <p className="text-sm text-muted">Sem ingredientes.</p>
                 ) : (
@@ -215,6 +247,13 @@ export function RecipeView() {
                             onChange={(e) => setSelected((prev) => { const n = new Set(prev); if (e.target.checked) n.add(l.id); else n.delete(l.id); return n; })}
                           />
                           <span className="flex-1">{l.text}</span>
+                          {(() => {
+                            const c = costById.get(l.id);
+                            if (!c) return null;
+                            if (c.used != null) return <span className="shrink-0 text-sm tabular-nums" title={c.matched ? `${c.matched}: embalagem ${formatBRL(c.pack ?? 0)}` : undefined}>{formatBRL(c.used)}</span>;
+                            if (c.reason === "sem-conversao" && c.pack != null) return <span className="shrink-0 text-xs text-muted">embalagem {formatBRL(c.pack)}</span>;
+                            return null;
+                          })()}
                         </label>
                       </li>
                     ))}
