@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { extractUrl } from "@/lib/recipes/sources";
-import { parseProductPage, type ProductPage } from "@/lib/product-page";
+import { cleanProductUrl, parseProductPage, productFromUrl, type ProductPage } from "@/lib/product-page";
 import { safeFetch, SafeFetchError } from "@/lib/safe-fetch";
 
 export const maxDuration = 30;
 
-export type ReadLinkResponse = { url: string; product: ProductPage; photoPath: string | null; readAt: string; message?: string };
+export type ReadLinkResponse = { url: string; product: ProductPage; photoPath: string | null; readAt: string | null; message?: string };
 
 /** Lê o link de um produto (qualquer loja) para preencher o item da casa: nome, preço, foto e loja. */
 export async function POST(request: Request) {
@@ -21,10 +21,23 @@ export async function POST(request: Request) {
   const raw = extractUrl(body.url) ?? (/^[\w.-]+\.[a-z]{2,}\//i.test(body.url.trim()) ? `https://${body.url.trim()}` : null);
   if (!raw) return NextResponse.json({ message: "Cole o link da página do produto." }, { status: 400 });
 
+  const link = cleanProductUrl(raw);
   let page;
   try {
-    page = await safeFetch(raw, { maxBytes: 3 * 1024 * 1024, timeoutMs: 10_000, accept: "text/html,application/xhtml+xml" });
+    page = await safeFetch(link, { maxBytes: 3 * 1024 * 1024, timeoutMs: 10_000, accept: "text/html,application/xhtml+xml" });
   } catch (e) {
+    if (e instanceof SafeFetchError && /respondeu (401|403|429|503)/.test(e.message)) {
+      // A loja não deixa programas lerem a página (comum em Magazine Luiza, Amazon…): o nome sai do próprio link
+      const product = productFromUrl(link);
+      const r: ReadLinkResponse = {
+        url: link,
+        product,
+        photoPath: null,
+        readAt: null,
+        message: `${product.store ?? "Essa loja"} não deixa o app ler a página. ${product.name ? "O nome veio do link; " : ""}digite o preço e, se quiser, a foto.`,
+      };
+      return NextResponse.json(r);
+    }
     const msg = e instanceof SafeFetchError ? e.message : "A loja não respondeu.";
     return NextResponse.json({ message: `${msg} Preencha nome e preço à mão; o link fica guardado.` }, { status: 502 });
   }

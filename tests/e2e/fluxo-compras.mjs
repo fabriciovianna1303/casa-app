@@ -27,6 +27,7 @@ const shop = createServer((req, res) => {
       <meta property="og:site_name" content="Loja Teste">
       <script type="application/ld+json">{"@type":"Product","name":"Luminária de Piso Arco Preta","image":"https://loja.teste/img/lum.png","brand":{"@type":"Brand","name":"Tok"},"offers":{"@type":"Offer","price":"349.90","priceCurrency":"BRL"}}</script></head><body></body></html>`);
   }
+  if (req.url.startsWith("/aspirador-robo")) return res.writeHead(403).end("Access Denied");
   res.writeHead(404).end();
 }).listen(4050, "127.0.0.1");
 
@@ -110,6 +111,14 @@ if (item !== "349.90|Loja Teste|true|true") throw new Error("item da casa salvo 
 await p.getByText(/desde \d{2}\/\d{2}/).first().waitFor();
 await p.screenshot({ path: `${OUT}/compras-05-casa.png` });
 log("casa: link lido (nome, preço R$ 349,90, foto e loja) com a data da leitura e a data em que entrou");
+
+// Loja que não deixa ler a página (403): o nome sai do link, sem parâmetros de anúncio
+await p.getByRole("button", { name: "Novo item da casa" }).click();
+await p.getByLabel("Link do produto").fill("https://loja.teste/aspirador-robo-xiaomi-s10/p/123/?utm_source=google&gclid=abc");
+await p.getByText("loja.teste não deixa o app ler a página. O nome veio do link; digite o preço e, se quiser, a foto.").waitFor();
+if ((await p.getByLabel("O que comprar").inputValue()) !== "Aspirador Robo Xiaomi S10") throw new Error("nome do link não usado");
+if ((await p.getByLabel("Link do produto").inputValue()) !== "https://loja.teste/aspirador-robo-xiaomi-s10/p/123/") throw new Error("link não foi limpo");
+log("casa: loja que bloqueia leitura (403) → nome do link e aviso para digitar o preço");
 
 await browser.close();
 shop.close();
