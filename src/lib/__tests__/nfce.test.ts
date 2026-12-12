@@ -58,4 +58,18 @@ describe("NFC-e", () => {
     expect(matchStore("CONFIANCA SUPERMERCADOS", stores)?.id).toBe("confianca");
     expect(matchStore("PADARIA X", stores)).toBeNull();
   });
+
+  it("página real da Sefaz SP (cupom público, versão XSLT 2.05, QR Code v3)", () => {
+    const real = readFileSync(new URL("./fixtures/nfce-sp-real.html", import.meta.url), "utf8");
+    const u = nfceUrl("https://www.nfce.fazenda.sp.gov.br/qrcode?p=35260347508411227878651020005420661644227626|3|1")!;
+    expect(accessKeyFrom(u)).toBe("35260347508411227878651020005420661644227626");
+    const r = parseNfceHtml(real);
+    expect(r).toMatchObject({ store: "CIA BRASILEIRA DE DISTRIBUICAO", cnpj: "47508411227878", issuedAt: "2026-03-13", total: 25.78, accessKey: "35260347508411227878651020005420661644227626" });
+    expect(r.items.map((i) => [i.name, i.quantity, i.unit, i.unitPrice, i.total])).toEqual([
+      ["BAR CHOC HERSHEYS AO", 1, "UN", 9.29, 9.29],
+      ["CHOC HERSHEYS CAFE M", 1, "UN", 6.39, 6.39],
+      ["ENERG MONSTER ULTRA", 1, "UN", 9.99, 9.99],
+      ["SACOLA VERDE SP 48X5", 1, "UN", 0.11, 0.11],
+    ]);
+  });
 });
