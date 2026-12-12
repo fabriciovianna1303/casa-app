@@ -93,3 +93,18 @@ export function groupBySection(items: GroceryItem[], sections: GrocerySection[])
   all.forEach((g) => g.items.sort(order));
   return all;
 }
+
+/** Tons pastel da base de design, em ordem de percurso (o setor usa o tom pela posição). */
+const TONES = [
+  { fill: "#d9e6c9", dot: "#7f9a63" }, // sálvia
+  { fill: "#f2c3a1", dot: "#c97a45" }, // pêssego
+  { fill: "#ddd9f1", dot: "#7c72b8" }, // lilás
+  { fill: "#e3f58a", dot: "#8aa01c" }, // limão
+  { fill: "#dbe7f5", dot: "#5b7fae" }, // céu
+  { fill: "#e8ddd0", dot: "#9a7d5c" }, // areia
+];
+
+export function sectionTone(position: number | null | undefined) {
+  if (position == null) return { fill: "#e0e0dc", dot: "#8a8a8f" };
+  return TONES[(Math.max(position, 1) - 1) % TONES.length];
+}

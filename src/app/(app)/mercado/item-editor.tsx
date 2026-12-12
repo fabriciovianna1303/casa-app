@@ -82,7 +82,7 @@ export function ItemEditor({
         <input id="in" className="input" placeholder="Ex.: marca X, sem lactose" value={note} onChange={(e) => setNote(e.target.value)} />
       </div>
       <label className="flex min-h-11 items-center gap-3">
-        <input type="checkbox" className="size-5 accent-[var(--accent)]" checked={staple} onChange={(e) => setStaple(e.target.checked)} />
+        <input type="checkbox" className="size-5 accent-[var(--foreground)]" checked={staple} onChange={(e) => setStaple(e.target.checked)} />
         Item fixo (a casa sempre compra)
       </label>
       {last && (

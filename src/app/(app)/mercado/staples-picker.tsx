@@ -42,7 +42,7 @@ export function StaplesPicker({
                 <label className="flex min-h-12 items-center gap-3 rounded-xl px-2 hover:bg-surface-2">
                   <input
                     type="checkbox"
-                    className="size-5 accent-[var(--accent)]"
+                    className="size-5 accent-[var(--foreground)]"
                     checked={picked.has(i.id)}
                     onChange={() =>
                       setPicked((p) => {

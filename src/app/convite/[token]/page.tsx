@@ -42,28 +42,28 @@ export default function InvitePage() {
   const next = encodeURIComponent(`/convite/${token}`);
 
   return (
-    <main className="pt-safe mx-auto flex min-h-dvh w-full max-w-sm flex-col justify-center px-5 py-10">
+    <main className="pt-safe mx-auto flex min-h-dvh w-full max-w-md flex-col justify-center px-4 py-10"><div className="card bg-lilac p-6">
       {preview === undefined ? (
         <div className="h-32 animate-pulse rounded-2xl bg-surface-2" />
       ) : !preview ? (
         <div className="space-y-4 text-center">
-          <h1 className="text-xl font-semibold">Convite não encontrado</h1>
+          <h1 className="text-2xl font-medium tracking-[-0.03em]">Convite não encontrado</h1>
           <p className="text-muted">Confira se o link está completo ou peça um novo para quem convidou você.</p>
           <Link href="/" className="btn-secondary">Ir para o app</Link>
         </div>
       ) : !preview.valid ? (
         <div className="space-y-4 text-center">
-          <h1 className="text-xl font-semibold">Convite expirado</h1>
+          <h1 className="text-2xl font-medium tracking-[-0.03em]">Convite expirado</h1>
           <p className="text-muted">Este link para “{preview.household_name}” não vale mais. Peça um novo; cada link dura 7 dias.</p>
         </div>
       ) : (
         <div className="space-y-6">
           <div className="text-center">
             <p className="text-sm text-muted">Você foi convidado para</p>
-            <h1 className="text-2xl font-semibold">{preview.household_name}</h1>
+            <h1 className="headline text-5xl">{preview.household_name}</h1>
             {preview.city && <p className="text-sm text-muted">{preview.city}</p>}
           </div>
-          {error && <p role="alert" className="rounded-xl bg-danger/10 p-3 text-sm text-danger">{error}</p>}
+          {error && <p role="alert" className="rounded-2xl bg-peach p-3 text-sm">{error}</p>}
           {signedIn ? (
             <button onClick={join} disabled={joining} className="btn-primary w-full">
               {joining ? "Entrando…" : "Entrar na casa"}
@@ -76,6 +76,7 @@ export default function InvitePage() {
           )}
         </div>
       )}
+      </div>
     </main>
   );
 }

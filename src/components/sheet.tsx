@@ -28,16 +28,16 @@ export function Sheet({
       onClose={onClose}
       onClick={(e) => e.target === ref.current && onClose()}
       aria-label={title}
-      className="m-0 mt-auto w-full max-w-none rounded-t-3xl bg-surface p-0 text-foreground backdrop:bg-black/40 md:m-auto md:max-w-lg md:rounded-3xl"
+      className="m-0 mt-auto w-full max-w-none rounded-t-[28px] bg-surface p-0 text-foreground backdrop:bg-black/30 backdrop:backdrop-blur-sm md:m-auto md:max-w-lg md:rounded-[28px]"
     >
       <div className="pb-safe max-h-[85dvh] overflow-y-auto">
-        <div className="sticky top-0 flex items-center gap-2 border-b border-border bg-surface px-4 py-2">
-          <h2 className="flex-1 font-semibold">{title}</h2>
+        <div className="sticky top-0 flex items-center gap-2 bg-surface px-5 pt-4 pb-2">
+          <h2 className="flex-1 text-xl font-medium tracking-[-0.03em]">{title}</h2>
           <button onClick={onClose} className="btn-ghost size-11 px-0" aria-label="Fechar">
             <X className="size-5" />
           </button>
         </div>
-        <div className="p-4">{open && children}</div>
+        <div className="px-5 pt-2 pb-5">{open && children}</div>
       </div>
     </dialog>
   );

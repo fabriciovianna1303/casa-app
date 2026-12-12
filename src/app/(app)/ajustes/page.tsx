@@ -18,7 +18,7 @@ type MemberRow = { user_id: string; role: Role; profile: { display_name: string 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="space-y-3">
-      <h2 className="px-1 text-sm font-semibold uppercase tracking-wide text-muted">{title}</h2>
+      <h2 className="px-1 text-xl font-medium tracking-[-0.03em]">{title}</h2>
       {children}
     </section>
   );
@@ -149,9 +149,9 @@ function Settings() {
   return (
     <>
       <PageHeader title="Ajustes" />
-      <div className="mx-auto max-w-2xl space-y-8 p-4">
+      <div className="mx-auto max-w-2xl space-y-8 px-4 pb-6 md:px-6">
         {msg && (
-          <p role="status" className="rounded-xl bg-accent/10 p-3 text-sm" onClick={() => setMsg("")}>{msg}</p>
+          <p role="status" className="rounded-2xl bg-sage p-3 text-sm" onClick={() => setMsg("")}>{msg}</p>
         )}
 
         {memberships.length > 1 && (
@@ -163,7 +163,7 @@ function Settings() {
         )}
 
         <Section title="Pessoas da casa">
-          <ul className="card divide-y divide-border">
+          <ul className="card divide-y divide-border px-1">
             {members.map((m) => (
               <li key={m.user_id} className="flex min-h-14 items-center gap-3 px-4">
                 <span className="flex-1">
@@ -224,7 +224,7 @@ function Settings() {
         </Section>
 
         <Section title="Conta">
-          <div className="card divide-y divide-border">
+          <div className="card divide-y divide-border px-1">
             <p className="px-4 py-3 text-sm text-muted">{user.email}</p>
             <Link href="/onboarding" className="flex min-h-12 items-center px-4 text-sm">Criar outra casa</Link>
             <button onClick={exportData} className="flex min-h-12 w-full items-center px-4 text-left text-sm">Exportar dados da casa (JSON)</button>
@@ -232,7 +232,7 @@ function Settings() {
               <button className="flex min-h-12 w-full items-center gap-2 px-4 text-left text-sm"><LogOut className="size-4" aria-hidden /> Sair</button>
             </form>
           </div>
-          <div className="card divide-y divide-border">
+          <div className="card divide-y divide-border px-1">
             {isOwner && (
               <button onClick={deleteHousehold} className="flex min-h-12 w-full items-center gap-2 px-4 text-left text-sm text-danger">
                 <Trash2 className="size-4" aria-hidden /> Apagar esta casa

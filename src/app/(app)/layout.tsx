@@ -6,7 +6,7 @@ export default function AppLayout({ children }: LayoutProps<"/">) {
     <HouseholdProvider>
       <div className="flex min-h-dvh">
         <SideNav />
-        <main className="min-w-0 flex-1 pb-24 md:pb-8">{children}</main>
+        <main className="min-w-0 flex-1 pb-28 md:pb-8">{children}</main>
       </div>
       <BottomNav />
     </HouseholdProvider>
