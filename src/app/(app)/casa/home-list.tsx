@@ -78,7 +78,7 @@ function HomeListInner() {
   const missing = groups.reduce((s, g) => s + g.missingPrice, 0);
   const byPriority = totalsByPriority(items);
 
-  async function save(item: HomeItem | null, draft: HomeItemDraft) {
+  async function save(item: HomeItem | null, draft: HomeItemDraft): Promise<string | void> {
     const supabase = createClient();
     const patch = {
       ...draft,
@@ -87,11 +87,14 @@ function HomeListInner() {
     if (item) {
       setItems((prev) => prev.map((x) => (x.id === item.id ? { ...x, ...patch } : x)));
       const { error } = await supabase.from("home_items").update(patch).eq("id", item.id);
-      if (error) return setError(ptError(error));
+      if (error) {
+        load();
+        return ptError(error);
+      }
       if (item.photo_path && item.photo_path !== draft.photo_path) removeAttachment(item.photo_path);
     } else {
       const { data, error } = await supabase.from("home_items").insert({ ...patch, household_id: household.id }).select().single();
-      if (error) return setError(ptError(error));
+      if (error) return ptError(error);
       setItems((prev) => (prev.some((x) => x.id === data.id) ? prev : [...prev, data as HomeItem]));
     }
     setPanel(null);

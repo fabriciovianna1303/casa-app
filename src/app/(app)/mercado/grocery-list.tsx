@@ -243,6 +243,7 @@ function GroceryListInner() {
   );
 
   // Autocomplete com o que a casa já comprou
+  const [brand, setBrand] = useState("");
   const parsed = parseQuickAdd(input);
   const suggestions = useMemo(() => {
     const q = parsed.name.toLowerCase();
@@ -260,10 +261,12 @@ function GroceryListInner() {
     mutate({ kind: "update", ids: [id], patch });
   }
 
-  function add(name: string, quantity: number | null, unit: string | null, sectionId: string | null) {
-    if (!name.trim()) return;
+  function add(name: string, quantity: number | null, unit: string | null, sectionId: string | null): string | null {
+    if (!name.trim()) return null;
     const existing = items.find((x) => x.name.toLowerCase() === name.trim().toLowerCase());
-    mutate({ kind: "add", targetId: existing?.id ?? newTempId(), name: name.trim(), quantity, unit, sectionId });
+    const targetId = existing?.id ?? newTempId();
+    mutate({ kind: "add", targetId, name: name.trim(), quantity, unit, sectionId });
+    return targetId;
   }
 
   async function submit(e: React.FormEvent) {
@@ -272,10 +275,14 @@ function GroceryListInner() {
     // Limpa o campo na hora para quem digita vários itens seguidos
     const { name, quantity, unit } = parsed;
     const section = effectiveSection || null;
+    const marca = brand.trim();
     setInput("");
+    setBrand("");
     setSectionChoice("");
     inputRef.current?.focus();
-    add(name, quantity, unit, section);
+    const id = add(name, quantity, unit, section);
+    // A marca vira a "marca preferida": a busca nas lojas já procura por ela
+    if (id && marca) update(id, { preferred_brand: marca.slice(0, 60) });
   }
 
   function importLines(lines: ImportLine[]) {
@@ -419,6 +426,15 @@ function GroceryListInner() {
                 {(parsed.quantity != null || parsed.unit) && (
                   <span className="chip border-transparent bg-[#141414] text-white">{formatQty(parsed.quantity, parsed.unit)}</span>
                 )}
+                <input
+                  className="input min-h-10 max-w-44 flex-1 py-1 text-sm"
+                  placeholder="Marca (opcional)"
+                  value={brand}
+                  maxLength={60}
+                  onChange={(e) => setBrand(e.target.value)}
+                  aria-label="Marca preferida do item"
+                  autoComplete="off"
+                />
               </div>
             )}
             {suggestions.length > 0 && (
