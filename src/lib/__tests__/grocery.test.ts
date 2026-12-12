@@ -93,8 +93,8 @@ describe("helpers", () => {
   });
   it("safeNext bloqueia redirecionamento externo", () => {
     expect(safeNext("/convite/abc")).toBe("/convite/abc");
-    expect(safeNext("//evil.com")).toBe("/mercado");
-    expect(safeNext("https://evil.com")).toBe("/mercado");
-    expect(safeNext(null)).toBe("/mercado");
+    expect(safeNext("//evil.com")).toBe("/hoje");
+    expect(safeNext("https://evil.com")).toBe("/hoje");
+    expect(safeNext(null)).toBe("/hoje");
   });
 });

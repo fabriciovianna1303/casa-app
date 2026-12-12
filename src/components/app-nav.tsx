@@ -2,19 +2,22 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Bell, Cat, ChefHat, Home, Settings, ShoppingCart } from "lucide-react";
+import { Bell, Cat, ChefHat, Home, Settings, ShoppingCart, Sun } from "lucide-react";
 import { useUnreadAlerts } from "@/lib/use-unread-alerts";
 import { useHousehold } from "./household-provider";
 
 export const TABS = [
+  { href: "/hoje", label: "Hoje", Icon: Sun },
   { href: "/mercado", label: "Mercado", Icon: ShoppingCart },
   { href: "/receitas", label: "Receitas", Icon: ChefHat },
   { href: "/casa", label: "Casa", Icon: Home },
   { href: "/salem", label: "Salem", Icon: Cat },
-  { href: "/alertas", label: "Alertas", Icon: Bell },
 ] as const;
 
-function Badge({ n, className = "" }: { n: number; className?: string }) {
+/** Alertas ficam fora da barra de baixo: no celular viram o sino do topo; no computador, um item do menu lateral. */
+export const ALERTS_LINK = { href: "/alertas", label: "Alertas", Icon: Bell } as const;
+
+export function Badge({ n, className = "" }: { n: number; className?: string }) {
   if (!n) return null;
   return (
     <span aria-hidden className={`flex h-5 min-w-5 items-center justify-center rounded-full bg-up px-1.5 text-[11px] leading-none font-semibold text-white ${className}`}>
@@ -23,12 +26,10 @@ function Badge({ n, className = "" }: { n: number; className?: string }) {
   );
 }
 
-const unreadLabel = (n: number) => (n ? `, ${n} ${n === 1 ? "alerta novo" : "alertas novos"}` : "");
+export const unreadLabel = (n: number) => (n ? `, ${n} ${n === 1 ? "alerta novo" : "alertas novos"}` : "");
 
 export function BottomNav() {
   const pathname = usePathname();
-  const { household } = useHousehold();
-  const unread = useUnreadAlerts(household.id);
   return (
     <nav
       aria-label="Navegação principal"
@@ -48,12 +49,6 @@ export function BottomNav() {
               >
                 <Icon className="size-6" strokeWidth={active ? 2.25 : 1.75} aria-hidden />
                 {label}
-                {href === "/alertas" && (
-                  <>
-                    <Badge n={unread} className="absolute top-1 left-1/2 ml-1" />
-                    {unread > 0 && <span className="sr-only">{unreadLabel(unread)}</span>}
-                  </>
-                )}
               </Link>
             </li>
           );
@@ -92,7 +87,7 @@ export function SideNav() {
         </p>
       )}
       <ul className="space-y-1">
-        {[...TABS, { href: "/ajustes", label: "Ajustes", Icon: Settings }].map(({ href, label, Icon }) => {
+        {[...TABS, ALERTS_LINK, { href: "/ajustes", label: "Ajustes", Icon: Settings }].map(({ href, label, Icon }) => {
           const active = pathname.startsWith(href);
           return (
             <li key={href}>

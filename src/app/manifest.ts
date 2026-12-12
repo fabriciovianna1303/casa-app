@@ -6,7 +6,7 @@ export default function manifest(): MetadataRoute.Manifest {
     short_name: "Hestia",
     description: "Mercado, preços, receitas, compras da casa e cuidados com o pet.",
     lang: "pt-BR",
-    start_url: "/mercado",
+    start_url: "/hoje",
     scope: "/",
     display: "standalone",
     orientation: "portrait",

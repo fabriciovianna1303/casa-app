@@ -1,11 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { Settings } from "lucide-react";
+import { Bell, Settings } from "lucide-react";
+import { useUnreadAlerts } from "@/lib/use-unread-alerts";
+import { Badge, unreadLabel } from "./app-nav";
 import { useHousehold } from "./household-provider";
 
 export function PageHeader({ title, children }: { title: string; children?: React.ReactNode }) {
   const { household } = useHousehold();
+  const unread = useUnreadAlerts(household.id);
   return (
     <header className="pt-safe sticky top-0 z-20 bg-background/85 backdrop-blur-md">
       <div className="mx-auto flex min-h-16 max-w-5xl items-center gap-2 px-4 md:px-6">
@@ -17,6 +20,10 @@ export function PageHeader({ title, children }: { title: string; children?: Reac
           <h1 className="truncate text-2xl font-medium tracking-[-0.03em]">{title}</h1>
         </div>
         {children}
+        <Link href="/alertas" className="btn-ghost relative size-11 px-0 md:hidden" aria-label={`Alertas${unreadLabel(unread)}`}>
+          <Bell className="size-5" aria-hidden />
+          <Badge n={unread} className="absolute top-1 right-1" />
+        </Link>
         <Link href="/ajustes" aria-label="Ajustes" className="btn-ghost size-11 px-0 md:hidden">
           <Settings className="size-5" aria-hidden />
         </Link>
