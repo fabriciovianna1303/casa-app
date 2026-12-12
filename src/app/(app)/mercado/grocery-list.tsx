@@ -7,7 +7,7 @@ import { createClient } from "@/lib/supabase/client";
 import { ptError } from "@/lib/errors";
 import { formatBRL, formatQty } from "@/lib/format";
 import { formatPct, productLabel } from "@/lib/prices";
-import { projectByStore, projectList } from "@/lib/projection";
+import { planSplit, projectByStore, projectList } from "@/lib/projection";
 import { groupBySection, guessSection, parseQuickAdd, sectionTone } from "@/lib/grocery";
 import type { GroceryItem, GroceryList, GroceryListItem, GrocerySection } from "@/lib/types";
 import { projectItems, splitPatch } from "@/lib/lists";
@@ -298,6 +298,7 @@ function GroceryListInner({ list, bar }: { list: GroceryList; bar: React.ReactNo
   );
 
   const byStore = useMemo(() => projectByStore(toBuy, (i) => prices.get(i.id)?.products ?? []), [toBuy, prices]);
+  const plan = useMemo(() => planSplit(toBuy, (i) => prices.get(i.id)?.products ?? []), [toBuy, prices]);
   const cheapestStore = byStore.length > 1 && byStore[0].missing === byStore[1].missing ? byStore[0].storeId : null;
 
   // Autocomplete com o que a casa já comprou
@@ -466,6 +467,41 @@ function GroceryListInner({ list, bar }: { list: GroceryList; bar: React.ReactNo
                     ))}
                   </ul>
                   {byStore.some((r) => r.missing > 0) && <p className="text-xs text-foreground/70">Lojas com menos itens somam menos: compare só as que cobrem a mesma quantidade.</p>}
+                </div>
+              )}
+              {plan && byStore.length > 1 && (
+                <div className="space-y-2 border-t border-foreground/10 pt-4" data-testid="where-to-buy">
+                  <p className="text-sm text-foreground/70">Onde comprar</p>
+                  <p className="text-lg font-medium tracking-[-0.02em]">
+                    {plan.stops.length === 1
+                      ? `Tudo no ${storeMap.get(plan.stops[0].storeId)?.name ?? "mesmo lugar"}: ${formatBRL(plan.total)}`
+                      : `Dividir em ${plan.stops.length} lojas: ${formatBRL(plan.total)}`}
+                  </p>
+                  {plan.stops.length > 1 && plan.savings > 0 && plan.single && (
+                    <p className="text-sm">
+                      Economiza <strong>{formatBRL(plan.savings)}</strong> em relação a comprar tudo no {storeMap.get(plan.single.storeId)?.name ?? "melhor mercado"} ({formatBRL(plan.single.total)}).
+                    </p>
+                  )}
+                  {plan.stops.length === 1 && byStore.length > 1 && <p className="text-xs text-foreground/70">Dividir entre lojas não compensa: a economia seria pequena para o trajeto a mais.</p>}
+                  <ul className="space-y-1">
+                    {plan.stops.map((st) => (
+                      <li key={st.storeId}>
+                        <details className="group">
+                          <summary className="flex min-h-10 cursor-pointer list-none items-center justify-between gap-3 text-sm">
+                            <span className="font-medium">{storeMap.get(st.storeId)?.name ?? "Loja"} <span className="font-normal text-foreground/70">· {st.items.length} {st.items.length === 1 ? "item" : "itens"}</span></span>
+                            <span className="tabular-nums">{formatBRL(st.total)}</span>
+                          </summary>
+                          <ul className="mb-2 space-y-0.5 pl-1 text-xs text-foreground/80">
+                            {st.items.map((x) => (
+                              <li key={x.id} className="flex justify-between gap-3"><span className="truncate">{x.name}</span><span className="tabular-nums">{formatBRL(x.total)}</span></li>
+                            ))}
+                          </ul>
+                        </details>
+                      </li>
+                    ))}
+                  </ul>
+                  {plan.unpriced > 0 && <p className="text-xs text-foreground/70">{plan.unpriced} {plan.unpriced === 1 ? "item sem preço nas lojas ficou" : "itens sem preço nas lojas ficaram"} de fora da conta.</p>}
+                  <p className="text-xs text-foreground/70">Preço de prateleira; o preço de clube não entra.</p>
                 </div>
               )}
             </section>
