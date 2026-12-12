@@ -1,5 +1,6 @@
 import "server-only";
 import { z } from "zod";
+import { CATEGORY_IDS } from "./categories";
 
 /** Formato que a IA (Gemini) devolve. Tudo que não estiver na fonte fica null/vazio e entra em "incertos". */
 export const RecipeDraftSchema = z.object({
@@ -19,6 +20,7 @@ export const RecipeDraftSchema = z.object({
   steps: z.array(z.string()).describe("Modo de preparo em passos curtos, na ordem"),
   tips: z.array(z.string()).describe("Dicas que aparecem na fonte"),
   tags: z.array(z.string()).describe("Até 5 tags em minúsculas: doce, salgado, jantar, sem glúten, airfryer..."),
+  category: z.enum(CATEGORY_IDS).nullable().describe("Tipo da receita: doces, bolos, paes, cafe (café da manhã), salgados, massas, carnes, aves, peixes, saladas, sopas, acompanhamentos, bebidas ou outros"),
   uncertain_fields: z.array(z.enum(["title", "servings", "total_minutes", "ingredients", "steps"])).describe("Campos em que você não tem certeza"),
 });
 export type RecipeDraft = z.infer<typeof RecipeDraftSchema>;
@@ -102,7 +104,8 @@ export async function extractRecipe(input: { text: string; title?: string | null
   } catch {
     throw new Error(`Gemini devolveu JSON inválido (${cand.finishReason ?? "?"})`);
   }
-  const parsed = RecipeDraftSchema.safeParse(json);
+  // Tipo de receita é opcional: sem ele, o app adivinha pelo título
+  const parsed = RecipeDraftSchema.safeParse({ category: null, ...(json as object) });
   if (!parsed.success) throw new Error("Gemini devolveu receita fora do formato");
   return parsed.data;
 }

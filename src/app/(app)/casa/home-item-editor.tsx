@@ -37,13 +37,13 @@ export function HomeItemEditor({
   const [reading, setReading] = useState(false);
   const [info, setInfo] = useState("");
 
-  async function readLink() {
-    if (!url.trim()) return setMsg("Cole o link da página do produto.");
+  async function readLink(target = url) {
+    if (!target.trim()) return setMsg("Cole o link da página do produto.");
     setReading(true);
     setMsg("");
     setInfo("");
     try {
-      const res = await fetch("/api/casa/ler-link", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ householdId, url }) });
+      const res = await fetch("/api/casa/ler-link", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ householdId, url: target.trim() }) });
       const data = (await res.json()) as ReadLinkResponse | { message: string };
       if (!res.ok || !("product" in data)) return setMsg(("message" in data && data.message) || "Não deu para ler o link.");
       setUrl(data.url);
@@ -98,12 +98,19 @@ export function HomeItemEditor({
       <div className="rounded-3xl bg-surface-2 p-3">
         <label htmlFor="hurl" className="label">Link do produto</label>
         <div className="flex gap-2">
-          <input id="hurl" className="input min-w-0 flex-1 bg-surface" inputMode="url" placeholder="Cole o link da loja" value={url} onChange={(e) => setUrl(e.target.value)} />
-          <button type="button" onClick={readLink} disabled={reading || !url.trim()} className="btn-primary shrink-0 px-4">
-            <Link2 className="size-4" aria-hidden /> {reading ? "Lendo…" : "Ler"}
+          <input id="hurl" className="input min-w-0 flex-1 bg-surface" inputMode="url" placeholder="Cole o link da loja" value={url}
+            onChange={(e) => {
+              const v = e.target.value;
+              setUrl(v);
+              // Link colado de uma vez (não digitado letra a letra): lê preço e foto na hora
+              if (v.length - url.length > 8 && /^https?:\/\/\S+\.\S+/i.test(v.trim()) && !reading) readLink(v);
+            }}
+          />
+          <button type="button" onClick={() => readLink()} disabled={reading || !url.trim()} className="btn-primary shrink-0 px-4">
+            <Link2 className="size-4" aria-hidden /> {reading ? "Lendo…" : readAt || info ? "Ler de novo" : "Ler"}
           </button>
         </div>
-        <p className="mt-1.5 text-xs text-muted" aria-live="polite">{info || "O app preenche nome, preço e foto da página e guarda a data da leitura."}</p>
+        <p className="mt-1.5 text-xs text-muted" aria-live="polite">{info || "Ao colar o link, o app lê nome, preço e foto da página e guarda a data da leitura."}</p>
       </div>
       <div>
         <label htmlFor="hname" className="label">O que comprar</label>

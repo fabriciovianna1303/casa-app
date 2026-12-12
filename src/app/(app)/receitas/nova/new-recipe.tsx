@@ -2,11 +2,12 @@
 
 import { useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ClipboardPaste, Link2, PenLine, Sparkles } from "lucide-react";
+import { Bookmark, ClipboardPaste, Link2, PenLine, Sparkles } from "lucide-react";
 import { useHousehold } from "@/components/household-provider";
 import { PageHeader } from "@/components/page-header";
 import { ptError } from "@/lib/errors";
-import { detectPlatform, extractUrl } from "@/lib/recipes/sources";
+import { detectPlatform, extractUrl, type SourceInfo } from "@/lib/recipes/sources";
+import { guessCategory } from "@/lib/recipes/categories";
 import { saveRecipe, type RecipeForm } from "@/lib/recipes/save";
 import type { ExtractResponse } from "@/app/api/receitas/extrair/route";
 import { RecipeEditor } from "../recipe-editor";
@@ -15,7 +16,7 @@ type Uncertain = Parameters<typeof RecipeEditor>[0]["uncertain"];
 
 const EMPTY: RecipeForm = {
   title: "", source_url: null, source_platform: "manual", source_author: null, source_text: null, photo_path: null,
-  servings: null, total_minutes: null, steps: [""], tips: [], tags: [], ingredients: [{ quantity: null, unit: null, item: "", note: null }],
+  servings: null, total_minutes: null, steps: [""], tips: [], tags: [], category: null, ingredients: [{ quantity: null, unit: null, item: "", note: null }],
 };
 
 export function NewRecipe() {
@@ -32,11 +33,14 @@ export function NewRecipe() {
   const [error, setError] = useState("");
   const [draft, setDraft] = useState<{ form: RecipeForm; uncertain: Uncertain; auto: boolean } | null>(null);
   const [saving, setSaving] = useState(false);
+  // Leitura sem receita (sem legenda, falhou ou não é receita): dá para guardar só o vídeo no acervo
+  const [linkOnly, setLinkOnly] = useState<{ url: string; source: SourceInfo | null; photoPath: string | null } | null>(null);
 
   async function extract() {
     setBusy(true);
     setError("");
     setNotice("");
+    setLinkOnly(null);
     const url = link.trim() ? extractUrl(link) : null;
     if (link.trim() && !url) {
       setBusy(false);
@@ -49,7 +53,10 @@ export function NewRecipe() {
         body: JSON.stringify({ householdId: household.id, url, text: showText ? text : undefined }),
       });
       const data = (await res.json()) as ExtractResponse | { message: string };
-      if (!res.ok || !("status" in data)) return setError(("message" in data && data.message) || "Algo deu errado.");
+      if (!res.ok || !("status" in data)) {
+        if (url && res.status !== 401 && res.status !== 403) setLinkOnly({ url, source: null, photoPath: null });
+        return setError(("message" in data && data.message) || "Algo deu errado.");
+      }
       const base: RecipeForm = {
         ...EMPTY,
         source_url: url,
@@ -57,6 +64,7 @@ export function NewRecipe() {
         source_author: data.source?.author ?? null,
         source_text: (showText && text.trim()) || data.source?.caption || null,
         title: data.source?.title ?? "",
+        photo_path: data.photoPath,
       };
       if (data.status === "ok") {
         const d = data.draft;
@@ -71,13 +79,14 @@ export function NewRecipe() {
             steps: d.steps.length ? d.steps : [""],
             tips: d.tips,
             tags: d.tags,
-            photo_path: data.photoPath,
+            category: d.category ?? guessCategory(d.title, d.tags, d.ingredients.map((i) => i.item)),
             ingredients: d.ingredients.map((i) => ({ quantity: i.quantity, unit: i.unit, item: i.item, note: i.note, uncertain: i.uncertain })),
           },
         });
       } else if (data.status === "needs_text" || data.status === "not_recipe") {
         setShowText(true);
         setNotice(data.message);
+        if (url) setLinkOnly({ url, source: data.source, photoPath: data.photoPath });
       } else {
         // Leitura automática desligada: segue para o preenchimento manual, com a legenda guardada
         setNotice(data.message);
@@ -88,6 +97,26 @@ export function NewRecipe() {
     } finally {
       setBusy(false);
     }
+  }
+
+  async function saveLinkOnly() {
+    if (!linkOnly) return;
+    const { url, source, photoPath } = linkOnly;
+    const platform = detectPlatform(url);
+    const name = { instagram: "Instagram", tiktok: "TikTok", youtube: "YouTube", outro: "link" }[platform];
+    const title = (source?.title?.trim() || (source?.author ? `Vídeo de ${source.author}` : `Vídeo do ${name}`)).slice(0, 160);
+    await save({
+      ...EMPTY,
+      title,
+      source_url: url,
+      source_platform: platform,
+      source_author: source?.author ?? null,
+      source_text: (showText && text.trim()) || source?.caption || null,
+      photo_path: photoPath,
+      category: guessCategory(title, [], []),
+      steps: [],
+      ingredients: [],
+    });
   }
 
   async function save(form: RecipeForm) {
@@ -159,6 +188,15 @@ export function NewRecipe() {
                 </button>
               </form>
             </section>
+            {linkOnly && (
+              <button className="card flex w-full items-center gap-3 bg-lime p-5 text-left" onClick={saveLinkOnly} disabled={saving}>
+                <Bookmark className="size-5 shrink-0" aria-hidden />
+                <span>
+                  <span className="block font-medium">{saving ? "Guardando…" : "Guardar só o vídeo"}</span>
+                  <span className="text-sm text-foreground/70">Entra no acervo com a miniatura; a receita você completa depois.</span>
+                </span>
+              </button>
+            )}
             <div className="grid gap-3 sm:grid-cols-2">
               {!showText && (
                 <button className="card flex items-center gap-3 p-5 text-left" onClick={() => setShowText(true)}>

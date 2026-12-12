@@ -219,6 +219,7 @@ export type Recipe = {
   steps: string[];
   tips: string[];
   tags: string[];
+  category: string | null;
   favorite: boolean;
   created_at: string;
   updated_at: string;

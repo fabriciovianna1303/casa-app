@@ -10,6 +10,8 @@ import type { Recipe } from "@/lib/types";
 import { useHousehold } from "@/components/household-provider";
 import { PageHeader } from "@/components/page-header";
 import { AttachmentPreview } from "@/components/attachment-field";
+import { RECIPE_CATEGORIES, guessCategory } from "@/lib/recipes/categories";
+import { VideoShelf } from "./video-shelf";
 
 export function RecipeList() {
   const { household } = useHousehold();
@@ -24,6 +26,7 @@ function RecipeListInner() {
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<string>("todas");
+  const [view, setView] = useState<"receitas" | "videos">("receitas");
 
   useEffect(() => {
     const supabase = createClient();
@@ -41,10 +44,21 @@ function RecipeListInner() {
   }, [household.id]);
 
   const tags = useMemo(() => topTags(recipes), [recipes]);
+  const catOf = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const r of recipes) m.set(r.id, r.category ?? guessCategory(r.title, r.tags, ingredients.get(r.id) ?? []));
+    return m;
+  }, [recipes, ingredients]);
+  const cats = useMemo(() => RECIPE_CATEGORIES.filter((c) => recipes.some((r) => catOf.get(r.id) === c.id)), [recipes, catOf]);
   const visible = useMemo(() => {
-    const base = filter === "todas" ? recipes : filter === "favoritas" ? recipes.filter((r) => r.favorite) : recipes.filter((r) => r.tags.includes(filter));
+    const base =
+      filter === "todas" ? recipes
+      : filter === "favoritas" ? recipes.filter((r) => r.favorite)
+      : filter.startsWith("tipo:") ? recipes.filter((r) => catOf.get(r.id) === filter.slice(5))
+      : recipes.filter((r) => r.tags.includes(filter));
     return searchRecipes(base, ingredients, query);
-  }, [recipes, ingredients, query, filter]);
+  }, [recipes, ingredients, query, filter, catOf]);
+  const videoCount = recipes.filter((r) => r.source_url).length;
 
   async function toggleFavorite(r: Recipe) {
     setRecipes((list) => list.map((x) => (x.id === r.id ? { ...x, favorite: !x.favorite } : x)));
@@ -77,19 +91,31 @@ function RecipeListInner() {
           </div>
         ) : (
           <>
+            <div className="inline-flex rounded-full bg-surface p-1" role="group" aria-label="Ver">
+              {([["receitas", `Receitas · ${recipes.length}`], ["videos", `Vídeos salvos · ${videoCount}`]] as const).map(([v, label]) => (
+                <button key={v} onClick={() => setView(v)} aria-pressed={view === v} className={`min-h-10 rounded-full px-4 text-sm ${view === v ? "bg-accent text-accent-fg" : ""}`}>
+                  {label}
+                </button>
+              ))}
+            </div>
             <label className="relative block">
               <span className="sr-only">Buscar receitas</span>
               <Search className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted" aria-hidden />
               <input className="input bg-surface pl-11" type="search" placeholder="Buscar por nome, ingrediente ou tag" value={query} onChange={(e) => setQuery(e.target.value)} />
             </label>
             <nav className="-mx-4 flex gap-2 overflow-x-auto px-4 md:mx-0 md:px-0" aria-label="Filtrar receitas">
-              {["todas", "favoritas", ...tags].map((t) => (
-                <button key={t} onClick={() => setFilter(t)} aria-pressed={filter === t} className={`chip min-h-10 shrink-0 ${filter === t ? "border-transparent bg-accent text-accent-fg" : "bg-surface"}`}>
-                  {t === "todas" ? "Todas" : t === "favoritas" ? "Favoritas" : t}
-                </button>
-              ))}
+              {["todas", "favoritas", ...cats.map((c) => `tipo:${c.id}`), ...tags].map((t) => {
+                const cat = t.startsWith("tipo:") ? RECIPE_CATEGORIES.find((c) => c.id === t.slice(5)) : null;
+                return (
+                  <button key={t} onClick={() => setFilter(t)} aria-pressed={filter === t} className={`chip min-h-10 shrink-0 ${filter === t ? "border-transparent bg-accent text-accent-fg" : "bg-surface"}`}>
+                    {t === "todas" ? "Todas" : t === "favoritas" ? "Favoritas" : cat ? `${cat.icon} ${cat.label}` : t}
+                  </button>
+                );
+              })}
             </nav>
-            {visible.length === 0 ? (
+            {view === "videos" ? (
+              <VideoShelf recipes={visible} ingredients={ingredients} />
+            ) : visible.length === 0 ? (
               <p className="px-1 text-sm text-muted">Nenhuma receita encontrada.</p>
             ) : (
               <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
