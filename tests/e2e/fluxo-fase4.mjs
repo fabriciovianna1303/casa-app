@@ -46,8 +46,13 @@ await p.getByText(/Cole a legenda ou a receita abaixo/).waitFor();
 const legenda = "Bolo de cenoura 🥕\nIngredientes: 3 cenouras, 1/2 xícara de óleo, 2 xícaras de açúcar, 3 ovos, 2 xícaras de farinha\nModo de preparo: bata tudo e asse. #bolo #receita";
 await p.getByLabel("Legenda ou texto da receita").fill(legenda);
 await p.screenshot({ path: `${OUT}/receitas-02-colar.png` });
+// Modelo principal sobrecarregado: o app tenta o próximo modelo grátis sozinho
+mock.state.busy = new Set(["gemini-3.8-flash"]);
+mock.state.urls = [];
 await p.getByRole("button", { name: "Ler receita" }).click();
 await p.getByText("Confira antes de salvar").waitFor();
+mock.state.busy = new Set();
+if (mock.state.urls.length !== 2 || !mock.state.urls[1].includes("/models/gemini-3.6-flash:generateContent")) throw new Error("não tentou o modelo reserva: " + mock.state.urls.join(", "));
 if (!/\/v1beta\/models\/gemini-[\w.-]+:generateContent$/.test(mock.state.last.url)) throw new Error("modelo errado: " + mock.state.last.url);
 if (mock.state.last.headers["x-goog-api-key"] !== "teste") throw new Error("chave não enviada");
 if (mock.state.last.body.generationConfig?.responseMimeType !== "application/json") throw new Error("sem saída JSON");

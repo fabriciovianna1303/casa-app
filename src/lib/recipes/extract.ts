@@ -32,9 +32,13 @@ Regras:
 - Se o texto não for uma receita, responda is_recipe=false e listas vazias.`;
 
 export class ExtractionUnavailable extends Error {}
+/** Todos os modelos grátis ocupados ou sem cota agora. */
+export class ExtractionBusy extends Error {}
 
-/** Modelo com plano grátis no Google AI Studio; dá para trocar com GEMINI_MODEL sem mexer no código. */
-const MODEL = process.env.GEMINI_MODEL || "gemini-3.8-flash";
+/** Modelos com plano grátis no Google AI Studio, na ordem de tentativa; o primeiro pode ser trocado com GEMINI_MODEL.
+ *  Quando um está sobrecarregado (503) ou sem cota (429), tenta o próximo. */
+const MODELS = [...new Set([process.env.GEMINI_MODEL || "gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"])];
+const BUSY = new Set([429, 500, 503, 504]);
 const BASE = (process.env.GEMINI_BASE_URL || "https://generativelanguage.googleapis.com").replace(/\/$/, "");
 const SCHEMA = z.toJSONSchema(RecipeDraftSchema, { target: "draft-2020-12" });
 const MAX_IMAGE = 4 * 1024 * 1024;
@@ -63,18 +67,31 @@ export async function extractRecipe(input: { text: string; title?: string | null
   parts.push({
     text: `${input.title ? `Título do post: ${input.title}\n\n` : ""}Texto da fonte:\n<fonte>\n${input.text.slice(0, 12000)}\n</fonte>`,
   });
-  const res = await fetch(`${BASE}/v1beta/models/${encodeURIComponent(MODEL)}:generateContent`, {
-    method: "POST",
-    headers: { "content-type": "application/json", "x-goog-api-key": key },
-    body: JSON.stringify({
-      systemInstruction: { parts: [{ text: SYSTEM }] },
-      contents: [{ role: "user", parts }],
-      generationConfig: { responseMimeType: "application/json", responseJsonSchema: SCHEMA, maxOutputTokens: 8000 },
-    }),
-    signal: AbortSignal.timeout(55_000),
+  const payload = JSON.stringify({
+    systemInstruction: { parts: [{ text: SYSTEM }] },
+    contents: [{ role: "user", parts }],
+    generationConfig: { responseMimeType: "application/json", responseJsonSchema: SCHEMA, maxOutputTokens: 8000 },
   });
-  const body = (await res.json().catch(() => ({}))) as GeminiResponse;
-  if (!res.ok) throw new Error(`Gemini ${res.status}: ${body.error?.message ?? "sem detalhe"}`);
+  let body: GeminiResponse = {};
+  let lastError = "";
+  let busy = false;
+  for (const model of MODELS) {
+    const res = await fetch(`${BASE}/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-goog-api-key": key },
+      body: payload,
+      signal: AbortSignal.timeout(40_000),
+    }).catch((e: Error) => ({ ok: false, status: 504, json: async () => ({ error: { message: e.message } }) }) as const);
+    body = (await res.json().catch(() => ({}))) as GeminiResponse;
+    if (res.ok) {
+      lastError = "";
+      break;
+    }
+    lastError = `Gemini ${res.status} (${model}): ${body.error?.message ?? "sem detalhe"}`;
+    busy = BUSY.has(res.status);
+    if (!busy) break;
+  }
+  if (lastError) throw busy ? new ExtractionBusy(lastError) : new Error(lastError);
   if (body.promptFeedback?.blockReason) return null;
   const cand = body.candidates?.[0];
   if (!cand || cand.finishReason === "SAFETY" || cand.finishReason === "PROHIBITED_CONTENT") return null;

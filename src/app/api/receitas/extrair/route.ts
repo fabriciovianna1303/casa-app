@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { detectPlatform, extractUrl, fetchSource, type SourceInfo } from "@/lib/recipes/sources";
-import { ExtractionUnavailable, extractRecipe, type RecipeDraft } from "@/lib/recipes/extract";
+import { ExtractionBusy, ExtractionUnavailable, extractRecipe, type RecipeDraft } from "@/lib/recipes/extract";
 
 export const maxDuration = 60;
 
@@ -63,7 +63,7 @@ export async function POST(request: Request) {
   try {
     draft = await extractRecipe({ text, title: source?.title, imageUrl }).catch((err) => {
       // A capa pode ter expirado: tenta de novo só com o texto
-      if (imageUrl && !(err instanceof ExtractionUnavailable)) return extractRecipe({ text, title: source?.title });
+      if (imageUrl && !(err instanceof ExtractionUnavailable) && !(err instanceof ExtractionBusy)) return extractRecipe({ text, title: source?.title });
       throw err;
     });
   } catch (err) {
@@ -72,6 +72,9 @@ export async function POST(request: Request) {
       return NextResponse.json(r);
     }
     console.error("extração de receita falhou", err);
+    if (err instanceof ExtractionBusy) {
+      return NextResponse.json({ message: "O leitor de receitas do Google está sobrecarregado agora. Tente de novo em alguns minutos ou preencha à mão." }, { status: 503 });
+    }
     await supabase.from("recipe_extractions").insert({ household_id: house.id, source_url: url, ok: false });
     return NextResponse.json({ message: "A leitura automática falhou. Tente de novo ou preencha à mão." }, { status: 502 });
   }

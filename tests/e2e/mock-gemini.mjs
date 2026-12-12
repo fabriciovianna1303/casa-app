@@ -2,13 +2,20 @@
 import { createServer } from "node:http";
 
 export function startMockGemini(port = 4010) {
-  const state = { last: null, calls: 0 };
+  const state = { last: null, calls: 0, urls: [], busy: new Set() };
   const server = createServer((req, res) => {
     let body = "";
     req.on("data", (c) => (body += c));
     req.on("end", () => {
       state.calls++;
       state.last = { url: req.url, headers: req.headers, body: JSON.parse(body || "{}") };
+      state.urls.push(req.url);
+      // Simula modelo sobrecarregado (503), como o plano grátis faz em horário de pico
+      const model = req.url.match(/models\/([^:]+):/)?.[1];
+      if (model && state.busy.has(model)) {
+        res.writeHead(503, { "content-type": "application/json" });
+        return res.end(JSON.stringify({ error: { code: 503, message: "This model is currently experiencing high demand.", status: "UNAVAILABLE" } }));
+      }
       const text = JSON.stringify(state.last.body.contents?.[0]?.parts ?? "");
       const isRecipe = /ingredientes/i.test(text);
       const draft = isRecipe
