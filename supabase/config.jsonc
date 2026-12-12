@@ -469,6 +469,11 @@
     // },
   },
 
+  // Edge Functions: "precos" checa o login do usuário ou o segredo da coleta por conta própria
+  "functions": {
+    "precos": { "verify_jwt": false }
+  },
+
   "analytics": {
     "enabled": true,
     "port": 54327,

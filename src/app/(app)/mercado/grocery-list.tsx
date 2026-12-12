@@ -1,10 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Check, CloudOff, ListChecks, MoreHorizontal, Pin, Plus, Receipt, RefreshCw, Rows3 } from "lucide-react";
+import Link from "next/link";
+import { ArrowDown, ArrowUp, Check, CloudOff, FileUp, LineChart, ListChecks, MoreHorizontal, Pin, Plus, Receipt, RefreshCw, Rows3 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { ptError } from "@/lib/errors";
-import { formatQty } from "@/lib/format";
+import { formatBRL, formatQty } from "@/lib/format";
+import { formatPct } from "@/lib/prices";
 import { groupBySection, guessSection, parseQuickAdd, sectionTone } from "@/lib/grocery";
 import type { GroceryItem, GrocerySection } from "@/lib/types";
 import {
@@ -29,8 +31,11 @@ import { ItemEditor } from "./item-editor";
 import { StaplesPicker } from "./staples-picker";
 import { SectionsEditor } from "./sections-editor";
 import { PurchaseRecorder } from "./purchase-recorder";
+import { usePrices } from "./use-prices";
+import { ImportPanel } from "./import-panel";
+import type { ImportLine } from "@/lib/import-list";
 
-type Panel = null | "staples" | "sections" | "purchase" | { edit: GroceryItem };
+type Panel = null | "staples" | "sections" | "purchase" | "import" | { edit: GroceryItem };
 
 export function GroceryList() {
   const { household } = useHousehold();
@@ -53,6 +58,7 @@ function GroceryListInner() {
   const [pending, setPending] = useState(0);
   const [syncing, setSyncing] = useState(false);
   const flushing = useRef(false);
+  const { byItem: prices, stores: storeMap } = usePrices(household.id);
 
   const load = useCallback(async () => {
     const supabase = createClient();
@@ -83,6 +89,7 @@ function GroceryListInner() {
     flushing.current = true;
     setSyncing(true);
     const supabase = createClient();
+    let again = false;
     try {
       const result = await flushQueue(queue, {
         add: async (op) => {
@@ -105,6 +112,8 @@ function GroceryListInner() {
       const rest = [...result.remaining, ...latest.slice(queue.length)];
       saveQueue(household.id, rest);
       setPending(rest.length);
+      // Mudanças feitas durante o envio (ex.: importação de vários itens) vão na próxima rodada
+      again = result.remaining.length === 0 && result.errors.length === 0 && rest.length > 0;
       setOnline(result.remaining.length === 0);
       if (result.created.length || result.errors.length) {
         const map = new Map(result.created.map((c) => [c.tempId, c.row]));
@@ -124,7 +133,12 @@ function GroceryListInner() {
       flushing.current = false;
       setSyncing(false);
     }
+    if (again) await flushRef.current?.();
   }, [household.id, load]);
+  const flushRef = useRef<(() => Promise<void>) | null>(null);
+  useEffect(() => {
+    flushRef.current = flush;
+  }, [flush]);
 
   /** Toda mudança na lista passa por aqui: aparece na hora e vai para a fila de envio. */
   const mutate = useCallback(
@@ -249,6 +263,19 @@ function GroceryListInner() {
     add(name, quantity, unit, section);
   }
 
+  function importLines(lines: ImportLine[]) {
+    for (const l of lines) {
+      const existing = items.find((x) => x.name.toLowerCase() === l.name.toLowerCase());
+      if (existing?.on_list) {
+        const patch: ItemPatch = { section_id: l.sectionId };
+        if (l.quantity != null) Object.assign(patch, { quantity: l.quantity, unit: l.unit });
+        update(existing.id, patch);
+      } else add(l.name, l.quantity ?? existing?.quantity ?? null, l.quantity != null ? l.unit : (existing?.unit ?? l.unit), l.sectionId);
+    }
+    setPanel(null);
+    setUndo(null);
+  }
+
   function toggle(item: GroceryItem) {
     const checked = !item.checked;
     update(item.id, { checked, checked_at: checked ? new Date().toISOString() : null });
@@ -297,8 +324,10 @@ function GroceryListInner() {
           </summary>
           <div className="absolute right-0 z-30 mt-1 w-60 overflow-hidden rounded-3xl bg-surface p-1.5 shadow-[0_8px_30px_rgba(0,0,0,0.12)]">
             <button onClick={() => setPanel("staples")} className="flex min-h-12 w-full items-center gap-3 rounded-2xl px-4 text-left text-sm hover:bg-surface-2"><Pin className="size-4" /> Itens fixos</button>
+            <button onClick={() => setPanel("import")} className="flex min-h-12 w-full items-center gap-3 rounded-2xl px-4 text-left text-sm hover:bg-surface-2"><FileUp className="size-4" /> Importar lista</button>
             <button onClick={() => setPanel("sections")} className="flex min-h-12 w-full items-center gap-3 rounded-2xl px-4 text-left text-sm hover:bg-surface-2"><Rows3 className="size-4" /> Organizar setores</button>
             <button onClick={() => setPanel("purchase")} className="flex min-h-12 w-full items-center gap-3 rounded-2xl px-4 text-left text-sm hover:bg-surface-2"><Receipt className="size-4" /> Registrar compra</button>
+            <Link href="/mercado/precos" className="flex min-h-12 w-full items-center gap-3 rounded-2xl px-4 text-left text-sm hover:bg-surface-2"><LineChart className="size-4" /> Preços</Link>
           </div>
         </details>
       </PageHeader>
@@ -428,7 +457,10 @@ function GroceryListInner() {
               <p className="headline text-4xl md:text-5xl">
                 A lista está vazia<span className="text-foreground/45">. Cada item lembra o setor e segue a ordem dos corredores.</span>
               </p>
-              <button onClick={() => setPanel("staples")} className="btn-primary">Adicionar itens fixos</button>
+              <div className="flex flex-wrap gap-2">
+                <button onClick={() => setPanel("staples")} className="btn-primary">Adicionar itens fixos</button>
+                <button onClick={() => setPanel("import")} className="btn border border-[#141414]/20">Importar lista</button>
+              </div>
             </div>
           </div>
         ) : (
@@ -475,6 +507,27 @@ function GroceryListInner() {
                           {(item.quantity != null || item.unit) && (
                             <span className="rounded-full bg-surface-2 px-2.5 py-0.5 text-sm text-muted">{formatQty(item.quantity, item.unit)}</span>
                           )}
+                          {(() => {
+                            const pr = prices.get(item.id);
+                            if (!pr?.best || pr.best.last_price == null || item.checked) return null;
+                            const c = pr.comparison;
+                            return (
+                              <span className="flex flex-col items-end text-xs leading-tight" data-testid="item-price">
+                                <span className="font-medium">{formatBRL(Number(pr.best.last_price))}</span>
+                                <span className="flex items-center gap-0.5 text-muted">
+                                  {c && c.direction !== "same" && (
+                                    <span className={`flex items-center ${c.direction === "down" ? "text-down" : "text-up"}`}>
+                                      {c.direction === "down" ? <ArrowDown className="size-3" aria-hidden /> : <ArrowUp className="size-3" aria-hidden />}
+                                      {formatPct(c.pct)}
+                                      <span className="sr-only">{c.direction === "down" ? " abaixo" : " acima"} do preço pago</span>
+                                    </span>
+                                  )}
+                                  {c && c.direction !== "same" && <span aria-hidden> · </span>}
+                                  {storeMap.get(pr.best.store_id)?.name ?? ""}
+                                </span>
+                              </span>
+                            );
+                          })()}
                           {item.is_staple && <Pin className="size-3.5 text-muted" aria-label="item fixo" />}
                         </button>
                         <button onClick={() => setPanel({ edit: item })} className="btn-ghost size-11 shrink-0 px-0 text-muted" aria-label={`Editar ${item.name}`}>
@@ -517,6 +570,9 @@ function GroceryListInner() {
           }}
           onToggleStaple={(item) => update(item.id, { is_staple: !item.is_staple })}
         />
+      </Sheet>
+      <Sheet open={panel === "import"} title="Importar lista" onClose={() => setPanel(null)}>
+        <ImportPanel items={items} sections={sections} onImport={importLines} />
       </Sheet>
       <Sheet open={panel === "sections"} title="Organizar setores" onClose={() => setPanel(null)}>
         <SectionsEditor householdId={household.id} sections={sections} onChange={load} />

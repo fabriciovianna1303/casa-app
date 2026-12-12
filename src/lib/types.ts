@@ -18,6 +18,58 @@ export type Store = {
   platform: string | null;
   cities: string[];
   status: "active" | "planned" | "broken";
+  locations: StoreLocation[];
+  auto_collect: boolean;
+};
+
+export type StoreLocation = { id: string; city: string; label: string; address?: string };
+
+export type StoreProduct = {
+  id: string;
+  household_id: string;
+  item_id: string;
+  store_id: string;
+  location: string;
+  external_id: string;
+  name: string;
+  brand: string | null;
+  url: string | null;
+  image_url: string | null;
+  pack_qty: number | null;
+  pack_unit: "g" | "ml" | "un" | null;
+  is_similar: boolean;
+  last_price: number | null;
+  last_list_price: number | null;
+  last_available: boolean | null;
+  last_checked_at: string | null;
+  last_error: string | null;
+  last_error_at: string | null;
+  created_at: string;
+};
+
+export type PriceSnapshot = {
+  id: number;
+  store_product_id: string;
+  price: number | null;
+  list_price: number | null;
+  on_sale: boolean;
+  unit_price: number | null;
+  available: boolean;
+  source: "auto" | "manual";
+  collected_at: string;
+};
+
+export type PriceCandidate = {
+  externalId: string;
+  name: string;
+  brand: string | null;
+  url: string | null;
+  imageUrl: string | null;
+  price: number | null;
+  listPrice: number | null;
+  onSale: boolean;
+  available: boolean;
+  pack: { qty: number; unit: "g" | "ml" | "un" } | null;
 };
 
 export type GrocerySection = {
@@ -44,6 +96,9 @@ export type GroceryItem = {
   times_added: number;
   last_added_at: string;
   updated_at: string;
+  monitored?: boolean;
+  preferred_brand?: string | null;
+  accepted_brands?: string[];
 };
 
 export type Invite = {

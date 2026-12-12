@@ -1,0 +1,98 @@
+// Funções de exibição de preços (sem recomendação de compra: só fatos).
+import { formatBRL, formatDate } from "./format";
+import { parsePack, unitPrice, type Pack } from "../../supabase/functions/_shared/prices/units";
+import type { PriceSnapshot, StoreProduct } from "./types";
+
+export { parsePack, unitPrice };
+export type { Pack };
+
+export type Comparison = { pct: number; diff: number; direction: "down" | "up" | "same" };
+
+/** Diferença do preço atual em relação ao preço pago. */
+export function comparePaid(current: number | null | undefined, paid: number | null | undefined): Comparison | null {
+  if (current == null || paid == null || paid <= 0) return null;
+  const diff = Math.round((current - paid) * 100) / 100;
+  const pct = Math.round(((current - paid) / paid) * 1000) / 10;
+  return { pct, diff, direction: Math.abs(pct) < 0.5 ? "same" : pct < 0 ? "down" : "up" };
+}
+
+export function formatPct(pct: number) {
+  return `${new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 }).format(Math.abs(pct))}%`;
+}
+
+/** "R$ 5,38/L", "R$ 55,33/kg", "R$ 1,50/un" */
+export function formatUnitPrice(p: StoreProduct, price = p.last_price): string | null {
+  const pack = p.pack_qty && p.pack_unit ? { qty: Number(p.pack_qty), unit: p.pack_unit } : parsePack(p.name);
+  const u = unitPrice(price == null ? null : Number(price), pack);
+  return u ? `${formatBRL(u.value)}/${u.per}` : null;
+}
+
+/** Frase factual: "12% abaixo do que vocês pagaram em 03/11". */
+export function paidText(c: Comparison | null, paidAt: string | null) {
+  if (!c) return null;
+  const when = paidAt ? ` em ${formatDate(paidAt + "T12:00:00").slice(0, 5)}` : "";
+  if (c.direction === "same") return `igual ao que vocês pagaram${when}`;
+  return `${formatPct(c.pct)} ${c.direction === "down" ? "abaixo" : "acima"} do que vocês pagaram${when}`;
+}
+
+/** Quando foi a última consulta: "hoje, 08:12", "ontem", "03/11". */
+export function checkedText(iso: string | null, now = new Date()) {
+  if (!iso) return "ainda não consultado";
+  const d = new Date(iso);
+  const day = (x: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(x);
+  const time = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" }).format(d);
+  if (day(d) === day(now)) return `hoje, ${time}`;
+  if (day(d) === day(new Date(now.getTime() - 86400000))) return `ontem, ${time}`;
+  return formatDate(d);
+}
+
+/** Produto com o menor preço atual disponível (só informação). */
+export function lowest(products: StoreProduct[]): StoreProduct | null {
+  let best: StoreProduct | null = null;
+  for (const p of products) {
+    if (p.last_price == null || p.last_available === false) continue;
+    if (!best || Number(p.last_price) < Number(best.last_price)) best = p;
+  }
+  return best;
+}
+
+export type BrandMatch = "preferred" | "accepted" | "other";
+
+const norm = (s: string) => s.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase().trim();
+
+export function brandMatch(candidate: { brand: string | null; name: string }, preferred: string | null | undefined, accepted: string[] = []): BrandMatch {
+  const text = norm(`${candidate.brand ?? ""} ${candidate.name}`);
+  if (preferred && text.includes(norm(preferred))) return "preferred";
+  if (accepted.some((b) => b.trim() && text.includes(norm(b)))) return "accepted";
+  return "other";
+}
+
+/** Pontos para o mini gráfico dos últimos N dias (um ponto por dia: o último preço do dia). */
+export function sparkline(snaps: Pick<PriceSnapshot, "price" | "collected_at">[], days = 90, now = new Date()) {
+  const from = now.getTime() - days * 86400000;
+  const byDay = new Map<string, { t: number; price: number }>();
+  for (const s of snaps) {
+    if (s.price == null) continue;
+    const t = Date.parse(s.collected_at);
+    if (t < from) continue;
+    const key = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date(t));
+    const cur = byDay.get(key);
+    if (!cur || t > cur.t) byDay.set(key, { t, price: Number(s.price) });
+  }
+  return [...byDay.values()].sort((a, b) => a.t - b.t);
+}
+
+export type PriceRow = { itemId: string; comparison: Comparison | null };
+
+/** Ordena por maior queda ou maior alta em relação ao preço pago; sem comparação vai para o fim. */
+export function sortByChange<T extends PriceRow>(rows: T[], mode: "queda" | "alta" | "nome", name: (r: T) => string): T[] {
+  return [...rows].sort((a, b) => {
+    if (mode === "nome") return name(a).localeCompare(name(b), "pt-BR");
+    const pa = a.comparison?.pct;
+    const pb = b.comparison?.pct;
+    if (pa == null && pb == null) return name(a).localeCompare(name(b), "pt-BR");
+    if (pa == null) return 1;
+    if (pb == null) return -1;
+    return mode === "queda" ? pa - pb : pb - pa;
+  });
+}
