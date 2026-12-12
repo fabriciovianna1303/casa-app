@@ -41,7 +41,8 @@ await p.getByRole("button", { name: "Entrar", exact: true }).click();
 await p.waitForURL((x) => x.pathname === "/mercado");
 
 // Sem tocar em nada: a lista vincula o item nas duas lojas da casa e mostra o menor preço
-await p.getByTestId("item-price").getByText(/Jussara · 1 L · Confiança/).waitFor({ timeout: 30000 });
+await p.getByTestId("item-price").getByText(/Confiança/).waitFor({ timeout: 30000 });
+await p.getByText("Jussara · 1 L", { exact: true }).first().waitFor({ timeout: 30000 });
 log("lista aberta: item vinculado sozinho nas lojas da casa");
 
 await p.getByRole("button", { name: "Editar Leite" }).click();
@@ -69,7 +70,8 @@ await p.keyboard.press("Escape");
 
 // Na lista: preço, marca, tamanho e loja
 await p.waitForTimeout(500);
-await p.getByTestId("item-price").getByText(/Jussara · 1 L · Confiança/).waitFor({ timeout: 30000 });
+await p.getByTestId("item-price").getByText(/Confiança/).waitFor({ timeout: 30000 });
+await p.getByText("Jussara · 1 L", { exact: true }).first().waitFor({ timeout: 30000 });
 await p.screenshot({ path: `${OUT}/auto-02-lista.png` });
 log("na lista aparece R$ 4,79 · Jussara · 1 L · Confiança");
 

@@ -615,8 +615,21 @@ function GroceryListInner({ list, bar }: { list: GroceryList; bar: React.ReactNo
                           >
                             {item.checked && <Check className="size-3.5" strokeWidth={3} />}
                           </span>
-                          <span className={`flex-1 ${item.checked ? "text-muted line-through" : ""}`}>
+                          {(() => {
+                            const img = prices.get(item.id)?.best?.image_url;
+                            // Foto do produto escolhido na loja (some se a imagem não carregar)
+                            return img ? (
+                              // eslint-disable-next-line @next/next/no-img-element -- imagem da loja
+                              <img src={img} alt="" className={`size-10 shrink-0 rounded-lg bg-white object-contain ${item.checked ? "opacity-40" : ""}`} loading="lazy" onError={(e) => (e.currentTarget.style.display = "none")} />
+                            ) : null;
+                          })()}
+                          <span className={`min-w-0 flex-1 ${item.checked ? "text-muted line-through" : ""}`}>
                             {item.name}
+                            {(() => {
+                              const b = prices.get(item.id)?.best;
+                              const label = b ? productLabel(b) : "";
+                              return label ? <span className="block truncate text-xs text-muted">{label}</span> : null;
+                            })()}
                             {item.note && <span className="block text-xs text-muted">{item.note}</span>}
                           </span>
                           {(item.quantity != null || item.unit) && (
@@ -638,7 +651,7 @@ function GroceryListInner({ list, bar }: { list: GroceryList; bar: React.ReactNo
                                     </span>
                                   )}
                                   {c && c.direction !== "same" && <span aria-hidden> · </span>}
-                                  {[productLabel(pr.best), storeMap.get(pr.best.store_id)?.name].filter(Boolean).join(" · ")}
+                                  {storeMap.get(pr.best.store_id)?.name}
                                 </span>
                               </span>
                             );
