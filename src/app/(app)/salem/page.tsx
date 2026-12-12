@@ -1,5 +1,5 @@
-"use client";
-import { ComingSoon } from "@/components/page-header";
+import { PetView } from "./pet-view";
+
 export default function Page() {
-  return <ComingSoon title="Salem" phase="Fase 3" tone="lilac" text="vacinas, vermífugo, exames e peso do Salem, com lembretes." />;
+  return <PetView />;
 }

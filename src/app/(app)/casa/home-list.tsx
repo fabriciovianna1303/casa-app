@@ -1,0 +1,267 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Check, ExternalLink, Plus, Rows3, Sofa } from "lucide-react";
+import { createClient } from "@/lib/supabase/client";
+import { ptError } from "@/lib/errors";
+import { formatBRL } from "@/lib/format";
+import { groupByRoom, priorityLabel, totalsByPriority } from "@/lib/home";
+import { formatDay, todaySP } from "@/lib/dates";
+import type { HomeItem, Room } from "@/lib/types";
+import { useHousehold } from "@/components/household-provider";
+import { PageHeader } from "@/components/page-header";
+import { Sheet } from "@/components/sheet";
+import { AttachmentPreview } from "@/components/attachment-field";
+import { removeAttachment } from "@/lib/attachments";
+import { HomeItemEditor, type HomeItemDraft } from "./home-item-editor";
+import { RoomsEditor } from "./rooms-editor";
+
+type Panel = null | "rooms" | { edit: HomeItem | null };
+
+const PRIORITY_STYLE = {
+  precisa: "bg-peach text-[#141414] border-transparent",
+  quero: "bg-lilac text-[#141414] border-transparent",
+  um_dia: "",
+} as const;
+
+export function HomeList() {
+  const { household } = useHousehold();
+  return <HomeListInner key={household.id} />;
+}
+
+function HomeListInner() {
+  const { household } = useHousehold();
+  const [rooms, setRooms] = useState<Room[]>([]);
+  const [items, setItems] = useState<HomeItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [filter, setFilter] = useState<string>("todos");
+  const [panel, setPanel] = useState<Panel>(null);
+
+  const load = useCallback(async () => {
+    const supabase = createClient();
+    const [r, i] = await Promise.all([
+      supabase.from("rooms").select("*").eq("household_id", household.id).order("position"),
+      supabase.from("home_items").select("*").eq("household_id", household.id).order("created_at"),
+    ]);
+    if (r.error || i.error) setError(ptError(r.error ?? i.error));
+    setRooms((r.data ?? []) as Room[]);
+    setItems((i.data ?? []) as HomeItem[]);
+    setLoading(false);
+  }, [household.id]);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- busca assíncrona no Supabase
+    load();
+    const supabase = createClient();
+    const channel = supabase
+      .channel(`home:${household.id}`)
+      .on("postgres_changes", { event: "*", schema: "public", table: "home_items", filter: `household_id=eq.${household.id}` }, (payload) => {
+        setItems((prev) => {
+          if (payload.eventType === "DELETE") return prev.filter((x) => x.id !== (payload.old as HomeItem).id);
+          const row = payload.new as HomeItem;
+          return prev.some((x) => x.id === row.id) ? prev.map((x) => (x.id === row.id ? row : x)) : [...prev, row];
+        });
+      })
+      .subscribe();
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [household.id, load]);
+
+  const groups = useMemo(() => groupByRoom(items, rooms), [items, rooms]);
+  const visible = filter === "todos" ? groups : groups.filter((g) => (g.room?.id ?? "none") === filter);
+  const open = items.filter((i) => i.status === "a_comprar");
+  const bought = items.filter((i) => i.status === "comprado").sort((a, b) => (b.bought_at ?? "").localeCompare(a.bought_at ?? ""));
+  const total = groups.reduce((s, g) => s + g.total, 0);
+  const missing = groups.reduce((s, g) => s + g.missingPrice, 0);
+  const byPriority = totalsByPriority(items);
+
+  async function save(item: HomeItem | null, draft: HomeItemDraft) {
+    const supabase = createClient();
+    const patch = {
+      ...draft,
+      bought_at: draft.status === "comprado" ? (item?.bought_at ?? todaySP()) : null,
+    };
+    if (item) {
+      setItems((prev) => prev.map((x) => (x.id === item.id ? { ...x, ...patch } : x)));
+      const { error } = await supabase.from("home_items").update(patch).eq("id", item.id);
+      if (error) return setError(ptError(error));
+      if (item.photo_path && item.photo_path !== draft.photo_path) removeAttachment(item.photo_path);
+    } else {
+      const { data, error } = await supabase.from("home_items").insert({ ...patch, household_id: household.id }).select().single();
+      if (error) return setError(ptError(error));
+      setItems((prev) => (prev.some((x) => x.id === data.id) ? prev : [...prev, data as HomeItem]));
+    }
+    setPanel(null);
+  }
+
+  async function setStatus(item: HomeItem, status: HomeItem["status"]) {
+    const patch = { status, bought_at: status === "comprado" ? todaySP() : null };
+    setItems((prev) => prev.map((x) => (x.id === item.id ? { ...x, ...patch } : x)));
+    const { error } = await createClient().from("home_items").update(patch).eq("id", item.id);
+    if (error) {
+      setError(ptError(error));
+      load();
+    }
+  }
+
+  async function remove(item: HomeItem) {
+    if (!confirm(`Apagar “${item.name}”?`)) return;
+    setItems((prev) => prev.filter((x) => x.id !== item.id));
+    setPanel(null);
+    const { error } = await createClient().from("home_items").delete().eq("id", item.id);
+    if (error) return setError(ptError(error));
+    if (item.photo_path) removeAttachment(item.photo_path);
+  }
+
+  const defaultRoom = filter !== "todos" && filter !== "none" ? filter : null;
+
+  return (
+    <>
+      <PageHeader title="Casa">
+        <button onClick={() => setPanel("rooms")} className="btn-ghost size-11 px-0" aria-label="Organizar cômodos">
+          <Rows3 className="size-5" />
+        </button>
+        <button onClick={() => setPanel({ edit: null })} className="btn-primary size-11 px-0" aria-label="Novo item da casa">
+          <Plus className="size-5" />
+        </button>
+      </PageHeader>
+
+      <div className="mx-auto max-w-5xl space-y-3 px-4 pb-6 md:px-6">
+        {error && <p role="alert" className="rounded-2xl bg-peach p-3 text-sm" onClick={() => setError("")}>{error}</p>}
+
+        {loading ? (
+          <div className="grid gap-3 md:grid-cols-2">
+            {[0, 1, 2].map((i) => <div key={i} className="h-36 animate-pulse rounded-[28px] bg-surface" />)}
+          </div>
+        ) : open.length === 0 && bought.length === 0 ? (
+          <div className="card flex min-h-72 flex-col justify-between gap-6 bg-sage p-6 md:p-8">
+            <p className="flex items-center gap-2 text-sm"><Sofa className="size-4" aria-hidden /> Compras da casa</p>
+            <div className="space-y-4">
+              <p className="headline text-4xl md:text-5xl">
+                Nada anotado ainda<span className="text-foreground/45">. Guarde aqui o que falta em cada cômodo, com preço e link.</span>
+              </p>
+              <button onClick={() => setPanel({ edit: null })} className="btn-primary">Adicionar primeiro item</button>
+            </div>
+          </div>
+        ) : (
+          <>
+            <section className="card flex flex-col gap-5 bg-sage p-5 md:p-6" aria-label="Resumo das compras da casa">
+              <p className="flex items-center gap-2 text-sm"><span className="size-1.5 rounded-full bg-foreground" aria-hidden /> Total estimado</p>
+              <p className="headline text-5xl md:text-6xl">
+                {formatBRL(total)} <span className="text-foreground/45">em {open.length} {open.length === 1 ? "item" : "itens"}</span>
+              </p>
+              <div className="flex flex-wrap gap-2 text-sm">
+                {byPriority.map((p) =>
+                  p.count ? (
+                    <span key={p.id} className={`chip ${PRIORITY_STYLE[p.id]}`}>
+                      {p.label}: {p.count}{p.total > 0 ? ` · ${formatBRL(p.total)}` : ""}
+                    </span>
+                  ) : null,
+                )}
+                {missing > 0 && <span className="chip">{missing} sem preço</span>}
+              </div>
+            </section>
+
+            <nav className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:px-0" aria-label="Filtrar por cômodo">
+              {[{ id: "todos", label: "Todos" }, ...groups.map((g) => ({ id: g.room?.id ?? "none", label: `${g.room?.icon ?? ""} ${g.room?.name ?? "Sem cômodo"}`.trim() }))].map((f) => (
+                <button
+                  key={f.id}
+                  onClick={() => setFilter(f.id)}
+                  aria-pressed={filter === f.id}
+                  className={`chip min-h-10 shrink-0 ${filter === f.id ? "border-transparent bg-accent text-accent-fg" : "bg-surface"}`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </nav>
+
+            <div className="grid items-start gap-3 md:grid-cols-2">
+              {visible.map((g) => (
+                <section key={g.room?.id ?? "none"} className="card p-2" aria-label={g.room?.name ?? "Sem cômodo"}>
+                  <h2 className="flex items-center gap-2 px-3 pt-3 pb-2">
+                    <span aria-hidden>{g.room?.icon ?? "📦"}</span>
+                    <span className="flex-1 text-lg font-medium tracking-[-0.02em]">{g.room?.name ?? "Sem cômodo"}</span>
+                    <span className="text-sm text-muted">{g.total > 0 ? formatBRL(g.total) : ""}</span>
+                  </h2>
+                  {g.items.length === 0 ? (
+                    <button onClick={() => { setFilter(g.room?.id ?? "todos"); setPanel({ edit: null }); }} className="mx-3 mb-3 text-sm text-muted underline-offset-4 hover:underline">
+                      Adicionar item neste cômodo
+                    </button>
+                  ) : (
+                    <ul>
+                      {g.items.map((item) => (
+                        <li key={item.id} className="flex items-center rounded-2xl hover:bg-surface-2">
+                          <button
+                            onClick={() => setStatus(item, "comprado")}
+                            className="flex size-11 shrink-0 items-center justify-center"
+                            aria-label={`Marcar ${item.name} como comprado`}
+                          >
+                            <span className="size-6 rounded-full border-[1.5px] border-foreground/25" />
+                          </button>
+                          <button onClick={() => setPanel({ edit: item })} className="flex min-h-13 flex-1 items-center gap-3 py-2 pr-2 text-left" aria-label={`Editar ${item.name}`}>
+                            {item.photo_path && <AttachmentPreview path={item.photo_path} className="size-10" />}
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate">{item.name}</span>
+                              <span className="flex items-center gap-2 text-xs text-muted">
+                                <span className={`rounded-full border border-border px-2 py-0.5 ${PRIORITY_STYLE[item.priority]}`}>{priorityLabel(item.priority)}</span>
+                                {item.note && <span className="truncate">{item.note}</span>}
+                              </span>
+                            </span>
+                            <span className="text-sm">{item.estimated_price != null ? formatBRL(Number(item.estimated_price)) : <span className="text-muted">—</span>}</span>
+                          </button>
+                          {item.store_url ? (
+                            <a href={item.store_url} target="_blank" rel="noreferrer" className="btn-ghost size-11 shrink-0 px-0 text-muted" aria-label={`Abrir loja de ${item.name}`}>
+                              <ExternalLink className="size-4" />
+                            </a>
+                          ) : (
+                            <span className="size-11 shrink-0" aria-hidden />
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </section>
+              ))}
+            </div>
+
+            {bought.length > 0 && (
+              <details className="card p-2">
+                <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 px-3 text-lg font-medium tracking-[-0.02em]">
+                  <Check className="size-4" aria-hidden /> <span className="flex-1">Comprados</span>
+                  <span className="text-sm font-normal text-muted">{bought.length}</span>
+                </summary>
+                <ul>
+                  {bought.map((item) => (
+                    <li key={item.id} className="flex items-center gap-3 rounded-2xl px-3 py-2">
+                      <span className="flex-1 text-muted line-through">{item.name}</span>
+                      {item.bought_at && <span className="text-xs text-muted">{formatDay(item.bought_at)}</span>}
+                      <button onClick={() => setStatus(item, "a_comprar")} className="chip">Voltar para a lista</button>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
+          </>
+        )}
+      </div>
+
+      <Sheet open={typeof panel === "object" && panel !== null} title={typeof panel === "object" && panel?.edit ? "Editar item" : "Novo item da casa"} onClose={() => setPanel(null)}>
+        {typeof panel === "object" && panel !== null && (
+          <HomeItemEditor
+            householdId={household.id}
+            item={panel.edit}
+            rooms={rooms}
+            defaultRoom={defaultRoom}
+            onSave={(d) => save(panel.edit, d)}
+            onDelete={panel.edit ? () => remove(panel.edit!) : undefined}
+          />
+        )}
+      </Sheet>
+      <Sheet open={panel === "rooms"} title="Organizar cômodos" onClose={() => setPanel(null)}>
+        <RoomsEditor householdId={household.id} rooms={rooms} onChange={load} />
+      </Sheet>
+    </>
+  );
+}
