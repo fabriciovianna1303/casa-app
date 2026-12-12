@@ -115,8 +115,8 @@ export function StorePicker({
         <span className="font-medium">{s.name}</span>
         <span className="block text-xs text-muted">{s.cities.join(", ")}</span>
       </span>
-      {s.status === "planned" && <span className="rounded-full bg-lime px-2.5 py-1 text-xs text-[#141414]">preços em breve</span>}
-      {s.status === "broken" && <span className="rounded-full bg-peach px-2.5 py-1 text-xs text-[#141414]">coleta com falha</span>}
+      {s.status === "planned" && <span className="rounded-full bg-lime px-2.5 py-1 text-xs text-foreground">preços em breve</span>}
+      {s.status === "broken" && <span className="rounded-full bg-peach px-2.5 py-1 text-xs text-foreground">coleta com falha</span>}
     </label>
     {selected.has(s.id) && s.locations?.length > 0 && (
       <div className="px-4 pb-3">

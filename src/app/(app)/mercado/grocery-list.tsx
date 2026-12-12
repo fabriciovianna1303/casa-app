@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowDown, ArrowUp, Check, CloudOff, FileUp, LineChart, ListChecks, MoreHorizontal, Pin, Plus, Receipt, RefreshCw, Rows3 } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, CloudOff, FileUp, LineChart, ListChecks, MoreHorizontal, Pin, Plus, QrCode, Receipt, RefreshCw, Rows3, Wallet } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { ptError } from "@/lib/errors";
 import { formatBRL, formatQty } from "@/lib/format";
@@ -35,7 +35,7 @@ import { usePrices } from "./use-prices";
 import { ImportPanel } from "./import-panel";
 import type { ImportLine } from "@/lib/import-list";
 
-type Panel = null | "staples" | "sections" | "purchase" | "import" | { edit: GroceryItem };
+type Panel = null | "staples" | "sections" | "purchase" | "nfce" | "import" | { edit: GroceryItem };
 
 export function GroceryList() {
   const { household } = useHousehold();
@@ -320,14 +320,16 @@ function GroceryListInner() {
       <PageHeader title="Mercado">
         <details className="relative">
           <summary className="btn-ghost size-11 list-none px-0" aria-label="Mais opções">
-            <MoreHorizontal className="size-5" />
+            <MoreHorizontal className="size-5" aria-hidden />
           </summary>
-          <div className="absolute right-0 z-30 mt-1 w-60 overflow-hidden rounded-3xl bg-surface p-1.5 shadow-[0_8px_30px_rgba(0,0,0,0.12)]">
-            <button onClick={() => setPanel("staples")} className="flex min-h-12 w-full items-center gap-3 rounded-2xl px-4 text-left text-sm hover:bg-surface-2"><Pin className="size-4" /> Itens fixos</button>
-            <button onClick={() => setPanel("import")} className="flex min-h-12 w-full items-center gap-3 rounded-2xl px-4 text-left text-sm hover:bg-surface-2"><FileUp className="size-4" /> Importar lista</button>
-            <button onClick={() => setPanel("sections")} className="flex min-h-12 w-full items-center gap-3 rounded-2xl px-4 text-left text-sm hover:bg-surface-2"><Rows3 className="size-4" /> Organizar setores</button>
-            <button onClick={() => setPanel("purchase")} className="flex min-h-12 w-full items-center gap-3 rounded-2xl px-4 text-left text-sm hover:bg-surface-2"><Receipt className="size-4" /> Registrar compra</button>
-            <Link href="/mercado/precos" className="flex min-h-12 w-full items-center gap-3 rounded-2xl px-4 text-left text-sm hover:bg-surface-2"><LineChart className="size-4" /> Preços</Link>
+          <div className="absolute right-0 z-30 mt-1 w-60 overflow-hidden rounded-3xl bg-surface p-1.5 shadow-[0_8px_30px_rgba(0,0,0,0.12)]" onClick={(e) => e.currentTarget.closest("details")?.removeAttribute("open")}>
+            <button onClick={() => setPanel("staples")} className="flex min-h-12 w-full items-center gap-3 rounded-2xl px-4 text-left text-sm hover:bg-surface-2"><Pin className="size-4" aria-hidden /> Itens fixos</button>
+            <button onClick={() => setPanel("import")} className="flex min-h-12 w-full items-center gap-3 rounded-2xl px-4 text-left text-sm hover:bg-surface-2"><FileUp className="size-4" aria-hidden /> Importar lista</button>
+            <button onClick={() => setPanel("sections")} className="flex min-h-12 w-full items-center gap-3 rounded-2xl px-4 text-left text-sm hover:bg-surface-2"><Rows3 className="size-4" aria-hidden /> Organizar setores</button>
+            <button onClick={() => setPanel("purchase")} className="flex min-h-12 w-full items-center gap-3 rounded-2xl px-4 text-left text-sm hover:bg-surface-2"><Receipt className="size-4" aria-hidden /> Registrar compra</button>
+            <button onClick={() => setPanel("nfce")} className="flex min-h-12 w-full items-center gap-3 rounded-2xl px-4 text-left text-sm hover:bg-surface-2"><QrCode className="size-4" aria-hidden /> Ler QR Code do cupom</button>
+            <Link href="/mercado/precos" className="flex min-h-12 w-full items-center gap-3 rounded-2xl px-4 text-left text-sm hover:bg-surface-2"><LineChart className="size-4" aria-hidden /> Preços</Link>
+            <Link href="/mercado/gastos" className="flex min-h-12 w-full items-center gap-3 rounded-2xl px-4 text-left text-sm hover:bg-surface-2"><Wallet className="size-4" aria-hidden /> Gastos</Link>
           </div>
         </details>
       </PageHeader>
@@ -344,7 +346,7 @@ function GroceryListInner() {
                 {checkedCount > 0 && <span className="chip">{checkedCount} no carrinho</span>}
               </div>
               <p className="headline text-5xl md:text-6xl">
-                {onList.length - checkedCount} <span className="text-foreground/45">{onList.length - checkedCount === 1 ? "item" : "itens"} a comprar</span>
+                {onList.length - checkedCount} <span className="text-foreground/55">{onList.length - checkedCount === 1 ? "item" : "itens"} a comprar</span>
               </p>
               <div className="flex h-9 gap-1" aria-hidden>
                 {groups.map(({ section, items: list }) => {
@@ -352,7 +354,7 @@ function GroceryListInner() {
                   return left > 0 ? (
                     <span
                       key={section?.id ?? "none"}
-                      className="flex items-end rounded-xl px-2 pb-1 text-xs text-[#141414]"
+                      className="flex items-end rounded-xl px-2 pb-1 text-xs text-foreground"
                       style={{ flexGrow: left, background: sectionTone(section?.position).fill }}
                     >
                       {left}
@@ -455,7 +457,7 @@ function GroceryListInner() {
             </p>
             <div className="space-y-4">
               <p className="headline text-4xl md:text-5xl">
-                A lista está vazia<span className="text-foreground/45">. Cada item lembra o setor e segue a ordem dos corredores.</span>
+                A lista está vazia<span className="text-foreground/55">. Cada item lembra o setor e segue a ordem dos corredores.</span>
               </p>
               <div className="flex flex-wrap gap-2">
                 <button onClick={() => setPanel("staples")} className="btn-primary">Adicionar itens fixos</button>
@@ -466,7 +468,7 @@ function GroceryListInner() {
         ) : (
           <>
             {checkedCount > 0 && (
-              <div className="card flex flex-wrap items-center gap-3 bg-lime p-4 text-[#141414] md:px-6">
+              <div className="card flex flex-wrap items-center gap-3 bg-lime p-4 text-foreground md:px-6">
                 <p className="flex-1 text-sm font-medium">{checkedCount} {checkedCount === 1 ? "item" : "itens"} no carrinho</p>
                 <button onClick={() => setPanel("purchase")} className="btn min-h-10 bg-[#141414] text-white">Registrar preços</button>
                 <button onClick={clearChecked} className="btn min-h-10 border border-[#141414]/20">Limpar comprados</button>
@@ -491,7 +493,6 @@ function GroceryListInner() {
                           onClick={() => toggle(item)}
                           className="flex min-h-13 flex-1 items-center gap-3 px-3 py-2 text-left"
                           aria-pressed={item.checked}
-                          aria-label={`${item.name}${item.checked ? ", no carrinho" : ""}`}
                         >
                           <span
                             className={`flex size-6 shrink-0 items-center justify-center rounded-full border-[1.5px] transition ${
@@ -546,7 +547,7 @@ function GroceryListInner() {
       {undo && (
         <div role="status" className="fixed inset-x-4 bottom-28 z-40 mx-auto flex max-w-md items-center gap-3 rounded-full bg-foreground px-5 py-3 text-sm text-background shadow-lg md:bottom-6">
           <span className="flex-1">{undo.label}</span>
-          <button onClick={() => { undo.run(); setUndo(null); }} className="rounded-full bg-lime px-3 py-1 font-medium text-[#141414]">Desfazer</button>
+          <button onClick={() => { undo.run(); setUndo(null); }} className="rounded-full bg-lime px-3 py-1 font-medium text-foreground">Desfazer</button>
         </div>
       )}
 
@@ -577,13 +578,27 @@ function GroceryListInner() {
       <Sheet open={panel === "sections"} title="Organizar setores" onClose={() => setPanel(null)}>
         <SectionsEditor householdId={household.id} sections={sections} onChange={load} />
       </Sheet>
-      <Sheet open={panel === "purchase"} title="Registrar compra" onClose={() => setPanel(null)}>
+      <Sheet open={panel === "purchase" || panel === "nfce"} title="Registrar compra" onClose={() => setPanel(null)}>
         <PurchaseRecorder
+          key={String(panel)}
+          startWithNfce={panel === "nfce"}
           householdId={household.id}
           items={onList.filter((i) => i.checked)}
+          allItems={items}
           onDone={async (clear) => {
             setPanel(null);
             if (clear) clearChecked();
+          }}
+          onReceipt={(ids, removeFromList) => {
+            setPanel(null);
+            const onListIds = ids.filter((id) => items.some((i) => i.id === id && i.on_list));
+            if (removeFromList && onListIds.length) {
+              mutate({ kind: "update", ids: onListIds, patch: { on_list: false, checked: false, checked_at: null } });
+              setUndo({
+                label: `${onListIds.length} ${onListIds.length === 1 ? "item do cupom saiu" : "itens do cupom saíram"} da lista`,
+                run: () => mutate({ kind: "update", ids: onListIds, patch: { on_list: true } }),
+              });
+            }
           }}
         />
       </Sheet>

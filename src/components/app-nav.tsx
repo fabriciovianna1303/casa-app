@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Bell, Cat, ChefHat, Home, Settings, ShoppingCart } from "lucide-react";
+import { useUnreadAlerts } from "@/lib/use-unread-alerts";
 import { useHousehold } from "./household-provider";
 
 export const TABS = [
@@ -13,8 +14,21 @@ export const TABS = [
   { href: "/alertas", label: "Alertas", Icon: Bell },
 ] as const;
 
+function Badge({ n, className = "" }: { n: number; className?: string }) {
+  if (!n) return null;
+  return (
+    <span aria-hidden className={`flex h-5 min-w-5 items-center justify-center rounded-full bg-up px-1.5 text-[11px] leading-none font-semibold text-white ${className}`}>
+      {n > 99 ? "99+" : n}
+    </span>
+  );
+}
+
+const unreadLabel = (n: number) => (n ? `, ${n} ${n === 1 ? "alerta novo" : "alertas novos"}` : "");
+
 export function BottomNav() {
   const pathname = usePathname();
+  const { household } = useHousehold();
+  const unread = useUnreadAlerts(household.id);
   return (
     <nav
       aria-label="Navegação principal"
@@ -28,12 +42,18 @@ export function BottomNav() {
               <Link
                 href={href}
                 aria-current={active ? "page" : undefined}
-                className={`flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-[22px] text-[11px] font-medium tracking-tight transition ${
+                className={`relative flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-[22px] text-[11px] font-medium tracking-tight transition ${
                   active ? "bg-accent text-accent-fg" : "text-muted"
                 }`}
               >
                 <Icon className="size-6" strokeWidth={active ? 2.25 : 1.75} aria-hidden />
                 {label}
+                {href === "/alertas" && (
+                  <>
+                    <Badge n={unread} className="absolute top-1 left-1/2 ml-1" />
+                    {unread > 0 && <span className="sr-only">{unreadLabel(unread)}</span>}
+                  </>
+                )}
               </Link>
             </li>
           );
@@ -46,6 +66,7 @@ export function BottomNav() {
 export function SideNav() {
   const pathname = usePathname();
   const { household, memberships, switchHousehold } = useHousehold();
+  const unread = useUnreadAlerts(household.id);
   return (
     <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col p-4 md:flex">
       <div className="mb-6 flex items-center gap-2 px-2">
@@ -83,7 +104,13 @@ export function SideNav() {
                 }`}
               >
                 <Icon className="size-5" aria-hidden />
-                {label}
+                <span className="flex-1">{label}</span>
+                {href === "/alertas" && (
+                  <>
+                    <Badge n={unread} />
+                    {unread > 0 && <span className="sr-only">{unreadLabel(unread)}</span>}
+                  </>
+                )}
               </Link>
             </li>
           );

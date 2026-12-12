@@ -111,7 +111,7 @@ export function NewRecipe() {
         {draft ? (
           <div className="card p-5">
             {draft.auto && (
-              <p className="mb-4 flex items-start gap-2 rounded-2xl bg-lime p-3 text-sm text-[#141414]">
+              <p className="mb-4 flex items-start gap-2 rounded-2xl bg-lime p-3 text-sm text-foreground">
                 <Sparkles className="mt-0.5 size-4 shrink-0" aria-hidden />
                 Confira antes de salvar. Campos com contorno laranja são os que a leitura não teve certeza.
               </p>
@@ -122,7 +122,7 @@ export function NewRecipe() {
           <>
             <section className="card space-y-4 bg-peach p-5 md:p-6">
               <p className="headline text-4xl">
-                Cole o link<span className="text-foreground/45"> do Reels, TikTok ou YouTube.</span>
+                Cole o link<span className="text-foreground/55"> do Reels, TikTok ou YouTube.</span>
               </p>
               <form
                 className="space-y-3"

@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowDown, ArrowUp, Bell, BellOff, Cat, Share, SquarePlus, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Bell, BellOff, Cat, Share, ShoppingBasket, SquarePlus, X } from "lucide-react";
+import { ALERTS_READ_EVENT } from "@/lib/use-unread-alerts";
 import { createClient } from "@/lib/supabase/client";
 import { ptError } from "@/lib/errors";
 import { useHousehold } from "@/components/household-provider";
@@ -26,6 +27,8 @@ function dayLabel(key: string) {
 const STYLE: Record<Alert["kind"], { bg: string; icon: React.ReactNode; label: string }> = {
   price_down: { bg: "bg-sage", icon: <ArrowDown className="size-4" aria-hidden />, label: "Queda de preço" },
   price_up: { bg: "bg-peach", icon: <ArrowUp className="size-4" aria-hidden />, label: "Alta de preço" },
+  basket_down: { bg: "bg-sage", icon: <ShoppingBasket className="size-4" aria-hidden />, label: "Cesta do setor mais barata" },
+  basket_up: { bg: "bg-peach", icon: <ShoppingBasket className="size-4" aria-hidden />, label: "Cesta do setor mais cara" },
   pet_due: { bg: "bg-lilac", icon: <Cat className="size-4" aria-hidden />, label: "Lembrete" },
   pet_overdue: { bg: "bg-lilac", icon: <Cat className="size-4" aria-hidden />, label: "Lembrete atrasado" },
 };
@@ -41,6 +44,23 @@ function Inner() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [now] = useState(() => Date.now());
+  // Momento da leitura anterior: o que chegou depois aparece como novo nesta visita
+  const [readBefore, setReadBefore] = useState<string | null | undefined>(undefined);
+
+  useEffect(() => {
+    const supabase = createClient();
+    supabase
+      .from("alert_reads")
+      .select("read_at")
+      .eq("household_id", household.id)
+      .maybeSingle()
+      .then(async ({ data }) => {
+        setReadBefore(data?.read_at ?? null);
+        await supabase.rpc("mark_alerts_read", { p_household: household.id });
+        window.dispatchEvent(new Event(ALERTS_READ_EVENT));
+      });
+  }, [household.id]);
+  const isNew = (a: Alert) => readBefore !== undefined && (readBefore === null ? now - Date.parse(a.created_at) < 7 * 86400_000 : Date.parse(a.created_at) > Date.parse(readBefore));
 
   const load = useCallback(async () => {
     const { data, error } = await createClient()
@@ -77,8 +97,8 @@ function Inner() {
   }, [alerts]);
 
   const week = alerts.filter((a) => now - Date.parse(a.created_at) < 7 * 86400_000);
-  const downs = week.filter((a) => a.kind === "price_down").length;
-  const ups = week.filter((a) => a.kind === "price_up").length;
+  const downs = week.filter((a) => a.kind.endsWith("_down")).length;
+  const ups = week.filter((a) => a.kind.endsWith("_up")).length;
   const pets = week.filter((a) => a.kind.startsWith("pet")).length;
 
   async function remove(id: string) {
@@ -95,12 +115,12 @@ function Inner() {
       <PageHeader title="Alertas" />
       <div className="mx-auto max-w-5xl space-y-3 px-4 md:px-6">
         <div className="grid gap-3 md:grid-cols-5">
-          <section className="card flex flex-col justify-between gap-5 bg-lime p-5 text-[#141414] md:col-span-3 md:p-6" aria-label="Resumo dos alertas">
+          <section className="card flex flex-col justify-between gap-5 bg-lime p-5 text-foreground md:col-span-3 md:p-6" aria-label="Resumo dos alertas">
             <p className="flex items-center gap-2 text-sm">
               <span className="size-1.5 rounded-full bg-[#141414]" aria-hidden /> Últimos 7 dias
             </p>
             <p className="headline text-5xl md:text-6xl">
-              {week.length} <span className="text-[#141414]/45">{week.length === 1 ? "alerta" : "alertas"}</span>
+              {week.length} <span className="text-foreground/55">{week.length === 1 ? "alerta" : "alertas"}</span>
             </p>
             <div className="flex flex-wrap gap-2 text-sm">
               <span className="chip border-[#141414]/15">{downs} {downs === 1 ? "queda" : "quedas"}</span>
@@ -126,7 +146,7 @@ function Inner() {
             <p className="text-lg font-medium tracking-[-0.02em]">Nenhum alerta ainda</p>
             <p className="text-sm text-muted">
               Aparecem aqui quedas e altas de {String(household.alert_threshold ?? 5).replace(".", ",")}% ou mais em relação ao preço que vocês pagaram, nos itens com
-              preço monitorado, e os lembretes do Salem.
+              preço monitorado, quando a soma de um setor inteiro muda nessa proporção, e os lembretes do Salem.
             </p>
           </div>
         ) : (
@@ -137,11 +157,15 @@ function Inner() {
                 {list.map((a) => (
                   <li key={a.id} className="flex items-start gap-1 rounded-2xl hover:bg-surface-2" data-testid="alert">
                     <Link href={a.url} className="flex min-h-14 flex-1 items-start gap-3 px-3 py-2.5">
-                      <span className={`mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full text-[#141414] ${STYLE[a.kind].bg}`} title={STYLE[a.kind].label}>
+                      <span className={`mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full text-foreground ${STYLE[a.kind].bg}`} title={STYLE[a.kind].label}>
                         {STYLE[a.kind].icon}
                       </span>
                       <span className="min-w-0 flex-1">
-                        <span className="block font-medium">{a.title}</span>
+                        <span className="flex items-center gap-2 font-medium">
+                          {isNew(a) && <span className="size-2 shrink-0 rounded-full bg-up" aria-hidden />}
+                          {a.title}
+                          {isNew(a) && <span className="sr-only">(novo)</span>}
+                        </span>
                         <span className="block text-sm text-muted">{a.body}</span>
                       </span>
                       <span className="shrink-0 pt-0.5 text-xs text-muted">{timeText(a.created_at)}</span>

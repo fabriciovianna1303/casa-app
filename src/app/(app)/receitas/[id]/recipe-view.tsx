@@ -151,7 +151,7 @@ export function RecipeView() {
       <div className="mx-auto max-w-5xl space-y-3 px-4 pb-6 md:px-6">
         {error && <p role="alert" className="rounded-2xl bg-peach p-3 text-sm">{error}</p>}
         {msg && (
-          <p role="status" className="flex items-center gap-3 rounded-2xl bg-lime p-3 text-sm text-[#141414]">
+          <p role="status" className="flex items-center gap-3 rounded-2xl bg-lime p-3 text-sm text-foreground">
             <span className="flex-1">{msg}</span>
             <Link href="/mercado" className="font-medium underline">Ver lista</Link>
           </p>

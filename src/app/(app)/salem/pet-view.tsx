@@ -197,7 +197,7 @@ function PetViewInner() {
             <p className="flex items-center gap-2 text-sm"><Cat className="size-4" aria-hidden /> Cuidados do pet</p>
             <div className="space-y-4">
               <p className="headline text-4xl md:text-5xl">
-                Cadastre o Salem<span className="text-foreground/45">. Vacinas, vermífugo, peso e compras ficam num lugar só, com lembretes.</span>
+                Cadastre o Salem<span className="text-foreground/55">. Vacinas, vermífugo, peso e compras ficam num lugar só, com lembretes.</span>
               </p>
               <button onClick={() => setPanel({ pet: null })} className="btn-primary">Criar ficha</button>
             </div>
@@ -227,12 +227,12 @@ function PetViewInner() {
                   )}
                   <div className="min-w-0 flex-1 text-sm">
                     <p>{[pet.species === "gato" ? "Gato" : pet.species === "cachorro" ? "Cachorro" : "Pet", pet.breed, pet.sex === "macho" ? "macho" : pet.sex === "femea" ? "fêmea" : null].filter(Boolean).join(" · ")}</p>
-                    {pet.birth_date && <p className="text-foreground/60">{ageText(pet.birth_date, today)} · nasceu em {formatDay(pet.birth_date)}</p>}
+                    {pet.birth_date && <p className="text-foreground/70">{ageText(pet.birth_date, today)} · nasceu em {formatDay(pet.birth_date)}</p>}
                   </div>
                 </div>
                 <p className="headline text-5xl md:text-6xl">
                   {pet.name}{" "}
-                  <span className="text-foreground/45">{currentWeight ? `${currentWeight.kg.toLocaleString("pt-BR")} kg` : "sem peso"}</span>
+                  <span className="text-foreground/55">{currentWeight ? `${currentWeight.kg.toLocaleString("pt-BR")} kg` : "sem peso"}</span>
                 </p>
                 <div className="flex flex-wrap gap-2 text-sm">
                   {pet.neutered != null && <span className="chip">{pet.neutered ? "Castrado" : "Não castrado"}</span>}
@@ -250,7 +250,7 @@ function PetViewInner() {
               <section className={`card flex flex-col gap-3 p-5 ${dueCount ? "bg-peach" : ""}`} aria-label="Próximos cuidados">
                 <p className="flex items-center gap-2 text-sm"><BellRing className="size-4" aria-hidden /> Próximos cuidados</p>
                 {reminders.length === 0 ? (
-                  <p className="text-sm text-foreground/60">Nada agendado. Ao registrar vacina ou vermífugo, informe a próxima data para receber o lembrete.</p>
+                  <p className="text-sm text-foreground/70">Nada agendado. Ao registrar vacina ou vermífugo, informe a próxima data para receber o lembrete.</p>
                 ) : (
                   <ul className="space-y-2">
                     {reminders.map((r) => {
@@ -260,7 +260,7 @@ function PetViewInner() {
                           <span aria-hidden>{kindIcon(r.kind)}</span>
                           <span className="min-w-0 flex-1">
                             <span className="block truncate text-sm font-medium">{kindLabel(r.kind)}{r.title ? ` · ${r.title}` : ""}</span>
-                            <span className={`text-xs ${st.tone === "late" ? "font-medium text-danger" : "text-foreground/60"}`}>
+                            <span className={`text-xs ${st.tone === "late" ? "font-medium text-danger" : "text-foreground/70"}`}>
                               {st.tone === "late" ? "Atrasado: era " : ""}{formatDay(r.next_date)} ({relativeDays(r.next_date, today)})
                             </span>
                           </span>
@@ -296,7 +296,7 @@ function PetViewInner() {
                   <button className="chip bg-surface" onClick={() => setPanel({ supply: null, initial: {} })}>Registrar</button>
                 </div>
                 {stock.length === 0 ? (
-                  <p className="text-sm text-foreground/60">Registre ração e areia para saber quando devem acabar.</p>
+                  <p className="text-sm text-foreground/70">Registre ração e areia para saber quando devem acabar.</p>
                 ) : (
                   <ul className="space-y-2">
                     {stock.map((s) => (
@@ -312,11 +312,11 @@ function PetViewInner() {
                               <span className="rounded-full bg-[#141414] px-2 py-0.5 text-xs text-white">{s.daysLeft < 0 ? "deve ter acabado" : "acabando"}</span>
                             )}
                           </span>
-                          <span className="block text-xs text-foreground/60">
+                          <span className="block text-xs text-foreground/70">
                             {[formatQty(s.last.quantity, s.last.unit), s.last.price_paid != null ? formatBRL(Number(s.last.price_paid)) : null, `em ${formatDay(s.last.purchased_at)}`].filter(Boolean).join(" · ")}
                           </span>
                           {s.runsOut && (
-                            <span className="block text-xs text-foreground/60">
+                            <span className="block text-xs text-foreground/70">
                               Acaba por volta de {formatDay(s.runsOut)} ({relativeDays(s.runsOut, today)}){s.basis === "media" ? ", pela média das compras" : ""}
                             </span>
                           )}
@@ -327,13 +327,13 @@ function PetViewInner() {
                 )}
                 {purchases.length > 0 && (
                   <details className="text-sm">
-                    <summary className="cursor-pointer text-foreground/60">Todas as compras ({purchases.length})</summary>
+                    <summary className="cursor-pointer text-foreground/70">Todas as compras ({purchases.length})</summary>
                     <ul className="mt-2 space-y-1">
                       {purchases.map((p) => (
                         <li key={p.id}>
                           <button className="flex w-full gap-2 rounded-xl px-2 py-1.5 text-left hover:bg-surface/70" onClick={() => setPanel({ supply: p, initial: p })}>
                             <span className="flex-1 truncate">{p.item_name}</span>
-                            <span className="text-foreground/60">{formatDay(p.purchased_at)}</span>
+                            <span className="text-foreground/70">{formatDay(p.purchased_at)}</span>
                           </button>
                         </li>
                       ))}

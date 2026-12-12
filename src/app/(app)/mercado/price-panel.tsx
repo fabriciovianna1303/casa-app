@@ -15,6 +15,7 @@ import {
   unitPrice,
   type BrandMatch,
 } from "@/lib/prices";
+import { LineChart, SERIES } from "@/components/charts";
 import type { GroceryItem, PriceCandidate, PriceSnapshot, Store, StoreProduct } from "@/lib/types";
 
 type HouseholdStore = { store_id: string; location: string | null; store: Store };
@@ -133,7 +134,7 @@ export function PricePanel({ item, last }: { item: GroceryItem; last: LastPurcha
         <input type="checkbox" className="size-5 accent-[var(--foreground)]" checked={monitored} onChange={toggleMonitored} />
         <span className="flex-1">
           Monitorar preço
-          <span className="block text-xs text-muted">Entra no histórico e, na próxima fase, nos alertas.</span>
+          <span className="block text-xs text-muted">Entra no histórico e nos alertas de preço.</span>
         </span>
       </label>
 
@@ -180,7 +181,7 @@ export function PricePanel({ item, last }: { item: GroceryItem; last: LastPurcha
                 {s.store.status === "broken" && <span className="rounded-full bg-peach px-2 py-0.5 text-xs text-foreground">site com falha</span>}
               </p>
               {list.map((p) => (
-                <LinkedRow key={p.id} p={p} snaps={snaps.filter((x) => x.store_product_id === p.id)} last={last} onUnlink={() => unlink(p)} />
+                <LinkedRow key={p.id} p={p} last={last} onUnlink={() => unlink(p)} />
               ))}
               {!s.location ? (
                 <p className="text-xs text-muted">Escolha a unidade do {s.store.name} em Ajustes.</p>
@@ -209,18 +210,18 @@ export function PricePanel({ item, last }: { item: GroceryItem; last: LastPurcha
           );
         })
       )}
+      <History products={products} snaps={snaps} stores={stores} last={last} />
       {msg && <p role="status" className="px-1 text-sm text-muted">{msg}</p>}
     </section>
   );
 }
 
-function LinkedRow({ p, snaps, last, onUnlink }: { p: StoreProduct; snaps: PriceSnapshot[]; last: LastPurchase | null; onUnlink: () => void }) {
+function LinkedRow({ p, last, onUnlink }: { p: StoreProduct; last: LastPurchase | null; onUnlink: () => void }) {
   const price = p.last_price == null ? null : Number(p.last_price);
   const list = p.last_list_price == null ? null : Number(p.last_list_price);
   const cmp = comparePaid(price, last ? Number(last.price_paid) : null);
   const unit = formatUnitPrice(p);
   const failing = p.last_error && (!p.last_checked_at || Date.parse(p.last_error_at ?? "") > Date.parse(p.last_checked_at));
-  const points = useMemo(() => sparkline(snaps), [snaps]);
   return (
     <div className="flex gap-3" data-testid="linked-product">
       {p.image_url ? (
@@ -253,7 +254,6 @@ function LinkedRow({ p, snaps, last, onUnlink }: { p: StoreProduct; snaps: Price
         <p className="text-xs text-muted">
           {failing && price != null ? `Último preço de ${checkedText(p.last_checked_at)}; a loja não respondeu depois` : `Consultado ${checkedText(p.last_checked_at)}`}
         </p>
-        {points.length >= 2 && <Spark points={points} label={`Preço de ${p.name} nos últimos 90 dias`} />}
       </div>
       <div className="flex flex-col items-end gap-1">
         {p.url && (
@@ -284,27 +284,29 @@ export function ChangeText({ cmp, paidAt, compact = false }: { cmp: NonNullable<
   );
 }
 
-function Spark({ points, label }: { points: { t: number; price: number }[]; label: string }) {
-  const w = 160;
-  const h = 32;
-  const t0 = points[0].t;
-  const t1 = points[points.length - 1].t;
-  const lo = Math.min(...points.map((p) => p.price));
-  const hi = Math.max(...points.map((p) => p.price));
-  const x = (t: number) => (t1 === t0 ? w : ((t - t0) / (t1 - t0)) * (w - 4) + 2);
-  const y = (v: number) => (hi === lo ? h / 2 : h - 3 - ((v - lo) / (hi - lo)) * (h - 6));
-  const d = points.map((p, i) => `${i ? "L" : "M"}${x(p.t).toFixed(1)},${y(p.price).toFixed(1)}`).join(" ");
-  const lastP = points[points.length - 1];
+function History({ products, snaps, stores, last }: { products: StoreProduct[]; snaps: PriceSnapshot[]; stores: HouseholdStore[]; last: LastPurchase | null }) {
+  const series = useMemo(() => {
+    const many = new Set(products.map((p) => p.store_id)).size < products.length;
+    return products
+      .map((p) => {
+        const store = stores.find((s) => s.store_id === p.store_id)?.store.name ?? p.store_id;
+        return { id: p.id, name: many ? `${store}: ${p.name}` : store, points: sparkline(snaps.filter((x) => x.store_product_id === p.id)).map((x) => ({ t: x.t, v: x.price })) };
+      })
+      .filter((s) => s.points.length > 0)
+      .slice(0, SERIES.length);
+  }, [products, snaps, stores]);
+  if (!series.some((s) => s.points.length >= 2)) return null;
+  const paid = last ? Number(last.price_paid) : null;
   return (
-    <figure className="flex items-center gap-2">
-      <svg viewBox={`0 0 ${w} ${h}`} width={w} height={h} role="img" aria-label={`${label}: de ${formatBRL(points[0].price)} a ${formatBRL(lastP.price)}, mínimo ${formatBRL(lo)}, máximo ${formatBRL(hi)}`}>
-        <path d={d} fill="none" stroke="currentColor" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
-        <circle cx={x(lastP.t)} cy={y(lastP.price)} r={3} fill="currentColor" stroke="var(--surface)" strokeWidth={2} />
-      </svg>
-      <figcaption className="text-xs text-muted">
-        {formatBRL(lo)}–{formatBRL(hi)} em 90 dias
-      </figcaption>
-    </figure>
+    <div className="space-y-2 rounded-2xl bg-surface p-3" data-testid="price-history">
+      <p className="text-sm font-medium">Histórico de 90 dias</p>
+      <LineChart
+        series={series}
+        reference={paid ? { value: paid, label: "Pago" } : null}
+        format={formatBRL}
+        label={`Preço nos últimos 90 dias${paid ? `, comparado com os ${formatBRL(paid)} pagos` : ""}`}
+      />
+    </div>
   );
 }
 

@@ -79,7 +79,7 @@ log("sem internet: adiciona e marca itens, com aviso de mudanças guardadas");
 // Fecha e abre o app ainda sem internet
 await a.reload();
 await a.getByRole("button", { name: /^feijão/ }).waitFor({ timeout: 10000 });
-await a.getByRole("button", { name: "arroz, no carrinho" }).waitFor();
+await a.getByRole("button", { name: /^arroz/, pressed: true }).waitFor();
 await a.getByText(/2 mudanças guardadas/).waitFor();
 log("app reabre sem internet com a lista e as mudanças");
 
@@ -95,7 +95,7 @@ const feijao = sql(`select on_list from grocery_items where household_id='${hhId
 const arroz = sql(`select checked from grocery_items where household_id='${hhId}' and name='arroz'`);
 if (feijao !== "t" || arroz !== "t") throw new Error(`sincronização errada: feijão=${feijao} arroz=${arroz}`);
 await b.getByRole("button", { name: /^feijão/ }).waitFor({ timeout: 10000 });
-await b.getByRole("button", { name: "arroz, no carrinho" }).waitFor({ timeout: 10000 });
+await b.getByRole("button", { name: /^arroz/, pressed: true }).waitFor({ timeout: 10000 });
 await a.screenshot({ path: `${OUT}/offline-02-sincronizado.png` });
 log("conexão volta: mudanças enviadas, a outra pessoa vê tudo, e o item dela chega");
 
