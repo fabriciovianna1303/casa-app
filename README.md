@@ -12,7 +12,7 @@ Stack: Next.js 16 (App Router) + TypeScript + Tailwind 4, Supabase (Postgres, Au
 | 2 | Lista de mercado: setores, itens fixos, tempo real, preço pago, funciona sem internet | feita |
 | 3 | Casa por cômodo (prioridade, preço, link, foto, total) e Salem (ficha, saúde com lembretes, peso, compras com aviso de acabando, anexos) | feita |
 | 4 | Receitas a partir de vídeos | feito (legenda + IA; áudio depois) |
-| 5 | Monitoramento de preços (Tauste e Confiança em Sorocaba) | a fazer |
+| 5 | Preços do Tauste e do Confiança: vincular produto, preço na lista, histórico, painel Preços | feita |
 | 6 | Alertas por item e grupo, push, central de alertas | a fazer |
 | 7 | Polimento: NFC-e, gráficos, acessibilidade | a fazer |
 
@@ -65,3 +65,11 @@ npm run build && ANTHROPIC_API_KEY=teste ANTHROPIC_BASE_URL=http://127.0.0.1:401
 Cole o link (Instagram, TikTok, YouTube) ou a legenda. O servidor busca o texto público do post e a IA (Claude Opus 5.5, com fallback automático ligado) monta a receita para você revisar antes de salvar. Limite de 30 leituras por casa a cada 24 h.
 
 Para ligar a IA em produção, crie uma chave no Claude Console e coloque em Vercel > Settings > Environment Variables como `ANTHROPIC_API_KEY`. Sem ela, o app abre o formulário para digitar a receita.
+
+## Preços (Fase 5)
+
+- Adaptadores em `supabase/functions/_shared/prices/` (Tauste: HTML da busca e da página do produto; Confiança: `/ccstore/v1/prices/{id}` com os cabeçalhos da unidade).
+- Edge Function `precos`: `search` e `refresh` com o login do usuário; `collect` com o cabeçalho `x-cron-secret`.
+- `stores.auto_collect`: o Confiança é coletado às 9h e 17h (pg_cron, migration 0006). O robots.txt do Tauste não permite robôs, então o preço dele só atualiza quando alguém da casa abre o item ou toca em "Atualizar".
+- Publicar: aplicar as migrations, `supabase functions deploy precos --no-verify-jwt`, criar o segredo `CRON_SECRET` da função e os dois segredos do Vault (`precos_project_url`, `precos_cron_secret`).
+- Testes locais: `npx supabase functions serve --env-file` com `TAUSTE_BASE_URL`, `CONFIANCA_BASE_URL` (lojas falsas de `tests/e2e/mock-stores.mjs`, porta 4020, pelo gateway da rede docker) e `CRON_SECRET=teste-cron`.

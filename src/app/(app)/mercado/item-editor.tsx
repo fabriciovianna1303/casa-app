@@ -3,9 +3,9 @@
 import { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { formatBRL, formatDate, parseDecimal } from "@/lib/format";
+import { isTempId } from "@/lib/offline-list";
 import type { GroceryItem, GrocerySection } from "@/lib/types";
-
-type LastPurchase = { price_paid: number; store_name: string | null; purchased_at: string; quantity: number | null; unit: string | null };
+import { PricePanel, type LastPurchase } from "./price-panel";
 
 export function ItemEditor({
   item,
@@ -38,6 +38,7 @@ export function ItemEditor({
   }, [item.id]);
 
   return (
+    <div className="space-y-4">
     <form
       className="space-y-4"
       onSubmit={(e) => {
@@ -96,5 +97,7 @@ export function ItemEditor({
         <button type="submit" className="btn-primary flex-1">Salvar</button>
       </div>
     </form>
+    {!isTempId(item.id) && <PricePanel item={item} last={last} />}
+    </div>
   );
 }

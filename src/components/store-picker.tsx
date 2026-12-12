@@ -19,6 +19,7 @@ export function StorePicker({
 }) {
   const [stores, setStores] = useState<Store[]>([]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [locations, setLocations] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState("");
@@ -28,10 +29,11 @@ export function StorePicker({
     const supabase = createClient();
     Promise.all([
       supabase.from("stores").select("*").order("name"),
-      supabase.from("household_stores").select("store_id").eq("household_id", householdId),
+      supabase.from("household_stores").select("store_id, location").eq("household_id", householdId),
     ]).then(([s, hs]) => {
       setStores((s.data ?? []) as Store[]);
       setSelected(new Set((hs.data ?? []).map((r) => r.store_id as string)));
+      setLocations(Object.fromEntries((hs.data ?? []).filter((r) => r.location).map((r) => [r.store_id as string, r.location as string])));
       setLoading(false);
     });
   }, [householdId]);
@@ -48,19 +50,32 @@ export function StorePicker({
       else next.add(id);
       return next;
     });
+    // Sugere a primeira unidade da cidade da casa
+    const store = stores.find((s) => s.id === id);
+    if (store && !locations[id]) {
+      const inCityLoc = store.locations.find((l) => city && norm(l.city) === norm(city)) ?? (store.locations.length === 1 ? store.locations[0] : null);
+      if (inCityLoc) setLocations((prev) => ({ ...prev, [id]: inCityLoc.id }));
+    }
   }
 
   async function save() {
     setSaving(true);
     setMsg("");
     const supabase = createClient();
-    const { data: current } = await supabase.from("household_stores").select("store_id").eq("household_id", householdId);
-    const had = new Set((current ?? []).map((r) => r.store_id as string));
+    const { data: current } = await supabase.from("household_stores").select("store_id, location").eq("household_id", householdId);
+    const had = new Map((current ?? []).map((r) => [r.store_id as string, (r.location as string | null) ?? null]));
     const add = [...selected].filter((id) => !had.has(id));
-    const remove = [...had].filter((id) => !selected.has(id));
+    const remove = [...had.keys()].filter((id) => !selected.has(id));
+    const changed = [...selected].filter((id) => had.has(id) && (locations[id] ?? null) !== had.get(id));
     const errors = [];
     if (add.length) {
-      const { error } = await supabase.from("household_stores").insert(add.map((store_id) => ({ household_id: householdId, store_id })));
+      const { error } = await supabase
+        .from("household_stores")
+        .insert(add.map((store_id) => ({ household_id: householdId, store_id, location: locations[store_id] ?? null })));
+      if (error) errors.push(error);
+    }
+    for (const id of changed) {
+      const { error } = await supabase.from("household_stores").update({ location: locations[id] ?? null }).eq("household_id", householdId).eq("store_id", id);
       if (error) errors.push(error);
     }
     if (remove.length) {
@@ -87,7 +102,8 @@ export function StorePicker({
   if (loading) return <div className="h-24 animate-pulse rounded-2xl bg-surface-2" />;
 
   const row = (s: Store) => (
-    <label key={s.id} className="flex min-h-14 items-center gap-3 rounded-2xl bg-surface-2 px-4">
+    <div key={s.id} className="rounded-2xl bg-surface-2">
+    <label className="flex min-h-14 items-center gap-3 px-4">
       <input
         type="checkbox"
         className="size-5 accent-[var(--foreground)]"
@@ -99,8 +115,32 @@ export function StorePicker({
         <span className="font-medium">{s.name}</span>
         <span className="block text-xs text-muted">{s.cities.join(", ")}</span>
       </span>
-      {s.status !== "active" && <span className="rounded-full bg-lime px-2.5 py-1 text-xs text-[#141414]">preços em breve</span>}
+      {s.status === "planned" && <span className="rounded-full bg-lime px-2.5 py-1 text-xs text-[#141414]">preços em breve</span>}
+      {s.status === "broken" && <span className="rounded-full bg-peach px-2.5 py-1 text-xs text-[#141414]">coleta com falha</span>}
     </label>
+    {selected.has(s.id) && s.locations?.length > 0 && (
+      <div className="px-4 pb-3">
+        <label htmlFor={`loc-${s.id}`} className="label">Unidade do {s.name}</label>
+        <select
+          id={`loc-${s.id}`}
+          className="input"
+          value={locations[s.id] ?? ""}
+          disabled={!canEdit}
+          onChange={(e) => setLocations((prev) => ({ ...prev, [s.id]: e.target.value }))}
+        >
+          <option value="">Escolha a loja</option>
+          {[...s.locations]
+            .sort((a, b) => Number(!!city && norm(b.city) === norm(city)) - Number(!!city && norm(a.city) === norm(city)))
+            .map((l) => (
+              <option key={l.id} value={l.id}>{l.label}{l.address ? ` (${l.address})` : ""}</option>
+            ))}
+        </select>
+        <p className="mt-1 text-xs text-muted">
+          {s.auto_collect ? "Preços atualizados sozinhos 2 vezes por dia." : "Preços atualizados quando alguém da casa abre o item."}
+        </p>
+      </div>
+    )}
+    </div>
   );
 
   return (

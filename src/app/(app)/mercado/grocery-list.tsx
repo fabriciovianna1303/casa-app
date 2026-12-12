@@ -1,10 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Check, CloudOff, ListChecks, MoreHorizontal, Pin, Plus, Receipt, RefreshCw, Rows3 } from "lucide-react";
+import Link from "next/link";
+import { ArrowDown, ArrowUp, Check, CloudOff, LineChart, ListChecks, MoreHorizontal, Pin, Plus, Receipt, RefreshCw, Rows3 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { ptError } from "@/lib/errors";
-import { formatQty } from "@/lib/format";
+import { formatBRL, formatQty } from "@/lib/format";
+import { formatPct } from "@/lib/prices";
 import { groupBySection, guessSection, parseQuickAdd, sectionTone } from "@/lib/grocery";
 import type { GroceryItem, GrocerySection } from "@/lib/types";
 import {
@@ -29,6 +31,7 @@ import { ItemEditor } from "./item-editor";
 import { StaplesPicker } from "./staples-picker";
 import { SectionsEditor } from "./sections-editor";
 import { PurchaseRecorder } from "./purchase-recorder";
+import { usePrices } from "./use-prices";
 
 type Panel = null | "staples" | "sections" | "purchase" | { edit: GroceryItem };
 
@@ -53,6 +56,7 @@ function GroceryListInner() {
   const [pending, setPending] = useState(0);
   const [syncing, setSyncing] = useState(false);
   const flushing = useRef(false);
+  const { byItem: prices, stores: storeMap } = usePrices(household.id);
 
   const load = useCallback(async () => {
     const supabase = createClient();
@@ -299,6 +303,7 @@ function GroceryListInner() {
             <button onClick={() => setPanel("staples")} className="flex min-h-12 w-full items-center gap-3 rounded-2xl px-4 text-left text-sm hover:bg-surface-2"><Pin className="size-4" /> Itens fixos</button>
             <button onClick={() => setPanel("sections")} className="flex min-h-12 w-full items-center gap-3 rounded-2xl px-4 text-left text-sm hover:bg-surface-2"><Rows3 className="size-4" /> Organizar setores</button>
             <button onClick={() => setPanel("purchase")} className="flex min-h-12 w-full items-center gap-3 rounded-2xl px-4 text-left text-sm hover:bg-surface-2"><Receipt className="size-4" /> Registrar compra</button>
+            <Link href="/mercado/precos" className="flex min-h-12 w-full items-center gap-3 rounded-2xl px-4 text-left text-sm hover:bg-surface-2"><LineChart className="size-4" /> Preços</Link>
           </div>
         </details>
       </PageHeader>
@@ -475,6 +480,27 @@ function GroceryListInner() {
                           {(item.quantity != null || item.unit) && (
                             <span className="rounded-full bg-surface-2 px-2.5 py-0.5 text-sm text-muted">{formatQty(item.quantity, item.unit)}</span>
                           )}
+                          {(() => {
+                            const pr = prices.get(item.id);
+                            if (!pr?.best || pr.best.last_price == null || item.checked) return null;
+                            const c = pr.comparison;
+                            return (
+                              <span className="flex flex-col items-end text-xs leading-tight" data-testid="item-price">
+                                <span className="font-medium">{formatBRL(Number(pr.best.last_price))}</span>
+                                <span className="flex items-center gap-0.5 text-muted">
+                                  {c && c.direction !== "same" && (
+                                    <span className={`flex items-center ${c.direction === "down" ? "text-down" : "text-up"}`}>
+                                      {c.direction === "down" ? <ArrowDown className="size-3" aria-hidden /> : <ArrowUp className="size-3" aria-hidden />}
+                                      {formatPct(c.pct)}
+                                      <span className="sr-only">{c.direction === "down" ? " abaixo" : " acima"} do preço pago</span>
+                                    </span>
+                                  )}
+                                  {c && c.direction !== "same" && <span aria-hidden> · </span>}
+                                  {storeMap.get(pr.best.store_id)?.name ?? ""}
+                                </span>
+                              </span>
+                            );
+                          })()}
                           {item.is_staple && <Pin className="size-3.5 text-muted" aria-label="item fixo" />}
                         </button>
                         <button onClick={() => setPanel({ edit: item })} className="btn-ghost size-11 shrink-0 px-0 text-muted" aria-label={`Editar ${item.name}`}>
