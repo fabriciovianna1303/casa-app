@@ -7,7 +7,7 @@ import { createClient } from "@/lib/supabase/client";
 import { ptError } from "@/lib/errors";
 import { formatBRL, formatQty } from "@/lib/format";
 import { formatPct, productLabel } from "@/lib/prices";
-import { projectList } from "@/lib/projection";
+import { projectByStore, projectList } from "@/lib/projection";
 import { groupBySection, guessSection, parseQuickAdd, sectionTone } from "@/lib/grocery";
 import type { GroceryItem, GrocerySection } from "@/lib/types";
 import {
@@ -242,6 +242,9 @@ function GroceryListInner() {
     [toBuy, prices],
   );
 
+  const byStore = useMemo(() => projectByStore(toBuy, (i) => prices.get(i.id)?.products ?? []), [toBuy, prices]);
+  const cheapestStore = byStore.length > 1 && byStore[0].missing === byStore[1].missing ? byStore[0].storeId : null;
+
   // Autocomplete com o que a casa já comprou
   const [brand, setBrand] = useState("");
   const parsed = parseQuickAdd(input);
@@ -388,6 +391,27 @@ function GroceryListInner() {
                   : `${projection.priced} de ${toBuy.length} ${toBuy.length === 1 ? "item" : "itens"} com preço: menor preço atual nas suas lojas${projection.fromStores < projection.priced ? " ou, sem ele, o último que vocês pagaram" : ""}, vezes as embalagens da lista.`}
                 {projection.missing.length > 0 && projection.priced > 0 && ` Sem preço: ${projection.missing.slice(0, 3).map((i) => i.name).join(", ")}${projection.missing.length > 3 ? ` e mais ${projection.missing.length - 3}` : ""}.`}
               </p>
+              {byStore.length > 0 && (
+                <div className="space-y-2 border-t border-foreground/10 pt-4" data-testid="store-compare">
+                  <p className="text-sm text-foreground/70">Comprando tudo em uma loja só</p>
+                  <ul className="space-y-1.5">
+                    {byStore.map((r) => (
+                      <li key={r.storeId} className="flex items-baseline justify-between gap-3">
+                        <span className="min-w-0">
+                          <span className="font-medium">{storeMap.get(r.storeId)?.name ?? "Loja"}</span>
+                          {r.storeId === cheapestStore && <span className="ml-2 rounded-full bg-foreground px-2 py-0.5 text-xs text-background">menor total</span>}
+                          <span className="block text-xs text-foreground/70">
+                            {r.covered} de {toBuy.length} {toBuy.length === 1 ? "item" : "itens"}
+                            {r.missing > 0 ? ` · faltam ${r.missing} nesta loja` : ""}
+                          </span>
+                        </span>
+                        <span className="text-lg font-medium tabular-nums">{formatBRL(r.total)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                  {byStore.some((r) => r.missing > 0) && <p className="text-xs text-foreground/70">Lojas com menos itens somam menos: compare só as que cobrem a mesma quantidade.</p>}
+                </div>
+              )}
             </section>
           )}
 
