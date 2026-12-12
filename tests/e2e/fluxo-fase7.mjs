@@ -71,7 +71,7 @@ await p.getByLabel("E-mail").fill(email);
 await p.getByLabel("Senha").fill("senha-forte-123");
 await p.getByRole("button", { name: "Entrar", exact: true }).click();
 await p.waitForURL(/\/mercado/);
-await p.getByRole("button", { name: /^Arroz/ }).waitFor().catch(async (e) => { await p.screenshot({ path: `${OUT}/erro.png` }); console.log(p.url()); throw e; });
+await p.getByRole("button", { name: /^(?:Marcar|Desmarcar) Arroz/ }).waitFor().catch(async (e) => { await p.screenshot({ path: `${OUT}/erro.png` }); console.log(p.url()); throw e; });
 
 // 1) Foto do QR Code → revisão
 await p.getByLabel("Mais opções").click();

@@ -646,18 +646,26 @@ function GroceryListInner({ list, bar }: { list: GroceryList; bar: React.ReactNo
                   <ul>
                     {list.map((item) => (
                       <li key={item.id} className="flex items-center rounded-2xl hover:bg-surface-2">
+                        {/* Só o círculo marca o item; o resto da linha abre os detalhes */}
                         <button
                           onClick={() => toggle(item)}
-                          className="flex min-h-13 flex-1 items-center gap-3 px-3 py-2 text-left"
+                          className="flex size-12 shrink-0 items-center justify-center rounded-full"
                           aria-pressed={item.checked}
+                          aria-label={item.checked ? `Desmarcar ${item.name}` : `Marcar ${item.name}`}
                         >
                           <span
-                            className={`flex size-6 shrink-0 items-center justify-center rounded-full border-[1.5px] transition ${
+                            className={`flex size-6 items-center justify-center rounded-full border-[1.5px] transition ${
                               item.checked ? "border-accent bg-accent text-accent-fg" : "border-foreground/25"
                             }`}
                           >
                             {item.checked && <Check className="size-3.5" strokeWidth={3} />}
                           </span>
+                        </button>
+                        <button
+                          onClick={() => setPanel({ edit: item })}
+                          className="flex min-h-13 min-w-0 flex-1 items-center gap-3 py-2 pr-3 text-left"
+                          aria-label={`Editar ${item.name}`}
+                        >
                           {(() => {
                             const img = prices.get(item.id)?.best?.image_url;
                             // Foto do produto escolhido na loja (some se a imagem não carregar)
@@ -700,9 +708,6 @@ function GroceryListInner({ list, bar }: { list: GroceryList; bar: React.ReactNo
                             );
                           })()}
                           {item.is_staple && <Pin className="size-3.5 text-muted" aria-label="item fixo" />}
-                        </button>
-                        <button onClick={() => setPanel({ edit: item })} className="btn-ghost size-11 shrink-0 px-0 text-muted" aria-label={`Editar ${item.name}`}>
-                          <MoreHorizontal className="size-4" />
                         </button>
                       </li>
                     ))}

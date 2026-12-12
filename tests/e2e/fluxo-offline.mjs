@@ -62,7 +62,7 @@ await a.waitForFunction(() => !!navigator.serviceWorker.controller);
 
 const add = (page, text) => page.getByLabel("Adicionar item à lista").fill(text).then(() => page.getByLabel("Adicionar item à lista").press("Enter"));
 await add(a, "arroz");
-await a.getByRole("button", { name: /^arroz/ }).waitFor();
+await a.getByRole("button", { name: /^(?:Marcar|Desmarcar) arroz/ }).waitFor();
 await a.waitForTimeout(800);
 log("lista online com arroz");
 
@@ -70,32 +70,32 @@ log("lista online com arroz");
 await ctxA.setOffline(true);
 await a.getByText(/Sem internet/).waitFor();
 await add(a, "feijão");
-await a.getByRole("button", { name: /^feijão/ }).waitFor();
-await a.getByRole("button", { name: /^arroz/ }).click();
+await a.getByRole("button", { name: /^(?:Marcar|Desmarcar) feijão/ }).waitFor();
+await a.getByRole("button", { name: /^(?:Marcar|Desmarcar) arroz/ }).click();
 await a.getByText(/2 mudanças guardadas/).waitFor();
 await a.screenshot({ path: `${OUT}/offline-01-sem-internet.png` });
 log("sem internet: adiciona e marca itens, com aviso de mudanças guardadas");
 
 // Fecha e abre o app ainda sem internet
 await a.reload();
-await a.getByRole("button", { name: /^feijão/ }).waitFor({ timeout: 10000 });
-await a.getByRole("button", { name: /^arroz/, pressed: true }).waitFor();
+await a.getByRole("button", { name: /^(?:Marcar|Desmarcar) feijão/ }).waitFor({ timeout: 10000 });
+await a.getByRole("button", { name: /^(?:Marcar|Desmarcar) arroz/, pressed: true }).waitFor();
 await a.getByText(/2 mudanças guardadas/).waitFor();
 log("app reabre sem internet com a lista e as mudanças");
 
 // Enquanto isso, a outra pessoa adiciona algo online
 await add(b, "leite");
-await b.getByRole("button", { name: /^leite/ }).waitFor();
+await b.getByRole("button", { name: /^(?:Marcar|Desmarcar) leite/ }).waitFor();
 
 // Internet volta
 await ctxA.setOffline(false);
 await a.getByTestId("offline-status").waitFor({ state: "detached", timeout: 15000 });
-await a.getByRole("button", { name: /^leite/ }).waitFor({ timeout: 10000 });
+await a.getByRole("button", { name: /^(?:Marcar|Desmarcar) leite/ }).waitFor({ timeout: 10000 });
 const feijao = sql(`select on_list from grocery_items where household_id='${hhId}' and name='feijão'`);
 const arroz = sql(`select checked from grocery_items where household_id='${hhId}' and name='arroz'`);
 if (feijao !== "t" || arroz !== "t") throw new Error(`sincronização errada: feijão=${feijao} arroz=${arroz}`);
-await b.getByRole("button", { name: /^feijão/ }).waitFor({ timeout: 10000 });
-await b.getByRole("button", { name: /^arroz/, pressed: true }).waitFor({ timeout: 10000 });
+await b.getByRole("button", { name: /^(?:Marcar|Desmarcar) feijão/ }).waitFor({ timeout: 10000 });
+await b.getByRole("button", { name: /^(?:Marcar|Desmarcar) arroz/, pressed: true }).waitFor({ timeout: 10000 });
 await a.screenshot({ path: `${OUT}/offline-02-sincronizado.png` });
 log("conexão volta: mudanças enviadas, a outra pessoa vê tudo, e o item dela chega");
 
