@@ -95,4 +95,105 @@ export function projectByStore<T extends Pick<GroceryItem, "id" | "quantity" | "
     .sort((a, b) => b.covered - a.covered || a.total - b.total);
 }
 
+export type SplitStop = { storeId: string; total: number; items: { id: string; name: string; total: number }[] };
+export type SplitPlan = {
+  stops: SplitStop[];
+  total: number;
+  /** Menor total comprando tudo em uma loja só (só quando uma loja tem todos os itens com preço) */
+  single: { storeId: string; total: number } | null;
+  /** Quanto se economiza dividindo, em relação a `single` (0 quando não vale dividir) */
+  savings: number;
+  /** Itens sem preço em nenhuma loja: ficam fora das contas */
+  unpriced: number;
+};
+
+/** Só vale dividir a compra se economizar pelo menos isto (R$) e esta fração do total. */
+export const SPLIT_MIN_SAVING = 5;
+export const SPLIT_MIN_PCT = 0.02;
+
+/**
+ * Onde comprar: o menor total comprando tudo em uma loja ou dividindo entre até `maxStops` lojas.
+ * Só divide se a economia compensar o trajeto (SPLIT_MIN_SAVING e SPLIT_MIN_PCT). Só informa: não compra nada.
+ */
+export function planSplit<T extends Pick<GroceryItem, "id" | "name" | "quantity" | "unit">>(
+  items: T[],
+  productsOf: (item: T) => StoreProduct[],
+  maxStops = 2,
+): SplitPlan | null {
+  const costs = items.map((it) => {
+    const byStore = new Map<string, StoreProduct[]>();
+    for (const p of productsOf(it)) byStore.set(p.store_id, [...(byStore.get(p.store_id) ?? []), p]);
+    const m = new Map<string, number>();
+    for (const [storeId, list] of byStore) {
+      const e = estimateItem(it, lowest(list), null);
+      if (e) m.set(storeId, e.total);
+    }
+    return m;
+  });
+  const priced = items.map((_, i) => i).filter((i) => costs[i].size > 0);
+  if (!priced.length) return null;
+  const stores = [...new Set(costs.flatMap((m) => [...m.keys()]))].sort();
+
+  const combos: string[][] = [];
+  const build = (start: number, cur: string[]) => {
+    if (cur.length) combos.push(cur);
+    if (cur.length >= maxStops) return;
+    for (let i = start; i < stores.length; i++) build(i + 1, [...cur, stores[i]]);
+  };
+  build(0, []);
+
+  type Result = { combo: string[]; total: number; assign: Map<number, string> };
+  let best: Result | null = null;
+  let single: Result | null = null;
+  for (const combo of combos) {
+    const assign = new Map<number, string>();
+    let total = 0;
+    let ok = true;
+    for (const i of priced) {
+      let pick: string | null = null;
+      for (const st of combo) {
+        const c = costs[i].get(st);
+        if (c != null && (pick == null || c < costs[i].get(pick)!)) pick = st;
+      }
+      if (pick == null) {
+        ok = false;
+        break;
+      }
+      assign.set(i, pick);
+      total += costs[i].get(pick)!;
+    }
+    if (!ok) continue;
+    total = round(total);
+    const r = { combo, total, assign };
+    if (!best || total < best.total - 0.004 || (Math.abs(total - best.total) < 0.005 && combo.length < best.combo.length)) best = r;
+    if (combo.length === 1 && (!single || total < single.total)) single = r;
+  }
+  if (!best) return null;
+
+  // Divide só se a economia compensar; senão, fica com a melhor loja única
+  let chosen: Result = best;
+  let savings = 0;
+  if (single && best.combo.length > 1) {
+    savings = round(single.total - best.total);
+    if (savings < SPLIT_MIN_SAVING || savings < single.total * SPLIT_MIN_PCT) {
+      chosen = single;
+      savings = 0;
+    }
+  }
+  const stops: SplitStop[] = chosen.combo
+    .map((storeId) => {
+      const its = priced.filter((i) => chosen.assign.get(i) === storeId).map((i) => ({ id: items[i].id, name: items[i].name, total: costs[i].get(storeId)! }));
+      return { storeId, total: round(its.reduce((a, b) => a + b.total, 0)), items: its };
+    })
+    .filter((st) => st.items.length > 0)
+    .sort((a, b) => b.total - a.total);
+  return {
+    stops,
+    total: chosen.total,
+    single: single ? { storeId: single.combo[0], total: single.total } : null,
+    savings,
+    unpriced: items.length - priced.length,
+  };
+}
+
 const round = (n: number) => Math.round(n * 100) / 100;
