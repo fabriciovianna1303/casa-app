@@ -9,7 +9,7 @@ Stack: Next.js 16 (App Router) + TypeScript + Tailwind 4, Supabase (Postgres, Au
 | Fase | Conteúdo | Situação |
 | --- | --- | --- |
 | 1 | Login (Google e e-mail/senha com recuperação), casas, convites por link, PWA, navegação | feito |
-| 2 | Lista de mercado: setores, itens fixos, tempo real, preço pago; falta modo offline | em andamento |
+| 2 | Lista de mercado: setores, itens fixos, tempo real, preço pago, funciona sem internet | feita |
 | 3 | Casa por cômodo e Salem com lembretes | a fazer |
 | 4 | Receitas a partir de vídeos | a fazer |
 | 5 | Monitoramento de preços (Tauste e Confiança em Sorocaba) | a fazer |
@@ -34,7 +34,7 @@ E-mails de confirmação e de recuperação de senha aparecem no Mailpit: http:/
 ```bash
 npm test                    # testes de unidade (parser da lista, setores, formatos)
 SUPABASE_PUBLISHABLE_KEY=... SUPABASE_SECRET_KEY=... npm run test:db   # RLS, convites, tempo real (Supabase local)
-npm run build && npm start & npm run test:e2e                           # fluxo completo no navegador
+npm run build && npm start & npm run test:e2e                           # fluxo completo + offline no navegador
 ```
 
 ## Publicar (Supabase + Vercel, planos gratuitos)

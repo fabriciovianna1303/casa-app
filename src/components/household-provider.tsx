@@ -5,6 +5,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import type { User } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/client";
 import type { Household, Membership, Role } from "@/lib/types";
+import { isNetworkError } from "@/lib/offline-list";
 
 const KEY = "casa:household";
 
@@ -41,22 +42,41 @@ export function HouseholdProvider({ children }: { children: React.ReactNode }) {
 
   const load = useCallback(async () => {
     const supabase = createClient();
-    const { data: auth } = await supabase.auth.getUser();
-    if (!auth.user) {
+    const { data: auth, error: authError } = await supabase.auth.getUser();
+    let currentUser = auth.user;
+    // Sem internet: usa a sessão guardada no aparelho para abrir a lista offline
+    if (!currentUser && (isNetworkError(authError) || !navigator.onLine)) {
+      const { data: s } = await supabase.auth.getSession();
+      currentUser = s.session?.user ?? null;
+    }
+    if (!currentUser) {
       router.replace(`/login?next=${encodeURIComponent(pathname)}`);
       return;
     }
-    setUser(auth.user);
+    setUser(currentUser);
+    const cacheKey = `casa:casas:${currentUser.id}`;
     const { data, error } = await supabase
       .from("members")
       .select("role, household:households(id, name, city, state, cep, created_at)")
-      .eq("user_id", auth.user.id)
+      .eq("user_id", currentUser.id)
       .order("created_at");
+    let list: Membership[];
     if (error) {
-      setError("Não foi possível carregar sua casa. Verifique a conexão.");
-      return;
+      let cached: Membership[] | null = null;
+      try {
+        cached = JSON.parse(localStorage.getItem(cacheKey) ?? "null");
+      } catch {}
+      if (!cached?.length) {
+        setError("Não foi possível carregar sua casa. Verifique a conexão.");
+        return;
+      }
+      list = cached;
+    } else {
+      list = (data ?? []).filter((m) => m.household) as unknown as Membership[];
+      try {
+        localStorage.setItem(cacheKey, JSON.stringify(list));
+      } catch {}
     }
-    const list = (data ?? []).filter((m) => m.household) as unknown as Membership[];
     if (list.length === 0) {
       router.replace("/onboarding");
       return;
