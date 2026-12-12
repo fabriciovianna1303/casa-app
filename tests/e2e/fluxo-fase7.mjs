@@ -148,19 +148,19 @@ await p.screenshot({ path: `${OUT}/fase7-04-historico.png` });
 log("histórico de 90 dias com a linha do preço pago");
 await p.keyboard.press("Escape");
 
-// 5) Alertas não lidos: contador na aba, some ao abrir
+// 5) Alertas não lidos: contador no sino do topo (celular) ou no menu lateral, some ao abrir
 await admin.from("alerts").insert([
   { household_id: house, kind: "basket_up", title: "Limpeza: cesta subiu 6,2%", body: "3 itens custam R$ 58,40 hoje.", dedupe_key: `t1-${stamp}` },
   { household_id: house, kind: "price_down", title: "Arroz: caiu 8%", body: "R$ 30,27 no Tauste.", dedupe_key: `t2-${stamp}` },
 ]);
 await p.goto(`${BASE}/mercado`);
-const tab = p.getByRole("navigation", { name: "Navegação principal" }).getByRole("link", { name: /^Alertas\W+2 alertas novos$/ });
+const tab = p.getByRole("link", { name: /^Alertas\W+2 alertas novos$/ });
 await tab.waitFor({ timeout: 15000 });
 await p.screenshot({ path: `${OUT}/fase7-05-aba.png` });
 await tab.click();
 await p.getByText("Limpeza: cesta subiu 6,2%").waitFor();
 await p.getByText("(novo)").first().waitFor({ state: "attached" });
-await p.getByRole("navigation", { name: "Navegação principal" }).getByRole("link", { name: "Alertas", exact: true }).waitFor();
+await p.getByRole("link", { name: "Alertas", exact: true }).first().waitFor();
 await p.screenshot({ path: `${OUT}/fase7-06-alertas.png`, fullPage: true });
 log("alertas novos: contador na aba, marcados como novos e lidos ao abrir");
 

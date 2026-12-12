@@ -14,7 +14,7 @@ export function isPublicPath(pathname: string) {
 }
 
 /** Aceita só caminhos internos, para evitar redirecionamento aberto. */
-export function safeNext(next: string | null | undefined, fallback = "/mercado") {
+export function safeNext(next: string | null | undefined, fallback = "/hoje") {
   if (!next || !next.startsWith("/") || next.startsWith("//") || next.startsWith("/\\")) {
     return fallback;
   }
