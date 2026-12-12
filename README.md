@@ -48,7 +48,7 @@ npm run build && ANTHROPIC_API_KEY=teste ANTHROPIC_BASE_URL=http://127.0.0.1:401
 2. **Auth > URL Configuration**: Site URL = endereço do Vercel (ex.: `https://casa-app.vercel.app`); Redirect URLs = `https://casa-app.vercel.app/**` e `http://localhost:3000/**`.
 3. **Auth > Providers > Email**: deixe "Confirm email" ligado e senha mínima de 8 caracteres.
 4. **Auth > Email Templates** (só depois de configurar um SMTP próprio, passo 7): cole o conteúdo de `supabase/templates/confirmacao.html` em "Confirm signup" e de `supabase/templates/recuperacao.html` em "Reset password" (assuntos em português estão em `supabase/config.jsonc`).
-5. **Login com Google**: no Google Cloud Console, crie um "OAuth client ID" do tipo Web com o redirect `https://SEU_PROJECT_REF.supabase.co/auth/v1/callback`. Cole o Client ID e o Secret em Auth > Providers > Google. Depois, no Vercel, crie a variável `NEXT_PUBLIC_GOOGLE_LOGIN=on` e publique de novo para o botão aparecer.
+5. **Login com Google**: no Google Cloud Console, crie um "OAuth client ID" do tipo Web com o redirect `https://SEU_PROJECT_REF.supabase.co/auth/v1/callback`. Cole o Client ID e o Secret em Auth > Providers > Google. O botão "Entrar com Google" aparece por padrão; para escondê-lo, crie no Vercel a variável `NEXT_PUBLIC_GOOGLE_LOGIN=off` e publique de novo.
 6. **Vercel**: importe o repositório, defina `NEXT_PUBLIC_SUPABASE_URL` e `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` e publique.
 7. O servidor de e-mail padrão do Supabase envia poucas mensagens por hora. Para outras famílias usarem, configure um SMTP próprio (Auth > SMTP), por exemplo o e-mail da Hostinger.
 
@@ -73,6 +73,12 @@ Para ligar a IA em produção, crie uma chave no Claude Console e coloque em Ver
 - `stores.auto_collect`: o Confiança é coletado às 9h e 17h (pg_cron, migration 0006). O robots.txt do Tauste não permite robôs, então o preço dele só atualiza quando alguém da casa abre o item ou toca em "Atualizar".
 - Publicar: aplicar as migrations (a 0006 gera o segredo da coleta no Vault), `supabase functions deploy precos --no-verify-jwt` e criar no Vault `precos_project_url` com a URL do projeto.
 - Testes locais: `npx supabase functions serve --env-file` com `TAUSTE_BASE_URL`, `CONFIANCA_BASE_URL` (lojas falsas de `tests/e2e/mock-stores.mjs`, porta 4020, pelo gateway da rede docker) ; o segredo da coleta local é o do Vault (`teste-cron` nos testes).
+
+## Preço automático (migration 0009)
+
+- Todo item vem com `auto_price` ligado: em cada supermercado da casa, a ação `auto` da função `precos` procura o produto e fica com o de menor preço por kg/L (`_shared/prices/pick.ts`), respeitando marca preferida, similares aceitas e o tamanho da lista. A tela mostra marca e tamanho ("Jussara · 1 L").
+- A lista do mercado chama a ação ao abrir e quando entram itens novos (lotes de 12, até 6 h entre buscas da casa; 10 min por item). Loja onde a pessoa vinculou o produto à mão (`store_products.auto = false`) fica como está. Item vinculado passa a ser monitorado (coleta e alertas).
+- A busca nas lojas só roda por ação de alguém da casa (abrir a lista, abrir o item, "Atualizar"); a coleta agendada só atualiza o preço do produto já escolhido.
 
 ## Importar lista
 

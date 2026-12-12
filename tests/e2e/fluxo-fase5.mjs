@@ -60,6 +60,11 @@ await p.getByLabel("Adicionar item à lista").fill("Leite integral");
 await p.getByRole("button", { name: "Adicionar", exact: true }).click();
 await p.getByRole("button", { name: "Editar Leite integral" }).waitFor();
 const itemId = sql(`select id from grocery_items where household_id='${hh}' and name='Leite integral'`);
+// Este fluxo testa o vínculo feito à mão: desliga a escolha automática do item (o automático tem fluxo-auto.mjs)
+sql(`update grocery_items set auto_price=false where id='${itemId}'`);
+await p.waitForTimeout(3000);
+sql(`delete from store_products where item_id='${itemId}'`);
+await p.reload();
 sql(`insert into purchases (household_id, item_id, item_name, store_id, store_name, price_paid, purchased_at) values ('${hh}', '${itemId}', 'Leite integral', 'confianca', 'Confiança', 5.20, current_date - 7)`);
 
 await p.getByRole("button", { name: "Editar Leite integral" }).click();

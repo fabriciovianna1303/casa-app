@@ -1,12 +1,15 @@
 // Edge Function "precos": busca de produtos nas lojas, atualização sob demanda e coleta agendada.
 //   POST { action: "search", householdId, storeId, query }       (usuário logado)
 //   POST { action: "refresh", householdId, itemId? }               (usuário logado)
+//   POST { action: "auto", householdId, itemId?, force? }          (usuário logado: escolhe o mais barato por kg/L em cada loja)
 //   POST { action: "collect" } + header x-cron-secret              (pg_cron, 2x por dia)
 import { enc, rest, type Rest } from "../_shared/rest.ts";
 import { tausteAdapter } from "../_shared/prices/tauste.ts";
 import { confiancaAdapter } from "../_shared/prices/confianca.ts";
 import { refreshPrices, type Linked } from "../_shared/prices/collect.ts";
 import { AdapterError, type FetchLike, type StoreAdapter } from "../_shared/prices/types.ts";
+import { pickCheapest, wantedPack } from "../_shared/prices/pick.ts";
+import { unitPrice } from "../_shared/prices/units.ts";
 
 const env = (k: string) => Deno.env.get(k) ?? "";
 const SUPABASE_URL = env("SUPABASE_URL");
@@ -76,6 +79,7 @@ Deno.serve(async (req) => {
 
   if (body.action === "search") return search(db, householdId, String(body.storeId ?? ""), String(body.query ?? ""));
   if (body.action === "refresh") return refresh(db, householdId, body.itemId ? String(body.itemId) : null, body.force === true);
+  if (body.action === "auto") return auto(db, householdId, body.itemId ? String(body.itemId) : null, body.force === true);
   return json({ error: "Ação desconhecida" }, 400);
 });
 
@@ -183,4 +187,135 @@ async function save(
     }
   }
   for (let i = 0; i < snapshots.length; i += 200) await db.post("/rest/v1/price_snapshots", snapshots.slice(i, i + 200));
+}
+
+// ---------- Escolha automática pelo menor preço por kg/L ----------
+// A busca nas lojas só roda quando alguém da casa pede (ligar o automático, abrir o item ou "Atualizar tudo");
+// a coleta agendada só atualiza o preço do produto já escolhido.
+type AutoItem = {
+  id: string;
+  name: string;
+  price_query: string | null;
+  quantity: number | null;
+  unit: string | null;
+  preferred_brand: string | null;
+  accepted_brands: string[] | null;
+  auto_checked_at: string | null;
+  monitored: boolean;
+};
+const AUTO_BATCH = 12;
+const AUTO_GAP_MS = 6 * 60 * 60 * 1000;
+const AUTO_GAP_ITEM_MS = 10 * 60 * 1000;
+
+async function auto(db: Rest, householdId: string, itemId: string | null, force: boolean) {
+  if (itemId && !/^[0-9a-f-]{36}$/i.test(itemId)) return json({ error: "Item inválido" }, 400);
+  const items = await db.get<AutoItem[]>(
+    `/rest/v1/grocery_items?select=id,name,price_query,quantity,unit,preferred_brand,accepted_brands,auto_checked_at,monitored&household_id=eq.${householdId}&auto_price=is.true${itemId ? `&id=eq.${itemId}` : ""}&order=on_list.desc,auto_checked_at.asc.nullsfirst&limit=${itemId ? 1 : 60}`,
+  );
+  const now = Date.now();
+  const gap = itemId ? AUTO_GAP_ITEM_MS : AUTO_GAP_MS;
+  // Lotes pequenos para caber no tempo da função; a lista do mercado chama de novo enquanto houver itens pendentes
+  const due = items.filter((i) => force || !i.auto_checked_at || now - Date.parse(i.auto_checked_at) > gap).slice(0, AUTO_BATCH);
+  const stores = (
+    await db.get<{ store_id: string; location: string | null; store: { status: string } | null }[]>(
+      `/rest/v1/household_stores?select=store_id,location,store:stores(status)&household_id=eq.${householdId}`,
+    )
+  ).filter((s) => s.location && adapters[s.store_id] && s.store?.status !== "planned");
+
+  const results: { itemId: string; storeId: string; status: "picked" | "same" | "none" | "error"; name?: string; error?: string }[] = [];
+  const nowIso = new Date().toISOString();
+  for (const item of due) {
+    const query = (item.price_query?.trim() || item.name).slice(0, 80);
+    // Loja onde a pessoa vinculou um produto à mão: a escolha dela fica, o automático não mexe
+    const manualStores = new Set(
+      (await db.get<{ store_id: string }[]>(`/rest/v1/store_products?select=store_id&item_id=eq.${item.id}&auto=is.false`)).map((m) => m.store_id),
+    );
+    const current = await db.get<{ id: string; store_id: string; external_id: string; pack_qty: number | null; pack_unit: "g" | "ml" | "un" | null }[]>(
+      `/rest/v1/store_products?select=id,store_id,external_id,pack_qty,pack_unit&item_id=eq.${item.id}&auto=is.true&order=created_at`,
+    );
+    // Tamanho: o da lista (ex.: 5 kg); sem ele, o da primeira escolha, para todas as lojas e semanas compararem o mesmo pacote
+    const kept = current.find((c) => c.pack_qty && c.pack_unit);
+    const wanted = wantedPack(item.quantity, item.unit) ?? (kept ? { qty: Number(kept.pack_qty), unit: kept.pack_unit! } : null);
+    let linked = false;
+    for (const st of stores) {
+      if (manualStores.has(st.store_id)) continue;
+      try {
+        const found = await adapters[st.store_id].search(query, st.location!, fetchWithTimeout);
+        const pick = pickCheapest(found, {
+          query,
+          preferredBrand: item.preferred_brand,
+          acceptedBrands: item.accepted_brands ?? [],
+          wanted,
+          by: "unit",
+        });
+        const mine = current.filter((c) => c.store_id === st.store_id);
+        if (!pick) {
+          for (const old of mine) await db.del(`/rest/v1/store_products?id=eq.${old.id}`);
+          results.push({ itemId: item.id, storeId: st.store_id, status: "none" });
+          continue;
+        }
+        const c = pick.candidate;
+        const last = { last_price: c.price, last_list_price: c.listPrice, last_available: c.available, last_checked_at: nowIso, last_error: null };
+        let spId = mine.find((m) => m.external_id === c.externalId)?.id ?? null;
+        for (const old of mine) if (old.id !== spId) await db.del(`/rest/v1/store_products?id=eq.${old.id}`);
+        if (spId) {
+          await db.patch(`/rest/v1/store_products?id=eq.${spId}`, last);
+        } else {
+          // Se a pessoa já tinha vinculado esse mesmo produto à mão, ele passa a ser o automático
+          const manual = await db.get<{ id: string }[]>(
+            `/rest/v1/store_products?select=id&item_id=eq.${item.id}&store_id=eq.${enc(st.store_id)}&external_id=eq.${enc(c.externalId)}`,
+          );
+          if (manual[0]) {
+            spId = manual[0].id;
+            await db.patch(`/rest/v1/store_products?id=eq.${spId}`, { ...last, auto: true });
+          } else {
+            const ins = await db.post<{ id: string }[]>(
+              "/rest/v1/store_products",
+              {
+                household_id: householdId,
+                item_id: item.id,
+                store_id: st.store_id,
+                location: st.location,
+                external_id: c.externalId,
+                name: c.name.slice(0, 300),
+                brand: c.brand,
+                url: c.url && /^https:\/\//i.test(c.url) ? c.url : null,
+                image_url: c.imageUrl && /^https:\/\//i.test(c.imageUrl) ? c.imageUrl : null,
+                pack_qty: pick.pack?.qty ?? null,
+                pack_unit: pick.pack?.unit ?? null,
+                is_similar: false,
+                auto: true,
+                ...last,
+              },
+              "return=representation",
+            );
+            spId = ins[0].id;
+          }
+        }
+        await db.post("/rest/v1/price_snapshots", {
+          household_id: householdId,
+          store_product_id: spId,
+          price: c.price,
+          list_price: c.listPrice,
+          on_sale: c.onSale,
+          unit_price: unitPrice(c.price, pick.pack)?.value ?? null,
+          available: c.available,
+          source: "manual",
+          collected_at: nowIso,
+        });
+        linked = true;
+        results.push({ itemId: item.id, storeId: st.store_id, status: mine.some((m) => m.id === spId) ? "same" : "picked", name: c.name });
+      } catch (e) {
+        results.push({ itemId: item.id, storeId: st.store_id, status: "error", error: e instanceof AdapterError ? e.message : "A loja não respondeu" });
+      } finally {
+        // Uma consulta por vez, com pausa, para não pesar no site da loja
+        await new Promise((r) => setTimeout(r, 300));
+      }
+    }
+    await db.patch(`/rest/v1/grocery_items?id=eq.${item.id}`, { auto_checked_at: nowIso });
+    // Com produto escolhido, o item entra na coleta agendada e nos alertas (até o limite de 80 por casa)
+    if (linked && !item.monitored) await db.patch(`/rest/v1/grocery_items?id=eq.${item.id}`, { monitored: true }).catch(() => {});
+  }
+  const pending = items.filter((i) => !due.includes(i) && (!i.auto_checked_at || now - Date.parse(i.auto_checked_at) > gap)).length;
+  return json({ checked: due.length, skipped: items.length - due.length - pending, pending, results });
 }

@@ -6,7 +6,7 @@ import { ArrowDown, ArrowUp, Check, CloudOff, FileUp, LineChart, ListChecks, Mor
 import { createClient } from "@/lib/supabase/client";
 import { ptError } from "@/lib/errors";
 import { formatBRL, formatQty } from "@/lib/format";
-import { formatPct } from "@/lib/prices";
+import { formatPct, productLabel } from "@/lib/prices";
 import { groupBySection, guessSection, parseQuickAdd, sectionTone } from "@/lib/grocery";
 import type { GroceryItem, GrocerySection } from "@/lib/types";
 import {
@@ -31,7 +31,7 @@ import { ItemEditor } from "./item-editor";
 import { StaplesPicker } from "./staples-picker";
 import { SectionsEditor } from "./sections-editor";
 import { PurchaseRecorder } from "./purchase-recorder";
-import { usePrices } from "./use-prices";
+import { useAutoLink, usePrices } from "./use-prices";
 import { ImportPanel } from "./import-panel";
 import type { ImportLine } from "@/lib/import-list";
 
@@ -58,7 +58,7 @@ function GroceryListInner() {
   const [pending, setPending] = useState(0);
   const [syncing, setSyncing] = useState(false);
   const flushing = useRef(false);
-  const { byItem: prices, stores: storeMap } = usePrices(household.id);
+  const { byItem: prices, stores: storeMap, reload: reloadPrices } = usePrices(household.id);
 
   const load = useCallback(async () => {
     const supabase = createClient();
@@ -79,6 +79,13 @@ function GroceryListInner() {
     setItems(applyOps((i.data ?? []) as GroceryItem[], loadQueue(household.id), household.id));
     setLoading(false);
   }, [household.id]);
+
+  // Vínculo automático com o menor preço por kg/L em cada supermercado da casa
+  const afterAutoLink = useCallback(() => {
+    reloadPrices();
+    load();
+  }, [reloadPrices, load]);
+  useAutoLink(household.id, items, online && !loading && pending === 0, afterAutoLink);
 
   /** Envia a fila de mudanças feitas sem internet. */
   const flush = useCallback(async () => {
@@ -524,7 +531,7 @@ function GroceryListInner() {
                                     </span>
                                   )}
                                   {c && c.direction !== "same" && <span aria-hidden> · </span>}
-                                  {storeMap.get(pr.best.store_id)?.name ?? ""}
+                                  {[productLabel(pr.best), storeMap.get(pr.best.store_id)?.name].filter(Boolean).join(" · ")}
                                 </span>
                               </span>
                             );

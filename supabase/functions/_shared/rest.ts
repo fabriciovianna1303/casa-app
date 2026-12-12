@@ -3,6 +3,7 @@ export type Rest = {
   get<T = unknown>(path: string): Promise<T>;
   post<T = unknown>(path: string, body: unknown, prefer?: string): Promise<T>;
   patch(path: string, body: unknown): Promise<void>;
+  del(path: string): Promise<void>;
 };
 
 export class RestError extends Error {
@@ -32,6 +33,9 @@ export function rest(url: string, apikey: string, bearer = apikey): Rest {
     post: (path, body, prefer = "return=minimal") => call("POST", path, body, prefer),
     patch: async (path, body) => {
       await call("PATCH", path, body, "return=minimal");
+    },
+    del: async (path) => {
+      await call("DELETE", path, undefined, "return=minimal");
     },
   };
 }

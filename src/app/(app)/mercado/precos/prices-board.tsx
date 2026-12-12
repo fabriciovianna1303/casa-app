@@ -5,7 +5,7 @@ import Link from "next/link";
 import { ArrowLeft, LineChart, RefreshCw, TriangleAlert } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { formatBRL, formatDate } from "@/lib/format";
-import { checkedText, comparePaid, formatUnitPrice, sortByChange } from "@/lib/prices";
+import { checkedText, comparePaid, formatUnitPrice, lowest, productLabel, sortByChange } from "@/lib/prices";
 import type { GroceryItem, GrocerySection } from "@/lib/types";
 import { useHousehold } from "@/components/household-provider";
 import { PageHeader } from "@/components/page-header";
@@ -47,6 +47,13 @@ export function PricesBoard() {
   async function refreshAll() {
     setRefreshing(true);
     setMsg("");
+    // Itens no automático: procura de novo o mais barato (no máximo a cada 6 horas); depois atualiza os preços
+    if (items.some((i) => i.auto_price !== false)) {
+      for (let round = 0; round < 6; round++) {
+        const r = await createClient().functions.invoke("precos", { body: { action: "auto", householdId: household.id } });
+        if (r.error || !r.data?.pending) break;
+      }
+    }
     const { data, error } = await createClient().functions.invoke("precos", { body: { action: "refresh", householdId: household.id } });
     setRefreshing(false);
     if (error) setMsg("Não deu para atualizar agora. Mostrando os últimos preços conhecidos.");
@@ -66,7 +73,7 @@ export function PricesBoard() {
       .map((item) => {
         const pr = byItem.get(item.id);
         const products = (pr?.products ?? []).filter((p) => !store || p.store_id === store);
-        const best = products.filter((p) => p.last_price != null && p.last_available !== false).sort((a, b) => Number(a.last_price) - Number(b.last_price))[0] ?? null;
+        const best = lowest(products);
         const comparison = comparePaid(best?.last_price == null ? null : Number(best.last_price), pr?.paid?.price);
         return { itemId: item.id, item, products, best, paid: pr?.paid ?? null, comparison };
       })
@@ -147,7 +154,7 @@ export function PricesBoard() {
                       {r.products.map((p) => (
                         <li key={p.id} className="flex items-baseline gap-2 text-sm">
                           <span className="w-24 shrink-0 truncate text-muted">{stores.get(p.store_id)?.name}</span>
-                          <span className="min-w-0 flex-1 truncate">{p.name}</span>
+                          <span className="min-w-0 flex-1 truncate">{productLabel(p) || p.name}</span>
                           <span className={`shrink-0 font-medium ${r.best?.id === p.id && r.products.length > 1 ? "rounded-full bg-sage px-2" : ""}`}>
                             {p.last_price == null || p.last_available === false ? "—" : formatBRL(Number(p.last_price))}
                           </span>
