@@ -71,5 +71,5 @@ Para ligar a IA em produção, crie uma chave no Claude Console e coloque em Ver
 - Adaptadores em `supabase/functions/_shared/prices/` (Tauste: HTML da busca e da página do produto; Confiança: `/ccstore/v1/prices/{id}` com os cabeçalhos da unidade).
 - Edge Function `precos`: `search` e `refresh` com o login do usuário; `collect` com o cabeçalho `x-cron-secret`.
 - `stores.auto_collect`: o Confiança é coletado às 9h e 17h (pg_cron, migration 0006). O robots.txt do Tauste não permite robôs, então o preço dele só atualiza quando alguém da casa abre o item ou toca em "Atualizar".
-- Publicar: aplicar as migrations, `supabase functions deploy precos --no-verify-jwt`, criar o segredo `CRON_SECRET` da função e os dois segredos do Vault (`precos_project_url`, `precos_cron_secret`).
-- Testes locais: `npx supabase functions serve --env-file` com `TAUSTE_BASE_URL`, `CONFIANCA_BASE_URL` (lojas falsas de `tests/e2e/mock-stores.mjs`, porta 4020, pelo gateway da rede docker) e `CRON_SECRET=teste-cron`.
+- Publicar: aplicar as migrations (a 0006 gera o segredo da coleta no Vault), `supabase functions deploy precos --no-verify-jwt` e criar no Vault `precos_project_url` com a URL do projeto.
+- Testes locais: `npx supabase functions serve --env-file` com `TAUSTE_BASE_URL`, `CONFIANCA_BASE_URL` (lojas falsas de `tests/e2e/mock-stores.mjs`, porta 4020, pelo gateway da rede docker) ; o segredo da coleta local é o do Vault (`teste-cron` nos testes).

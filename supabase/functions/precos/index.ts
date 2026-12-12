@@ -118,9 +118,12 @@ async function refresh(db: Rest, householdId: string, itemId: string | null, for
 }
 
 async function collect(req: Request) {
-  const secret = env("CRON_SECRET");
-  if (!secret || req.headers.get("x-cron-secret") !== secret) return json({ error: "Não autorizado" }, 401);
+  const given = req.headers.get("x-cron-secret") ?? "";
   const db = rest(SUPABASE_URL, SERVICE_KEY);
+  // Segredo do Vault (gerado na migration 0006); CRON_SECRET no ambiente só para testes locais
+  const fixed = env("CRON_SECRET");
+  const ok = given.length >= 8 && (fixed ? given === fixed : await db.post<boolean>("/rest/v1/rpc/check_price_cron_secret", { p_secret: given }, "return=representation").catch(() => false));
+  if (!ok) return json({ error: "Não autorizado" }, 401);
   // "broken" também entra: é assim que a loja volta a "active" quando o site se recupera
   const stores = await db.get<{ id: string }[]>("/rest/v1/stores?select=id&auto_collect=is.true&status=neq.planned");
   const ids = stores.map((s) => s.id).filter((id) => adapters[id]);
