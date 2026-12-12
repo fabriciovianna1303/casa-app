@@ -101,6 +101,10 @@ begin
   insert into public.grocery_items (household_id, name, section_id, quantity, unit)
   values (l.household_id, btrim(p_name), p_section, p_quantity, p_unit)
   on conflict (household_id, lower(name)) do update set
+    -- on_list/checked do catálogo seguem acompanhando a lista padrão para a versão antiga do app, que ainda lê esses campos
+    on_list = true,
+    checked = false,
+    checked_at = null,
     section_id = coalesce(excluded.section_id, public.grocery_items.section_id),
     quantity = coalesce(excluded.quantity, public.grocery_items.quantity),
     unit = coalesce(excluded.unit, public.grocery_items.unit),
