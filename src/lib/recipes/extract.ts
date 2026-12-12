@@ -1,9 +1,7 @@
 import "server-only";
-import Anthropic from "@anthropic-ai/sdk";
-import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
 
-/** Formato que a IA devolve. Tudo que não estiver na fonte fica null/vazio e entra em "incertos". */
+/** Formato que a IA (Gemini) devolve. Tudo que não estiver na fonte fica null/vazio e entra em "incertos". */
 export const RecipeDraftSchema = z.object({
   is_recipe: z.boolean().describe("true se o texto/imagem contém uma receita com ingredientes ou modo de preparo"),
   title: z.string().describe("Título curto da receita em português"),
@@ -35,24 +33,59 @@ Regras:
 
 export class ExtractionUnavailable extends Error {}
 
+/** Modelo com plano grátis no Google AI Studio; dá para trocar com GEMINI_MODEL sem mexer no código. */
+const MODEL = process.env.GEMINI_MODEL || "gemini-3.8-flash";
+const BASE = (process.env.GEMINI_BASE_URL || "https://generativelanguage.googleapis.com").replace(/\/$/, "");
+const SCHEMA = z.toJSONSchema(RecipeDraftSchema, { target: "draft-2020-12" });
+const MAX_IMAGE = 4 * 1024 * 1024;
+
+/** Capa do post em base64 (o Gemini não busca URLs de imagem por conta própria). */
+async function inlineImage(url: string) {
+  const r = await fetch(url, { signal: AbortSignal.timeout(8000) });
+  const type = r.headers.get("content-type")?.split(";")[0].trim() ?? "";
+  if (!r.ok || !/^image\/(jpeg|png|webp)$/.test(type)) throw new Error(`capa indisponível (${r.status})`);
+  const buf = Buffer.from(await r.arrayBuffer());
+  if (buf.byteLength > MAX_IMAGE) throw new Error("capa grande demais");
+  return { inlineData: { mimeType: type, data: buf.toString("base64") } };
+}
+
+type GeminiResponse = {
+  candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] }; finishReason?: string }[];
+  promptFeedback?: { blockReason?: string };
+  error?: { message?: string };
+};
+
 export async function extractRecipe(input: { text: string; title?: string | null; imageUrl?: string | null }): Promise<RecipeDraft | null> {
-  if (!process.env.ANTHROPIC_API_KEY) throw new ExtractionUnavailable("Extração automática não configurada.");
-  const client = new Anthropic({ timeout: 55_000, maxRetries: 1 });
-  const content: Anthropic.Beta.BetaContentBlockParam[] = [];
-  if (input.imageUrl) content.push({ type: "image", source: { type: "url", url: input.imageUrl } });
-  content.push({
-    type: "text",
+  const key = process.env.GEMINI_API_KEY;
+  if (!key) throw new ExtractionUnavailable("Extração automática não configurada.");
+  const parts: Record<string, unknown>[] = [];
+  if (input.imageUrl) parts.push(await inlineImage(input.imageUrl));
+  parts.push({
     text: `${input.title ? `Título do post: ${input.title}\n\n` : ""}Texto da fonte:\n<fonte>\n${input.text.slice(0, 12000)}\n</fonte>`,
   });
-  const res = await client.beta.messages.parse({
-    model: "claude-opus-5-5",
-    max_tokens: 8000,
-    betas: ["server-side-fallback-2026-07-01"],
-    fallbacks: "default",
-    system: SYSTEM,
-    output_config: { effort: "low", format: betaZodOutputFormat(RecipeDraftSchema) },
-    messages: [{ role: "user", content }],
+  const res = await fetch(`${BASE}/v1beta/models/${encodeURIComponent(MODEL)}:generateContent`, {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-goog-api-key": key },
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text: SYSTEM }] },
+      contents: [{ role: "user", parts }],
+      generationConfig: { responseMimeType: "application/json", responseJsonSchema: SCHEMA, maxOutputTokens: 8000 },
+    }),
+    signal: AbortSignal.timeout(55_000),
   });
-  if (res.stop_reason === "refusal") return null;
-  return res.parsed_output ?? null;
+  const body = (await res.json().catch(() => ({}))) as GeminiResponse;
+  if (!res.ok) throw new Error(`Gemini ${res.status}: ${body.error?.message ?? "sem detalhe"}`);
+  if (body.promptFeedback?.blockReason) return null;
+  const cand = body.candidates?.[0];
+  if (!cand || cand.finishReason === "SAFETY" || cand.finishReason === "PROHIBITED_CONTENT") return null;
+  const text = (cand.content?.parts ?? []).filter((p) => !p.thought && p.text).map((p) => p.text).join("");
+  let json: unknown;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    throw new Error(`Gemini devolveu JSON inválido (${cand.finishReason ?? "?"})`);
+  }
+  const parsed = RecipeDraftSchema.safeParse(json);
+  if (!parsed.success) throw new Error("Gemini devolveu receita fora do formato");
+  return parsed.data;
 }

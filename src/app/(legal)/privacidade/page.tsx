@@ -9,6 +9,7 @@ export default function Privacy() {
       <p>Seu nome e e-mail, as casas de que você participa e o que vocês cadastram nelas (listas, preços pagos, receitas, itens da casa e dados do pet).</p>
       <h2>Quem vê</h2>
       <p>Só as pessoas da mesma casa veem os dados dela. Não vendemos nem compartilhamos seus dados.</p>
+      <p>Quando você pede para ler uma receita, o texto e a capa do post são enviados ao Gemini, do Google, só para montar a receita. Nenhum outro dado da casa vai junto.</p>
       <h2>Seus direitos</h2>
       <p>Em Ajustes você pode exportar os dados da casa, sair de uma casa e apagar sua conta a qualquer momento.</p>
     </>

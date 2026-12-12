@@ -1,13 +1,13 @@
 /**
- * Fase 4: receitas. Usa uma API da Anthropic falsa na porta 4010.
- * Suba o app com: ANTHROPIC_API_KEY=teste ANTHROPIC_BASE_URL=http://127.0.0.1:4010 npm start
+ * Fase 4: receitas. Usa uma API do Gemini falsa na porta 4010.
+ * Suba o app com: GEMINI_API_KEY=teste GEMINI_BASE_URL=http://127.0.0.1:4010 npm start
  * Rode: node tests/e2e/fluxo-fase4.mjs /tmp/telas
  */
 import { execSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { createClient } from "@supabase/supabase-js";
 import { chromium, devices } from "playwright-core";
-import { startMockAnthropic } from "./mock-anthropic.mjs";
+import { startMockGemini } from "./mock-gemini.mjs";
 
 const BASE = "http://localhost:3000";
 const API = "http://127.0.0.1:54321";
@@ -16,7 +16,7 @@ const local = JSON.parse(execSync("npx supabase status -o json", { stdio: ["igno
 const OUT = process.argv[2] ?? "/tmp/casa-telas";
 mkdirSync(OUT, { recursive: true });
 const log = (...x) => console.log("✓", ...x);
-const mock = startMockAnthropic();
+const mock = startMockGemini();
 
 const email = `fase4-${Date.now()}@teste.local`;
 const admin = createClient(API, local.SECRET_KEY, { auth: { persistSession: false } });
@@ -48,7 +48,9 @@ await p.getByLabel("Legenda ou texto da receita").fill(legenda);
 await p.screenshot({ path: `${OUT}/receitas-02-colar.png` });
 await p.getByRole("button", { name: "Ler receita" }).click();
 await p.getByText("Confira antes de salvar").waitFor();
-if (mock.state.last.body.model !== "claude-opus-5-5") throw new Error("modelo errado");
+if (!/\/v1beta\/models\/gemini-[\w.-]+:generateContent$/.test(mock.state.last.url)) throw new Error("modelo errado: " + mock.state.last.url);
+if (mock.state.last.headers["x-goog-api-key"] !== "teste") throw new Error("chave não enviada");
+if (mock.state.last.body.generationConfig?.responseMimeType !== "application/json") throw new Error("sem saída JSON");
 if (!JSON.stringify(mock.state.last.body).includes("Bolo de cenoura")) throw new Error("legenda não enviada");
 const farinha = p.getByLabel("Ingrediente 5", { exact: true });
 if ((await farinha.inputValue()) !== "farinha de trigo") throw new Error("ingrediente 5 errado");

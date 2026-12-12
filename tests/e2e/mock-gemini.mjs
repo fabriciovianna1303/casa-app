@@ -1,7 +1,7 @@
-/** Servidor falso da API da Anthropic para os testes (não gasta tokens). Grava o último pedido. */
+/** Servidor falso da API do Gemini para os testes (não gasta cota). Grava o último pedido. */
 import { createServer } from "node:http";
 
-export function startMockAnthropic(port = 4010) {
+export function startMockGemini(port = 4010) {
   const state = { last: null, calls: 0 };
   const server = createServer((req, res) => {
     let body = "";
@@ -9,7 +9,7 @@ export function startMockAnthropic(port = 4010) {
     req.on("end", () => {
       state.calls++;
       state.last = { url: req.url, headers: req.headers, body: JSON.parse(body || "{}") };
-      const text = JSON.stringify(state.last.body.messages?.[0]?.content ?? "");
+      const text = JSON.stringify(state.last.body.contents?.[0]?.parts ?? "");
       const isRecipe = /ingredientes/i.test(text);
       const draft = isRecipe
         ? {
@@ -30,17 +30,12 @@ export function startMockAnthropic(port = 4010) {
             uncertain_fields: ["ingredients"],
           }
         : { is_recipe: false, title: "", servings: null, total_minutes: null, ingredients: [], steps: [], tips: [], tags: [], uncertain_fields: [] };
-      res.writeHead(200, { "content-type": "application/json", "request-id": "req_mock" });
+      res.writeHead(200, { "content-type": "application/json" });
       res.end(
         JSON.stringify({
-          id: "msg_mock",
-          type: "message",
-          role: "assistant",
-          model: "claude-opus-5-5",
-          content: [{ type: "text", text: JSON.stringify(draft) }],
-          stop_reason: "end_turn",
-          stop_sequence: null,
-          usage: { input_tokens: 100, output_tokens: 100 },
+          candidates: [{ content: { role: "model", parts: [{ text: JSON.stringify(draft) }] }, finishReason: "STOP" }],
+          usageMetadata: { promptTokenCount: 100, candidatesTokenCount: 100 },
+          modelVersion: "gemini-3.8-flash",
         }),
       );
     });
