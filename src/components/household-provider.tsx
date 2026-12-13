@@ -40,15 +40,35 @@ export function HouseholdProvider({ children }: { children: React.ReactNode }) {
   const [activeId, setActiveId] = useState<string | null>(null);
   const [error, setError] = useState("");
 
+  const apply = useCallback((list: Membership[]) => {
+    let saved: string | null = null;
+    try {
+      saved = localStorage.getItem(KEY);
+    } catch {}
+    const active = list.find((m) => m.household.id === saved) ?? list[0];
+    rememberHousehold(active.household.id);
+    setActiveId(active.household.id);
+    setMemberships(list);
+  }, []);
+
   const load = useCallback(async () => {
     const supabase = createClient();
+    // Abre na hora com a sessão e as casas guardadas no aparelho; a conferência no servidor vem por trás
+    const { data: local } = await supabase.auth.getSession();
+    const localUser = local.session?.user ?? null;
+    if (localUser) {
+      try {
+        const cached = JSON.parse(localStorage.getItem(`casa:casas:${localUser.id}`) ?? "null") as Membership[] | null;
+        if (cached?.length) {
+          setUser(localUser);
+          apply(cached);
+        }
+      } catch {}
+    }
     const { data: auth, error: authError } = await supabase.auth.getUser();
     let currentUser = auth.user;
     // Sem internet: usa a sessão guardada no aparelho para abrir a lista offline
-    if (!currentUser && (isNetworkError(authError) || !navigator.onLine)) {
-      const { data: s } = await supabase.auth.getSession();
-      currentUser = s.session?.user ?? null;
-    }
+    if (!currentUser && (isNetworkError(authError) || !navigator.onLine)) currentUser = localUser;
     if (!currentUser) {
       router.replace(`/login?next=${encodeURIComponent(pathname)}`);
       return;
@@ -81,15 +101,8 @@ export function HouseholdProvider({ children }: { children: React.ReactNode }) {
       router.replace("/onboarding");
       return;
     }
-    let saved: string | null = null;
-    try {
-      saved = localStorage.getItem(KEY);
-    } catch {}
-    const active = list.find((m) => m.household.id === saved) ?? list[0];
-    rememberHousehold(active.household.id);
-    setActiveId(active.household.id);
-    setMemberships(list);
-  }, [router, pathname]);
+    apply(list);
+  }, [router, pathname, apply]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- busca assíncrona no Supabase

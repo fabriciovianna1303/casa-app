@@ -291,8 +291,8 @@ async function auto(db: Rest, householdId: string, itemId: string | null, force:
     const kept = current.find((c) => c.pack_qty && c.pack_unit);
     const wanted = wantedPack(item.quantity, item.unit) ?? (kept ? { qty: Number(kept.pack_qty), unit: kept.pack_unit! } : null);
     let linked = false;
-    for (const st of stores) {
-      if (manualStores.has(st.store_id)) continue;
+    // As lojas são consultadas ao mesmo tempo (cada uma é um site diferente); dentro de cada loja, uma busca por vez
+    await Promise.all(stores.filter((st) => !manualStores.has(st.store_id)).map(async (st) => {
       try {
         let pick = null;
         for (const terms of tries) {
@@ -310,7 +310,7 @@ async function auto(db: Rest, householdId: string, itemId: string | null, force:
         if (!pick) {
           for (const old of mine) await db.del(`/rest/v1/store_products?id=eq.${old.id}`);
           results.push({ itemId: item.id, storeId: st.store_id, status: "none" });
-          continue;
+          return;
         }
         const c = pick.candidate;
         const last = { last_price: c.price, last_list_price: c.listPrice, last_available: c.available, last_checked_at: nowIso, last_error: null };
@@ -365,11 +365,8 @@ async function auto(db: Rest, householdId: string, itemId: string | null, force:
         results.push({ itemId: item.id, storeId: st.store_id, status: mine.some((m) => m.id === spId) ? "same" : "picked", name: c.name });
       } catch (e) {
         results.push({ itemId: item.id, storeId: st.store_id, status: "error", error: e instanceof AdapterError ? e.message : "A loja não respondeu" });
-      } finally {
-        // Uma consulta por vez, com pausa, para não pesar no site da loja
-        await new Promise((r) => setTimeout(r, 300));
       }
-    }
+    }));
     await db.patch(`/rest/v1/grocery_items?id=eq.${item.id}`, { auto_checked_at: nowIso });
     // Com produto escolhido, o item entra na coleta agendada e nos alertas (até o limite de 80 por casa)
     if (linked && !item.monitored) await db.patch(`/rest/v1/grocery_items?id=eq.${item.id}`, { monitored: true }).catch(() => {});

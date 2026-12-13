@@ -8,8 +8,8 @@ const EVERY = 5 * 60 * 1000;
 
 /**
  * O app instalado no celular fica aberto por dias com a versão antiga na memória.
- * Ao voltar para o app (e a cada 5 min), confere a versão publicada; se mudou, recarrega sozinho
- * quando não há nenhum painel aberto, ou mostra um aviso para não perder o que está sendo digitado.
+ * Ao voltar para o app (e a cada 5 min), confere a versão publicada. Se mudou, mostra o aviso "Atualizar";
+ * só recarrega sozinho quando a pessoa volta depois de 30 min fora (não interrompe quem está usando).
  */
 export function UpdateChecker() {
   const [stale, setStale] = useState(false);
@@ -17,14 +17,15 @@ export function UpdateChecker() {
   useEffect(() => {
     if (MINE === "dev") return;
     let busy = false;
-    async function check() {
+    let hiddenAt = 0;
+    async function check(cameBack = false) {
       if (busy || document.visibilityState !== "visible" || !navigator.onLine) return;
       busy = true;
       try {
         const r = await fetch("/api/versao", { cache: "no-store" });
         const { build } = (await r.json()) as { build?: string };
         if (!build || build === "dev" || build === MINE) return;
-        if (!document.querySelector("dialog[open]")) window.location.reload();
+        if (cameBack && !document.querySelector("dialog[open]")) window.location.reload();
         else setStale(true);
       } catch {
         // sem rede: tenta de novo depois
@@ -33,9 +34,15 @@ export function UpdateChecker() {
       }
     }
     check();
-    const onVisible = () => check();
+    const onVisible = () => {
+      if (document.visibilityState === "hidden") {
+        hiddenAt = Date.now();
+        return;
+      }
+      check(hiddenAt > 0 && Date.now() - hiddenAt > 30 * 60 * 1000);
+    };
     document.addEventListener("visibilitychange", onVisible);
-    const t = setInterval(check, EVERY);
+    const t = setInterval(() => check(), EVERY);
     return () => {
       document.removeEventListener("visibilitychange", onVisible);
       clearInterval(t);

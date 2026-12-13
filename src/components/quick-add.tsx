@@ -45,7 +45,6 @@ function AddForm({ onDone }: { onDone: () => void }) {
   const [text, setText] = useState("");
   const [msg, setMsg] = useState("");
   const [added, setAdded] = useState<string[]>([]);
-  const [busy, setBusy] = useState(false);
   const parsed = parseQuickAdd(text);
 
   useEffect(() => {
@@ -59,10 +58,14 @@ function AddForm({ onDone }: { onDone: () => void }) {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (!parsed.name || busy) return;
+    if (!parsed.name) return;
     if (!active) return setMsg("Carregando as listas… tente de novo em um instante.");
-    setBusy(true);
     setMsg("");
+    // Mostra como adicionado na hora; desfaz se o servidor recusar
+    const label = [parsed.name, formatQty(parsed.quantity, parsed.unit)].filter(Boolean).join(" · ");
+    const mark = `${label}#${Date.now()}`;
+    setAdded((a) => [mark, ...a]);
+    setText("");
     const { error } = await createClient().rpc("add_grocery_item_to_list", {
       p_list: active.id,
       p_name: parsed.name,
@@ -70,10 +73,10 @@ function AddForm({ onDone }: { onDone: () => void }) {
       p_quantity: parsed.quantity,
       p_unit: parsed.unit,
     });
-    setBusy(false);
-    if (error) return setMsg(isNetworkError(error) ? "Sem internet. Abra o Mercado para adicionar sem conexão." : ptError(error));
-    setAdded((a) => [[parsed.name, formatQty(parsed.quantity, parsed.unit)].filter(Boolean).join(" · "), ...a]);
-    setText("");
+    if (error) {
+      setAdded((a) => a.filter((x) => x !== mark));
+      setMsg(`${parsed.name}: ${isNetworkError(error) ? "sem internet. Abra o Mercado para adicionar sem conexão." : ptError(error)}`);
+    }
   }
 
   return (
@@ -82,7 +85,7 @@ function AddForm({ onDone }: { onDone: () => void }) {
         <label htmlFor="qa" className="label">Item para {active ? `“${active.name}”` : "a lista"}</label>
         <div className="flex gap-2">
           <input id="qa" className="input" value={text} onChange={(e) => setText(e.target.value)} placeholder="Ex.: 2 kg arroz" autoComplete="off" enterKeyHint="done" autoFocus />
-          <button type="submit" className="btn-primary size-12 shrink-0 px-0" aria-label="Adicionar à lista" disabled={!parsed.name || busy}>
+          <button type="submit" className="btn-primary size-12 shrink-0 px-0" aria-label="Adicionar à lista" disabled={!parsed.name}>
             <Plus className="size-5" aria-hidden />
           </button>
         </div>
@@ -90,7 +93,7 @@ function AddForm({ onDone }: { onDone: () => void }) {
       </form>
       {added.length > 0 && (
         <ul className="space-y-1 text-sm" aria-label="Adicionados agora" role="status">
-          {added.map((a, i) => <li key={`${a}-${i}`} className="rounded-xl bg-surface-2 px-3 py-2">✓ {a}</li>)}
+          {added.map((a) => <li key={a} className="rounded-xl bg-surface-2 px-3 py-2">✓ {a.replace(/#\d+$/, "")}</li>)}
         </ul>
       )}
       <div className="grid grid-cols-2 gap-2 border-t border-border pt-4">

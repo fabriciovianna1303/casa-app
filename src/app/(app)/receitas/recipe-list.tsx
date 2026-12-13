@@ -1,5 +1,6 @@
 "use client";
 
+import { readScreen, writeScreen } from "@/lib/screen-cache";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ChefHat, Clock, Heart, Plus, Search, Users } from "lucide-react";
@@ -29,17 +30,32 @@ function RecipeListInner() {
   const [view, setView] = useState<"receitas" | "videos">("receitas");
 
   useEffect(() => {
+    // Abre com a última cópia no aparelho e atualiza por trás
+    const key = `receitas:${household.id}`;
+    const snap = readScreen<{ recipes: Recipe[]; ingredients: [string, string[]][] }>(key);
+    if (snap) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- leitura do localStorage antes da rede
+      setRecipes(snap.recipes);
+      setIngredients(new Map(snap.ingredients));
+      setLoading(false);
+    }
     const supabase = createClient();
     Promise.all([
       supabase.from("recipes").select("*").eq("household_id", household.id).order("created_at", { ascending: false }),
       supabase.from("recipe_ingredients").select("recipe_id, item").eq("household_id", household.id),
     ]).then(([r, i]) => {
-      if (r.error || i.error) setError(ptError(r.error ?? i.error));
-      setRecipes((r.data ?? []) as Recipe[]);
+      if (r.error || i.error) {
+        if (!snap) setError(ptError(r.error ?? i.error));
+        setLoading(false);
+        return;
+      }
+      const list = (r.data ?? []) as Recipe[];
+      setRecipes(list);
       const map = new Map<string, string[]>();
       for (const row of (i.data ?? []) as { recipe_id: string; item: string }[]) map.set(row.recipe_id, [...(map.get(row.recipe_id) ?? []), row.item]);
       setIngredients(map);
       setLoading(false);
+      writeScreen(key, { recipes: list, ingredients: [...map] });
     });
   }, [household.id]);
 

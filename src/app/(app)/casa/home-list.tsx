@@ -1,5 +1,6 @@
 "use client";
 
+import { readScreen, writeScreen } from "@/lib/screen-cache";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowDown, Check, ExternalLink, Plus, RefreshCw, Rows3, Sofa } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
@@ -47,18 +48,38 @@ function HomeListInner() {
       supabase.from("rooms").select("*").eq("household_id", household.id).order("position"),
       supabase.from("home_items").select("*").eq("household_id", household.id).order("created_at"),
     ]);
-    if (r.error || i.error) setError(ptError(r.error ?? i.error));
+    if (r.error || i.error) {
+      // Sem resposta: fica com a cópia do aparelho, se houver
+      if (!readScreen(`casa:${household.id}`)) setError(ptError(r.error ?? i.error));
+      setLoading(false);
+      return;
+    }
     setRooms((r.data ?? []) as Room[]);
     setItems((i.data ?? []) as HomeItem[]);
     setLoading(false);
   }, [household.id]);
+
+  // Abre na hora com a última cópia no aparelho
+  useEffect(() => {
+    const snap = readScreen<{ rooms: Room[]; items: HomeItem[] }>(`casa:${household.id}`);
+    if (!snap) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- leitura do localStorage antes da rede
+    setRooms(snap.rooms);
+    setItems(snap.items);
+    setLoading(false);
+  }, [household.id]);
+
+  // Guarda a tela no aparelho a cada mudança
+  useEffect(() => {
+    if (!loading) writeScreen(`casa:${household.id}`, { rooms, items });
+  }, [household.id, loading, rooms, items]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- busca assíncrona no Supabase
     load();
     const supabase = createClient();
     const channel = supabase
-      .channel(`home:${household.id}`)
+      .channel(`home:${household.id}:${Math.random().toString(36).slice(2, 8)}`)
       .on("postgres_changes", { event: "*", schema: "public", table: "home_items", filter: `household_id=eq.${household.id}` }, (payload) => {
         setItems((prev) => {
           if (payload.eventType === "DELETE") return prev.filter((x) => x.id !== (payload.old as HomeItem).id);

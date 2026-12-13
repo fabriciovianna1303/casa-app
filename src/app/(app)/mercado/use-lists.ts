@@ -82,7 +82,7 @@ export function useLists(householdId: string) {
       timer.current = setTimeout(load, 400);
     };
     const channel = supabase
-      .channel(`lists:${householdId}`)
+      .channel(`lists:${householdId}:${Math.random().toString(36).slice(2, 8)}`)
       .on("postgres_changes", { event: "*", schema: "public", table: "grocery_lists", filter: `household_id=eq.${householdId}` }, again)
       .on("postgres_changes", { event: "*", schema: "public", table: "grocery_list_items", filter: `household_id=eq.${householdId}` }, again)
       .subscribe();

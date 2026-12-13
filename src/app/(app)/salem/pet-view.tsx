@@ -85,7 +85,7 @@ function PetViewInner() {
     loadPet(activeId);
     const supabase = createClient();
     const channel = supabase
-      .channel(`pet:${activeId}`)
+      .channel(`pet:${activeId}:${Math.random().toString(36).slice(2, 8)}`)
       .on("postgres_changes", { event: "*", schema: "public", table: "pet_events", filter: `household_id=eq.${household.id}` }, () => loadPet(activeId))
       .subscribe();
     return () => {
@@ -127,16 +127,29 @@ function PetViewInner() {
     loadPets();
   }
 
+  /** Salva sem esperar o servidor: o painel fecha e o registro aparece na hora; se falhar, a tela volta e mostra o erro. */
   async function saveEvent(current: PetEvent | null, d: EventDraft) {
     if (!pet) return;
     const supabase = createClient();
-    const { error } = current
-      ? await supabase.from("pet_events").update(d).eq("id", current.id)
-      : await supabase.from("pet_events").insert({ ...d, pet_id: pet.id, household_id: household.id });
-    if (error) return setError(ptError(error));
-    if (current?.attachment_path && current.attachment_path !== d.attachment_path) removeAttachment(current.attachment_path);
+    const id = current?.id ?? crypto.randomUUID();
+    const now = new Date().toISOString();
     setPanel(null);
-    loadPet(pet.id);
+    setEvents((prev) =>
+      current
+        ? prev.map((e) => (e.id === id ? { ...e, ...d } : e))
+        : [{ ...d, id, pet_id: pet.id, household_id: household.id, created_at: now } as PetEvent, ...prev],
+    );
+    const { error } = current
+      ? await supabase.from("pet_events").update(d).eq("id", id)
+      : await supabase.from("pet_events").insert({ ...d, id, pet_id: pet.id, household_id: household.id });
+    if (error) {
+      setError(ptError(error));
+      return loadPet(pet.id);
+    }
+    if (current?.attachment_path && current.attachment_path !== d.attachment_path) removeAttachment(current.attachment_path);
+    // Lembretes dependem dos registros (vacina, vermífugo…): só eles são relidos
+    const { data } = await supabase.from("pet_reminders").select("*").eq("pet_id", pet.id).order("next_date");
+    if (data) setReminders(data as PetReminder[]);
   }
 
   async function deleteEvent(ev: PetEvent) {
@@ -151,12 +164,20 @@ function PetViewInner() {
   async function saveSupply(current: PetPurchase | null, d: SupplyDraft) {
     if (!pet) return;
     const supabase = createClient();
-    const { error } = current
-      ? await supabase.from("pet_purchases").update(d).eq("id", current.id)
-      : await supabase.from("pet_purchases").insert({ ...d, pet_id: pet.id, household_id: household.id });
-    if (error) return setError(ptError(error));
+    const id = current?.id ?? crypto.randomUUID();
     setPanel(null);
-    loadPet(pet.id);
+    setPurchases((prev) =>
+      current
+        ? prev.map((x) => (x.id === id ? { ...x, ...d } : x))
+        : [{ ...d, id, pet_id: pet.id, household_id: household.id, created_at: new Date().toISOString() } as PetPurchase, ...prev],
+    );
+    const { error } = current
+      ? await supabase.from("pet_purchases").update(d).eq("id", id)
+      : await supabase.from("pet_purchases").insert({ ...d, id, pet_id: pet.id, household_id: household.id });
+    if (error) {
+      setError(ptError(error));
+      loadPet(pet.id);
+    }
   }
 
   async function deleteSupply(p: PetPurchase) {
