@@ -18,6 +18,8 @@ import { PageHeader } from "@/components/page-header";
 import { AttachmentPreview } from "@/components/attachment-field";
 import { RecipeEditor } from "../recipe-editor";
 import { CookMode } from "./cook-mode";
+import { SendToList } from "./send-to-list";
+import { Sheet } from "@/components/sheet";
 import { usePrices } from "../../mercado/use-prices";
 
 const PLATFORM = { instagram: "Instagram", tiktok: "TikTok", youtube: "YouTube", outro: "Link", manual: null } as const;
@@ -36,6 +38,8 @@ export function RecipeView() {
   const [saving, setSaving] = useState(false);
   const [cooking, setCooking] = useState(false);
   const [msg, setMsg] = useState("");
+  const [msgList, setMsgList] = useState<string | null>(null);
+  const [picking, setPicking] = useState(false);
   const [error, setError] = useState("");
   const [catalog, setCatalog] = useState<{ id: string; name: string }[]>([]);
   const { byItem: prices } = usePrices(household.id);
@@ -109,9 +113,10 @@ export function RecipeView() {
     await createClient().from("recipes").update({ favorite: !recipe.favorite }).eq("id", recipe.id);
   }
 
-  async function addToList() {
+  /** Manda os ingredientes marcados para a lista escolhida (todos de uma vez, em paralelo). */
+  async function addToList(listId: string, listName: string): Promise<string | null> {
     const chosen = lines.filter((l) => selected.has(l.id));
-    if (!chosen.length) return;
+    if (!chosen.length) return "Marque ao menos um ingrediente.";
     const supabase = createClient();
     const [s, g] = await Promise.all([
       supabase.from("grocery_sections").select("*").eq("household_id", household.id),
@@ -119,19 +124,28 @@ export function RecipeView() {
     ]);
     const sections = (s.data ?? []) as GrocerySection[];
     const known = new Set(((g.data ?? []) as { name: string }[]).map((x) => x.name.toLowerCase()));
-    for (const l of chosen) {
-      const name = l.item.charAt(0).toUpperCase() + l.item.slice(1);
-      const shop = l.unit && SHOP_UNITS.test(l.unit.trim()) && l.scaled != null;
-      const { error } = await supabase.rpc("add_grocery_item", {
-        p_household: household.id,
-        p_name: name,
-        p_section: known.has(name.toLowerCase()) ? null : guessSection(name, sections),
-        p_quantity: shop ? Math.round(l.scaled! * 100) / 100 : null,
-        p_unit: shop ? l.unit!.trim() : null,
-      });
-      if (error) return setError(ptError(error));
-    }
-    setMsg(`${chosen.length} ${chosen.length === 1 ? "ingrediente foi" : "ingredientes foram"} para a lista do mercado.`);
+    const results = await Promise.all(
+      chosen.map((l) => {
+        const name = l.item.charAt(0).toUpperCase() + l.item.slice(1);
+        const shop = l.unit && SHOP_UNITS.test(l.unit.trim()) && l.scaled != null;
+        return supabase.rpc("add_grocery_item_to_list", {
+          p_list: listId,
+          p_name: name,
+          p_section: known.has(name.toLowerCase()) ? null : guessSection(name, sections),
+          p_quantity: shop ? Math.round(l.scaled! * 100) / 100 : null,
+          p_unit: shop ? l.unit!.trim() : null,
+        });
+      }),
+    );
+    const failed = results.filter((r) => r.error);
+    if (failed.length === results.length) return ptError(failed[0].error);
+    setPicking(false);
+    setMsgList(listId);
+    setMsg(
+      `${results.length - failed.length} ${results.length - failed.length === 1 ? "ingrediente foi" : "ingredientes foram"} para “${listName}”.` +
+        (failed.length ? ` ${failed.length} não ${failed.length === 1 ? "entrou" : "entraram"}; tente de novo.` : ""),
+    );
+    return null;
   }
 
   async function save(form: RecipeForm) {
@@ -173,7 +187,7 @@ export function RecipeView() {
         {msg && (
           <p role="status" className="flex items-center gap-3 rounded-2xl bg-lime p-3 text-sm text-foreground">
             <span className="flex-1">{msg}</span>
-            <Link href="/mercado" className="font-medium underline">Ver lista</Link>
+            <Link href={msgList ? `/mercado?lista=${msgList}` : "/mercado"} className="font-medium underline">Ver lista</Link>
           </p>
         )}
 
@@ -260,8 +274,8 @@ export function RecipeView() {
                   </ul>
                 )}
                 {lines.length > 0 && (
-                  <button className="btn-secondary w-full" onClick={addToList} disabled={!selected.size}>
-                    <ShoppingCart className="size-4" aria-hidden /> Adicionar {selected.size} à lista do mercado
+                  <button className="btn-secondary w-full" onClick={() => setPicking(true)} disabled={!selected.size}>
+                    <ShoppingCart className="size-4" aria-hidden /> Enviar {selected.size} para uma lista do mercado
                   </button>
                 )}
               </section>
@@ -293,6 +307,10 @@ export function RecipeView() {
           </>
         )}
       </div>
+
+      <Sheet open={picking} title="Enviar para a lista" onClose={() => setPicking(false)}>
+        <SendToList householdId={household.id} count={selected.size} onSend={addToList} />
+      </Sheet>
 
       {cooking && <CookMode title={recipe.title} steps={recipe.steps} ingredients={lines.map((l) => l.text)} onClose={() => setCooking(false)} />}
     </>

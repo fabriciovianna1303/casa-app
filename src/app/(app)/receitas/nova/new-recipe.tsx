@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Bookmark, ClipboardPaste, Link2, PenLine, Sparkles } from "lucide-react";
+import { Bookmark, ClipboardPaste, Film, Link2, PenLine, Sparkles } from "lucide-react";
+import { createClient } from "@/lib/supabase/client";
 import { useHousehold } from "@/components/household-provider";
 import { PageHeader } from "@/components/page-header";
 import { ptError } from "@/lib/errors";
@@ -36,8 +37,32 @@ export function NewRecipe() {
   // Leitura sem receita (sem legenda, falhou ou não é receita): dá para guardar só o vídeo no acervo
   const [linkOnly, setLinkOnly] = useState<{ url: string; source: SourceInfo | null; photoPath: string | null } | null>(null);
 
-  async function extract() {
+  const [stage, setStage] = useState("");
+
+  /** Vídeo salvo no celular (Instagram/TikTok não entregam o vídeo ao app): sobe para a área temporária e lê. */
+  async function sendVideo(file: File) {
+    setError("");
+    setNotice("");
+    if (!/^video\//.test(file.type) && !/\.(mp4|mov|m4v|webm)$/i.test(file.name)) return setError("Escolha um arquivo de vídeo.");
+    if (file.size > 50 * 1024 * 1024) return setError("O vídeo passa de 50 MB. Corte o vídeo ou grave a tela só da parte da receita.");
     setBusy(true);
+    setStage("Enviando o vídeo…");
+    const ext = /\.mov$/i.test(file.name) || file.type === "video/quicktime" ? "mov" : /\.webm$/i.test(file.name) ? "webm" : /\.m4v$/i.test(file.name) ? "m4v" : "mp4";
+    const path = `${household.id}/${crypto.randomUUID()}.${ext}`;
+    const { error: upErr } = await createClient().storage.from("receitas-videos").upload(path, file, { contentType: file.type || "video/mp4", upsert: false });
+    if (upErr) {
+      setBusy(false);
+      setStage("");
+      return setError("Não deu para enviar o vídeo. Confira a internet e tente de novo.");
+    }
+    setStage("Assistindo ao vídeo e transcrevendo a receita…");
+    await extract(path);
+    setStage("");
+  }
+
+  async function extract(videoPath?: string) {
+    setBusy(true);
+    if (!videoPath && extractUrl(link) && detectPlatform(link) === "youtube") setStage("Assistindo ao vídeo do YouTube e transcrevendo a receita…");
     setError("");
     setNotice("");
     setLinkOnly(null);
@@ -50,7 +75,7 @@ export function NewRecipe() {
       const res = await fetch("/api/receitas/extrair", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ householdId: household.id, url, text: showText ? text : undefined }),
+        body: JSON.stringify({ householdId: household.id, url, text: showText ? text : undefined, videoPath }),
       });
       const data = (await res.json()) as ExtractResponse | { message: string };
       if (!res.ok || !("status" in data)) {
@@ -96,6 +121,7 @@ export function NewRecipe() {
       setError(ptError(err));
     } finally {
       setBusy(false);
+      setStage("");
     }
   }
 
@@ -184,7 +210,7 @@ export function NewRecipe() {
                   </div>
                 )}
                 <button className="btn-primary w-full" disabled={busy || (!link.trim() && !text.trim())}>
-                  <Link2 className="size-4" aria-hidden /> {busy ? "Lendo a receita…" : "Ler receita"}
+                  <Link2 className="size-4" aria-hidden /> {busy ? stage || "Lendo a receita…" : "Ler receita"}
                 </button>
               </form>
             </section>
@@ -197,6 +223,26 @@ export function NewRecipe() {
                 </span>
               </button>
             )}
+            <label className={`card flex cursor-pointer items-center gap-3 p-5 text-left ${busy ? "pointer-events-none opacity-60" : ""}`}>
+              <Film className="size-5 shrink-0" aria-hidden />
+              <span className="flex-1">
+                <span className="block font-medium">{busy && stage ? stage : "Enviar o vídeo"}</span>
+                <span className="text-sm text-muted">
+                  Para Reels e TikTok sem a receita escrita: salve o vídeo no celular (ou grave a tela) e envie. O app assiste, transcreve o que é falado e monta a receita. O vídeo é apagado depois.
+                </span>
+              </span>
+              <input
+                type="file"
+                accept="video/*"
+                className="sr-only"
+                disabled={busy}
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  e.target.value = "";
+                  if (f) sendVideo(f);
+                }}
+              />
+            </label>
             <div className="grid gap-3 sm:grid-cols-2">
               {!showText && (
                 <button className="card flex items-center gap-3 p-5 text-left" onClick={() => setShowText(true)}>

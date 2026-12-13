@@ -58,6 +58,13 @@ export function GroceryListView() {
 function GroceryListShell() {
   const { household } = useHousehold();
   const L = useLists(household.id);
+  // "?lista=<id>" (ex.: vindo da receita) abre direto naquela lista
+  const { lists, setActive } = L;
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get("lista");
+    if (id && lists.some((l) => l.id === id)) setActive(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- só quando as listas chegam
+  }, [lists]);
   if (!L.active) return <div className="mx-auto max-w-5xl px-4 pt-6 md:px-6"><div className="h-40 animate-pulse rounded-[28px] bg-surface" /></div>;
   const active = L.active;
   return <GroceryListInner key={`${household.id}:${active.id}`} list={active} bar={<ListsBar api={{ ...L, active }} />} />;
