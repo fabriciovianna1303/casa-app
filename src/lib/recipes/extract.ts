@@ -25,9 +25,10 @@ export const RecipeDraftSchema = z.object({
 });
 export type RecipeDraft = z.infer<typeof RecipeDraftSchema>;
 
-const SYSTEM = `Você transforma a legenda ou o texto de um vídeo de receita (Instagram, TikTok, YouTube) numa receita estruturada em português do Brasil.
+const SYSTEM = `Você transforma um vídeo de receita (Instagram, TikTok, YouTube) numa receita estruturada em português do Brasil.
+A fonte pode ter: a legenda/descrição do post, a capa e o próprio vídeo. Quando houver vídeo, assista inteiro: transcreva o que a pessoa FALA e o que aparece escrito ou é feito na tela, e use isso para os ingredientes, quantidades e o modo de preparo. Junte com a legenda quando ela tiver a receita escrita (a legenda escrita vale mais para quantidades exatas).
 Regras:
-- Use só o que está na fonte (texto e imagem). Não invente ingredientes, quantidades nem passos. Se algo não estiver claro, deixe null e marque como incerto.
+- Use só o que está na fonte (texto, imagem, fala e cenas do vídeo). Não invente ingredientes, quantidades nem passos. Se algo não estiver claro, deixe null e marque como incerto.
 - Ignore hashtags, chamadas para seguir/curtir, cupons e propaganda.
 - Converta frações para número (1/2 → 0.5). Mantenha as medidas caseiras como estão (xícara, colher de sopa).
 - Passos curtos e no imperativo ("Misture...", "Leve ao forno...").
@@ -61,13 +62,17 @@ type GeminiResponse = {
   error?: { message?: string };
 };
 
-export async function extractRecipe(input: { text: string; title?: string | null; imageUrl?: string | null }): Promise<RecipeDraft | null> {
+export type VideoInput = { fileUri: string; mimeType?: string };
+
+export async function extractRecipe(input: { text: string; title?: string | null; imageUrl?: string | null; video?: VideoInput | null }): Promise<RecipeDraft | null> {
   const key = process.env.GEMINI_API_KEY;
   if (!key) throw new ExtractionUnavailable("Extração automática não configurada.");
   const parts: Record<string, unknown>[] = [];
-  if (input.imageUrl) parts.push(await inlineImage(input.imageUrl));
+  // Vídeo primeiro (assim o modelo assiste antes de ler a legenda); com vídeo, a capa não é necessária
+  if (input.video) parts.push({ fileData: input.video.mimeType ? { fileUri: input.video.fileUri, mimeType: input.video.mimeType } : { fileUri: input.video.fileUri } });
+  else if (input.imageUrl) parts.push(await inlineImage(input.imageUrl));
   parts.push({
-    text: `${input.title ? `Título do post: ${input.title}\n\n` : ""}Texto da fonte:\n<fonte>\n${input.text.slice(0, 12000)}\n</fonte>`,
+    text: `${input.title ? `Título do post: ${input.title}\n\n` : ""}${input.video ? "Assista ao vídeo acima e transcreva a receita falada e mostrada.\n\n" : ""}Texto da fonte (legenda/descrição; pode estar vazio):\n<fonte>\n${input.text.slice(0, 12000)}\n</fonte>`,
   });
   const payload = JSON.stringify({
     systemInstruction: { parts: [{ text: SYSTEM }] },
@@ -82,7 +87,7 @@ export async function extractRecipe(input: { text: string; title?: string | null
       method: "POST",
       headers: { "content-type": "application/json", "x-goog-api-key": key },
       body: payload,
-      signal: AbortSignal.timeout(40_000),
+      signal: AbortSignal.timeout(input.video ? 80_000 : 40_000),
     }).catch((e: Error) => ({ ok: false, status: 504, json: async () => ({ error: { message: e.message } }) }) as const);
     body = (await res.json().catch(() => ({}))) as GeminiResponse;
     if (res.ok) {
@@ -108,4 +113,54 @@ export async function extractRecipe(input: { text: string; title?: string | null
   const parsed = RecipeDraftSchema.safeParse({ category: null, ...(json as object) });
   if (!parsed.success) throw new Error("Gemini devolveu receita fora do formato");
   return parsed.data;
+}
+
+/**
+ * Vídeo enviado pela pessoa (Instagram/TikTok não entregam o vídeo a outros apps): sobe para a área de arquivos do
+ * Gemini, espera ficar pronto e devolve a referência. Apague com deleteGeminiFile depois de usar.
+ */
+export async function uploadVideoToGemini(bytes: ArrayBuffer, mimeType: string): Promise<{ name: string; fileUri: string; mimeType: string }> {
+  const key = process.env.GEMINI_API_KEY;
+  if (!key) throw new ExtractionUnavailable("Extração automática não configurada.");
+  const start = await fetch(`${BASE}/upload/v1beta/files`, {
+    method: "POST",
+    headers: {
+      "x-goog-api-key": key,
+      "X-Goog-Upload-Protocol": "resumable",
+      "X-Goog-Upload-Command": "start",
+      "X-Goog-Upload-Header-Content-Length": String(bytes.byteLength),
+      "X-Goog-Upload-Header-Content-Type": mimeType,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({ file: { display_name: "receita-hestia" } }),
+    signal: AbortSignal.timeout(20_000),
+  });
+  const uploadUrl = start.headers.get("x-goog-upload-url");
+  if (!start.ok || !uploadUrl) throw new Error(`Gemini não aceitou o vídeo (${start.status})`);
+  const up = await fetch(uploadUrl, {
+    method: "POST",
+    headers: { "X-Goog-Upload-Offset": "0", "X-Goog-Upload-Command": "upload, finalize", "content-length": String(bytes.byteLength) },
+    body: bytes,
+    signal: AbortSignal.timeout(60_000),
+  });
+  const info = (await up.json().catch(() => ({}))) as { file?: { name?: string; uri?: string; state?: string; mimeType?: string } };
+  if (!up.ok || !info.file?.name || !info.file.uri) throw new Error(`Falha ao enviar o vídeo ao Gemini (${up.status})`);
+  // O Gemini processa o vídeo antes de poder usá-lo
+  let state = info.file.state;
+  for (let i = 0; state === "PROCESSING" && i < 30; i++) {
+    await new Promise((r) => setTimeout(r, 1500));
+    const r = await fetch(`${BASE}/v1beta/${info.file.name}`, { headers: { "x-goog-api-key": key }, signal: AbortSignal.timeout(10_000) });
+    state = ((await r.json().catch(() => ({}))) as { state?: string }).state ?? state;
+  }
+  if (state !== "ACTIVE") {
+    await deleteGeminiFile(info.file.name);
+    throw new Error(`O vídeo não ficou pronto para leitura (${state ?? "?"})`);
+  }
+  return { name: info.file.name, fileUri: info.file.uri, mimeType: info.file.mimeType || mimeType };
+}
+
+export async function deleteGeminiFile(name: string) {
+  const key = process.env.GEMINI_API_KEY;
+  if (!key || !/^files\/[a-z0-9-]+$/i.test(name)) return;
+  await fetch(`${BASE}/v1beta/${name}`, { method: "DELETE", headers: { "x-goog-api-key": key }, signal: AbortSignal.timeout(10_000) }).catch(() => {});
 }

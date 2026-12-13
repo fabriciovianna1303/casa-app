@@ -1,10 +1,15 @@
 import { NextResponse } from "next/server";
 import { safeFetch } from "@/lib/safe-fetch";
 import { createClient } from "@/lib/supabase/server";
-import { detectPlatform, extractUrl, fetchSource, type SourceInfo } from "@/lib/recipes/sources";
-import { ExtractionBusy, ExtractionUnavailable, extractRecipe, type RecipeDraft } from "@/lib/recipes/extract";
+import { detectPlatform, extractUrl, fetchSource, youtubeId, type SourceInfo } from "@/lib/recipes/sources";
+import { deleteGeminiFile, ExtractionBusy, ExtractionUnavailable, extractRecipe, uploadVideoToGemini, type RecipeDraft, type VideoInput } from "@/lib/recipes/extract";
 
-export const maxDuration = 60;
+// Com vídeo, o Gemini precisa assistir antes de responder
+export const maxDuration = 120;
+
+/** Vídeo enviado pela pessoa: área temporária do Storage (apagado depois da leitura). */
+const VIDEO_BUCKET = "receitas-videos";
+const VIDEO_TYPES = /^video\/(mp4|quicktime|webm|x-m4v)$/;
 
 /** Extrações automáticas por casa a cada 24 h (controle de custo da IA). */
 const DAILY_LIMIT = 30;
@@ -16,7 +21,7 @@ export type ExtractResponse =
   | { status: "needs_text" | "not_recipe" | "unavailable"; source: SourceInfo | null; message: string; photoPath: string | null };
 
 export async function POST(request: Request) {
-  const body = (await request.json().catch(() => null)) as { householdId?: string; url?: string; text?: string } | null;
+  const body = (await request.json().catch(() => null)) as { householdId?: string; url?: string; text?: string; videoPath?: string } | null;
   if (!body?.householdId) return NextResponse.json({ message: "Pedido inválido." }, { status: 400 });
 
   const supabase = await createClient();
@@ -48,9 +53,36 @@ export async function POST(request: Request) {
 
   const text = pastedText || source?.caption?.trim() || "";
   const imageUrl = safeImage(source?.thumbnailUrl);
+
+  // Vídeo: no YouTube o Gemini assiste pelo próprio link; no Instagram/TikTok, pelo vídeo que a pessoa enviou
+  let video: VideoInput | null = null;
+  let geminiFile: string | null = null;
+  const videoPath = body.videoPath && new RegExp(`^${house.id}/[0-9a-f-]{36}\\.(mp4|mov|webm|m4v)$`).test(body.videoPath) ? body.videoPath : null;
+  const dropVideo = async () => {
+    if (geminiFile) await deleteGeminiFile(geminiFile);
+    if (videoPath) await supabase.storage.from(VIDEO_BUCKET).remove([videoPath]).then(() => null, () => null);
+  };
+  if (videoPath) {
+    try {
+      const { data: blob, error } = await supabase.storage.from(VIDEO_BUCKET).download(videoPath);
+      if (error || !blob) throw new Error(error?.message ?? "vídeo não encontrado");
+      const type = blob.type && VIDEO_TYPES.test(blob.type) ? blob.type : videoPath.endsWith(".mov") ? "video/quicktime" : "video/mp4";
+      const up = await uploadVideoToGemini(await blob.arrayBuffer(), type);
+      geminiFile = up.name;
+      video = { fileUri: up.fileUri, mimeType: up.mimeType };
+    } catch (err) {
+      console.error("vídeo da receita", err);
+      await dropVideo();
+      if (err instanceof ExtractionUnavailable) return NextResponse.json({ message: "A leitura automática ainda não está ligada." }, { status: 503 });
+      return NextResponse.json({ message: "Não deu para ler o vídeo. Tente um vídeo menor (até 50 MB) ou cole a legenda." }, { status: 502 });
+    }
+  } else if (url && detectPlatform(url) === "youtube") {
+    const id = youtubeId(url);
+    if (id) video = { fileUri: `https://www.youtube.com/watch?v=${id}` };
+  }
   // Capa guardada mesmo sem legenda: o vídeo entra no acervo com miniatura
   const cover = () => (imageUrl ? copyCover(supabase, house.id, imageUrl) : Promise.resolve(null));
-  if (text.length < 20) {
+  if (text.length < 20 && !video) {
     const r: ExtractResponse = {
       status: "needs_text",
       source,
@@ -65,12 +97,14 @@ export async function POST(request: Request) {
 
   let draft: RecipeDraft | null = null;
   try {
-    draft = await extractRecipe({ text, title: source?.title, imageUrl }).catch((err) => {
-      // A capa pode ter expirado: tenta de novo só com o texto
-      if (imageUrl && !(err instanceof ExtractionUnavailable) && !(err instanceof ExtractionBusy)) return extractRecipe({ text, title: source?.title });
+    draft = await extractRecipe({ text, title: source?.title, imageUrl, video }).catch((err) => {
+      if (err instanceof ExtractionUnavailable || err instanceof ExtractionBusy) throw err;
+      // Vídeo do YouTube privado/longo demais ou capa expirada: tenta de novo só com o texto, se houver
+      if ((video || imageUrl) && text.length >= 20) return extractRecipe({ text, title: source?.title });
       throw err;
     });
   } catch (err) {
+    await dropVideo();
     if (err instanceof ExtractionUnavailable) {
       const r: ExtractResponse = { status: "unavailable", source, photoPath: await cover(), message: "A leitura automática ainda não está ligada. Preencha a receita abaixo; a legenda já está guardada." };
       return NextResponse.json(r);
@@ -83,6 +117,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ message: "A leitura automática falhou. Tente de novo ou preencha à mão." }, { status: 502 });
   }
 
+  await dropVideo();
   await supabase.from("recipe_extractions").insert({ household_id: house.id, source_url: url, ok: !!draft?.is_recipe });
   if (!draft || !draft.is_recipe) {
     const r: ExtractResponse = { status: "not_recipe", source, photoPath: await cover(), message: "O texto não parece ter uma receita. Cole a receita ou preencha à mão." };
