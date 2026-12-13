@@ -53,7 +53,7 @@ export function youtubeId(raw: string): string | null {
 }
 
 export { decodeEntities, parseMetaTags } from "../../../supabase/functions/_shared/product/html";
-import { decodeEntities, parseMetaTags } from "../../../supabase/functions/_shared/product/html";
+import { parseMetaTags } from "../../../supabase/functions/_shared/product/html";
 
 /** Descrição completa do vídeo, que o YouTube embute na página como JSON */
 export function parseYouTubeDescription(html: string): string | null {

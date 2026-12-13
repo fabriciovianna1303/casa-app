@@ -118,6 +118,8 @@ export type FlushResult = {
   created: { tempId: string; row: GroceryItem }[];
   /** Erros definitivos (não de rede); a mudança foi descartada */
   errors: unknown[];
+  /** Motivo da falha de rede que parou o envio (a mudança continua na fila) */
+  blocked?: string;
 };
 
 /** Envia a fila em ordem. Para no primeiro erro de rede e devolve o resto para tentar depois. */
@@ -133,7 +135,7 @@ export async function flushQueue(queue: ListOp[], exec: Executor): Promise<Flush
     if (op.kind === "add") {
       const { row, error } = await exec.add(op);
       if (error) {
-        if (isNetworkError(error)) return { remaining: remap(queue.slice(i), idMap), created, errors };
+        if (isNetworkError(error)) return { remaining: remap(queue.slice(i), idMap), created, errors, blocked: errorText(error) };
         errors.push(error);
         if (isTempId(op.targetId)) dropped.add(op.targetId);
         continue;
@@ -148,12 +150,22 @@ export async function flushQueue(queue: ListOp[], exec: Executor): Promise<Flush
       if (!ids.length) continue;
       const { error } = await exec.update(ids, op.patch);
       if (error) {
-        if (isNetworkError(error)) return { remaining: remap(queue.slice(i), idMap), created, errors };
+        if (isNetworkError(error)) return { remaining: remap(queue.slice(i), idMap), created, errors, blocked: errorText(error) };
         errors.push(error);
       }
     }
   }
   return { remaining: [], created, errors };
+}
+
+function errorText(err: unknown): string {
+  const msg = typeof err === "object" && err && "message" in err ? String((err as { message: unknown }).message) : String(err);
+  return msg.slice(0, 120);
+}
+
+/** Espera até a próxima tentativa de envio: 5 s, 10 s, 20 s, 40 s… até 2 min. */
+export function retryDelay(attempt: number): number {
+  return Math.min(120_000, 5_000 * 2 ** Math.max(0, attempt));
 }
 
 function remap(ops: ListOp[], idMap: Map<string, string>): ListOp[] {
