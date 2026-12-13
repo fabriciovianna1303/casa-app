@@ -41,6 +41,7 @@ import { useAutoLink, usePrices } from "./use-prices";
 const OnlineOrder = dynamic(() => import("./online-order").then((m) => m.OnlineOrder), { ssr: false });
 const ShoppingMode = dynamic(() => import("./shopping-mode").then((m) => m.ShoppingMode), { ssr: false });
 const ImportPanel = dynamic(() => import("./import-panel").then((m) => m.ImportPanel), { ssr: false });
+const PurchasesView = dynamic(() => import("./purchases-view").then((m) => m.PurchasesView), { ssr: false });
 const PurchaseRecorder = dynamic(() => import("./purchase-recorder").then((m) => m.PurchaseRecorder), { ssr: false });
 
 
@@ -67,7 +68,12 @@ function GroceryListShell() {
   // "?lista=<id>" (ex.: vindo da receita) abre direto naquela lista
   const { lists, setActive } = L;
   // Sempre abre em Produtos; a lista só abre quando escolhida
-  const [view, setView] = useState<"produtos" | "listas" | "lista">("produtos");
+  const [view, setView] = useState<"produtos" | "listas" | "compras" | "lista">("produtos");
+  useEffect(() => {
+    // "?aba=compras" (ex.: voltando de uma compra) abre a aba Compras
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- aba pedida no endereço
+    if (new URLSearchParams(window.location.search).get("aba") === "compras") setView("compras");
+  }, []);
   useEffect(() => {
     const id = new URLSearchParams(window.location.search).get("lista");
     if (id && lists.some((l) => l.id === id)) {
@@ -120,8 +126,8 @@ function GroceryListShell() {
         </Link>
       </PageHeader>
       <div className="mx-auto max-w-5xl space-y-3 px-4 md:px-6">
-        <div role="tablist" aria-label="Mercado" className="grid grid-cols-2 gap-1 rounded-full bg-surface p-1">
-          {(["produtos", "listas"] as const).map((t) => (
+        <div role="tablist" aria-label="Mercado" className="grid grid-cols-3 gap-1 rounded-full bg-surface p-1">
+          {(["produtos", "listas", "compras"] as const).map((t) => (
             <button
               key={t}
               role="tab"
@@ -130,12 +136,18 @@ function GroceryListShell() {
               className={`min-h-11 rounded-full text-sm font-medium ${view === t ? "bg-foreground text-background" : "text-muted"}`}
               data-testid={`tab-${t}`}
             >
-              {t === "produtos" ? "Produtos" : `Listas${lists.length ? ` (${lists.length})` : ""}`}
+              {t === "produtos" ? "Produtos" : t === "compras" ? "Compras" : `Listas${lists.length ? ` (${lists.length})` : ""}`}
             </button>
           ))}
         </div>
         {L.error && <p role="alert" className="rounded-2xl bg-peach px-4 py-3 text-sm">{L.error}</p>}
-        {view === "produtos" ? <ProductsView api={L} onOpenList={openList} /> : <ListsOverview api={L} onOpenList={openList} />}
+        {view === "produtos" ? (
+          <ProductsView api={L} onOpenList={openList} />
+        ) : view === "compras" ? (
+          <PurchasesView />
+        ) : (
+          <ListsOverview api={L} onOpenList={openList} />
+        )}
       </div>
     </>
   );

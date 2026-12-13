@@ -100,3 +100,12 @@ No Mercado, menu ⋯ › Importar lista (ou o botão na lista vazia). Aceita tex
 - Alertas: contador de novos na aba (por pessoa, `alert_reads` + `mark_alerts_read`) e alerta da cesta do setor (soma do menor preço atual de 2+ itens monitorados do setor vs. o que foi pago).
 - Migration `20261212000008_polimento.sql`. Publicar: aplicar a migration 0008 (a função `alertas` não muda).
 - Testes: `tests/db.fase7.integration.test.ts`, `tests/e2e/fluxo-fase7.mjs` (Sefaz falsa na porta 4040: rodar o app com `NFCE_TEST_ORIGIN=http://127.0.0.1:4040 npm start`) e `tests/e2e/acessibilidade.mjs` (axe-core em todas as telas, claro e escuro, e Lighthouse no celular).
+
+## Compras e comparativo (migration 0020)
+
+- **Mercado > Compras**: histórico dos cupons lidos (data, loja, total pago), agrupado por mês. Cada compra abre em `/mercado/compras/[id]` com os itens e o comparativo.
+- **Leitura do cupom**: câmera, foto, **PDF ou imagem** (o PDF da NFC-e que chega por e-mail ou a foto do cupom inteiro: `src/lib/receipt-file.ts` procura o QR Code com pdf.js e jsQR) e link.
+- **Marca, tipo e tamanho**: `src/lib/nfce-product.ts` separa produto, marca (lista de marcas comuns + as da casa), tipo ("T1" → tipo 1) e tamanho do nome abreviado do cupom. Com código de barras válido, `/api/nfce` consulta o Open Food Facts (só o código do produto, 3 s no máximo; `PRODUCT_LOOKUP=off` desliga). A pessoa confere e edita antes de salvar.
+- **Lista geral**: ao salvar, o produto ligado recebe a marca comprada (troca a preferida), o tipo e o tamanho; itens sem produto viram produtos novos no catálogo (fora da lista de compras). O preço automático é refeito com esses dados.
+- **Comparativo**: Edge Function `precos`, `action: "compare"`: para cada item, o mesmo produto (mesma marca, tamanho ±5%; a granel, o kg) em cada loja da casa; salva em `purchase_quotes`. Roda em partes de 6 itens; o app chama até terminar. Contas em `src/lib/receipt-compare.ts`.
+- Publicar: aplicar a migration 0020 e publicar a função `precos`.

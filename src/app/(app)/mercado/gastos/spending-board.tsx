@@ -167,14 +167,16 @@ export function SpendingBoard() {
             <ul className="divide-y divide-border">
               {receipts.map((r) => (
                 <li key={r.id} className="flex min-h-14 items-center gap-3" data-testid="receipt">
-                  <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-sky text-foreground"><ReceiptText className="size-4" aria-hidden /></span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-medium">{r.store_name ?? "Cupom fiscal"}</span>
-                    <span className="block text-xs text-muted">
-                      {r.issued_at.split("-").reverse().join("/")} · {r.items?.[0]?.count ?? 0} itens
+                  <Link href={`/mercado/compras/${r.id}`} className="flex min-w-0 flex-1 items-center gap-3" aria-label={`Abrir compra de ${r.issued_at.split("-").reverse().join("/")}`}>
+                    <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-sky text-foreground"><ReceiptText className="size-4" aria-hidden /></span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-medium">{r.store_name ?? "Cupom fiscal"}</span>
+                      <span className="block text-xs text-muted">
+                        {r.issued_at.split("-").reverse().join("/")} · {r.items?.[0]?.count ?? 0} itens
+                      </span>
                     </span>
-                  </span>
-                  {r.total != null && <span className="text-sm font-medium">{formatBRL(Number(r.total))}</span>}
+                    {r.total != null && <span className="text-sm font-medium">{formatBRL(Number(r.total))}</span>}
+                  </Link>
                   <button onClick={() => removeReceipt(r)} className="btn-ghost size-11 shrink-0 px-0 text-muted" aria-label={`Apagar cupom de ${r.issued_at.split("-").reverse().join("/")} e os preços dele`}>
                     <Trash2 className="size-4" aria-hidden />
                   </button>
