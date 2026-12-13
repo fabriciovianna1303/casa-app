@@ -63,7 +63,7 @@ export function ListsBar({ api }: { api: Api }) {
   );
 }
 
-function NewList({ onCreate, onDone }: { onCreate: (name: string) => Promise<string | null>; onDone: () => void }) {
+export function NewList({ onCreate, onDone }: { onCreate: (name: string) => Promise<string | null>; onDone: () => void }) {
   const [name, setName] = useState("");
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
