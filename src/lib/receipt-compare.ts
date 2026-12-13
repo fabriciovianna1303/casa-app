@@ -1,5 +1,7 @@
 // Comparativo de uma compra: o que foi pago no dia × o preço de hoje do mesmo produto (mesma marca e tamanho).
 // Código puro (sem rede): recebe as compras do cupom e as cotações salvas pela função "precos" (action "compare").
+// O preço de hoje já vem comparável: do kg (a granel) ou de uma embalagem do tamanho comprado (basis diz como).
+import { isFee, missingForCompare, type Basis } from "../../supabase/functions/_shared/prices/compare";
 
 export type ComparePurchase = {
   id: string;
@@ -24,6 +26,8 @@ export type Quote = {
   list_price: number | null;
   on_sale: boolean;
   url: string | null;
+  basis: Basis | null;
+  note: string | null;
   checked_at: string;
 };
 
@@ -39,6 +43,12 @@ export type ItemComparison = {
   change: number | null;
   /** Já buscado em alguma loja (mesmo sem achar igual). */
   checked: boolean;
+  /** Comprado a granel: preços são do kg. */
+  byWeight: boolean;
+  /** Taxa (entrega, sacola): fica fora do comparativo. */
+  fee: boolean;
+  /** O que falta para comparar (a pessoa completa na tela). */
+  missing: "brand" | "size" | "brand_size" | null;
 };
 
 export type ReceiptComparison = {
@@ -74,6 +84,9 @@ export function compareReceipt(purchases: ComparePurchase[], quotes: Quote[], pu
     const sameStore = purchaseStoreId ? (priced.find((q) => q.store_id === purchaseStoreId) ?? null) : null;
     const qty = qtyOf(p);
     const paid = Number(p.price_paid);
+    const pack = p.pack_qty && p.pack_unit ? { qty: Number(p.pack_qty), unit: p.pack_unit } : null;
+    const byWeight = !pack && /^(kg|g)$/i.test(p.unit ?? "");
+    const fee = isFee(p.item_name) || isFee(p.receipt_name ?? "");
     return {
       purchase: p,
       qty,
@@ -82,6 +95,9 @@ export function compareReceipt(purchases: ComparePurchase[], quotes: Quote[], pu
       cheapest,
       change: cheapest && paid > 0 ? Math.round(((cheapest.price! - paid) / paid) * 1000) / 1000 : null,
       checked: qs.length > 0,
+      byWeight,
+      fee,
+      missing: fee ? null : missingForCompare({ product: p.item_name, brand: p.brand, pack, byWeight }),
     };
   });
 

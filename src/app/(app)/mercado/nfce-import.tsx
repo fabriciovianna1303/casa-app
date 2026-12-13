@@ -6,15 +6,13 @@ import { Camera, FileUp, ImageUp, Link2, Pencil, ReceiptText } from "lucide-reac
 import { createClient } from "@/lib/supabase/client";
 import { ptError } from "@/lib/errors";
 import { formatBRL, formatQty } from "@/lib/format";
-import { matchItem, matchStore, type Nfce, type NfceItem } from "@/lib/nfce";
-import { describeReceiptItem, packLabel, packToListQty, parseSize, tidyBrand } from "@/lib/nfce-product";
-import { parsePack } from "@/lib/prices";
-import { guessSection } from "@/lib/grocery";
+import { matchItem, matchStore, type Nfce } from "@/lib/nfce";
+import { describeReceiptItem, packLabel, parseSize } from "@/lib/nfce-product";
 import { qrFromFile } from "@/lib/receipt-file";
+import { createCatalogItem, describeLine, householdBrands, purchaseFields, refreshAutoPrices, updateListItems, type ReceiptLine } from "@/lib/receipt-save";
 import type { GroceryItem, GrocerySection, Store } from "@/lib/types";
 
-type ProductRef = { brand: string | null; name: string | null; quantity: string | null };
-type Result = Omit<Nfce, "items"> & { url: string; items: (NfceItem & { ref?: ProductRef })[] };
+type Result = Omit<Nfce, "items"> & { url: string; items: ReceiptLine[] };
 /** itemId: produto da lista; NEW: cria na lista geral; NONE: só registra o gasto. */
 type Line = { idx: number; include: boolean; itemId: string; product: string; brand: string; variety: string; size: string; ean: string | null; byWeight: boolean; open: boolean };
 
@@ -205,27 +203,24 @@ function Review({
   );
   const [lines, setLines] = useState<Line[]>(() => {
     const used = new Set<string>();
-    // Marcas que a casa já usa ajudam a achar a marca no nome abreviado do cupom
-    const brands = [...new Set(items.flatMap((i) => [i.preferred_brand ?? "", ...(i.accepted_brands ?? [])]).filter((b) => b.trim().length >= 2))];
+    const brands = householdBrands(items);
     return nfce.items.map((it, idx) => {
+      const fee = describeReceiptItem(it.name).fee;
       const pool = options.filter((o) => !used.has(o.id));
-      const m = matchItem(it.name, pool.filter((o) => o.on_list)) ?? matchItem(it.name, pool);
+      // Taxa de entrega e sacola entram só como gasto
+      const m = fee ? null : (matchItem(it.name, pool.filter((o) => o.on_list)) ?? matchItem(it.name, pool));
       if (m) used.add(m.id);
-      const d = describeReceiptItem(it.name, { code: it.code, unit: it.unit, listName: m?.name ?? null, brands });
-      const byWeight = /^(KG|G)$/i.test(it.unit);
-      // Pelo código de barras (quando a base pública conhece o produto): marca e tamanho confirmados
-      const brand = d.brand ?? tidyBrand(it.ref?.brand) ?? "";
-      const pack = d.pack ?? (!byWeight && it.ref?.quantity ? parsePack(it.ref.quantity) : null);
+      const d = describeLine(it, m?.name ?? null, brands);
       return {
         idx,
         include: true,
-        itemId: m?.id ?? NEW,
+        itemId: fee ? NONE : (m?.id ?? NEW),
         product: d.product,
-        brand,
+        brand: d.brand ?? "",
         variety: d.variety ?? "",
-        size: packLabel(pack),
+        size: packLabel(d.pack),
         ean: d.ean,
-        byWeight,
+        byWeight: /^(KG|G)$/i.test(it.unit),
         open: false,
       };
     });
@@ -280,44 +275,21 @@ function Review({
       return setMsg(error.code === "23505" ? "Este cupom já foi registrado. Ele está em Mercado > Compras." : ptError(error));
     }
 
-    const details = chosen.map((l) => {
-      const pack = l.byWeight ? null : parseSize(l.size);
-      return { l, it: nfce.items[l.idx], pack, brand: tidyBrand(l.brand), variety: l.variety.trim().slice(0, 40) || null };
-    });
+    const details = chosen.map((l) => ({
+      l,
+      it: nfce.items[l.idx],
+      d: { brand: l.brand, variety: l.variety, pack: l.byWeight ? null : parseSize(l.size) },
+    }));
 
     // Produtos novos entram na lista geral (catálogo), sem ir para a lista de compras
     const created = new Map<number, GroceryItem>();
-    for (const d of details.filter((x) => x.l.itemId === NEW)) {
-      const name = d.l.product.trim().slice(0, 120);
-      if (!name) continue;
-      const size = packToListQty(d.pack);
-      const existing = items.find((i) => i.name.toLocaleLowerCase("pt-BR") === name.toLocaleLowerCase("pt-BR"));
-      if (existing) {
-        created.set(d.l.idx, existing);
-        continue;
-      }
-      const { data, error: e } = await supabase
-        .from("grocery_items")
-        .insert({
-          household_id: householdId,
-          name,
-          on_list: false,
-          section_id: guessSection(name, sections),
-          preferred_brand: d.brand,
-          variety: d.variety,
-          quantity: size?.quantity ?? null,
-          unit: size?.unit ?? null,
-        })
-        .select("*")
-        .single();
-      if (data) created.set(d.l.idx, data as GroceryItem);
-      else if (e?.code === "23505") {
-        const { data: again } = await supabase.from("grocery_items").select("*").eq("household_id", householdId).ilike("name", name.replace(/[%_]/g, "\\$&")).limit(1);
-        if (again?.[0]) created.set(d.l.idx, again[0] as GroceryItem);
-      }
+    for (const { l, d } of details) {
+      if (l.itemId !== NEW) continue;
+      const item = await createCatalogItem(supabase, householdId, l.product, d, sections, items);
+      if (item) created.set(l.idx, item);
     }
 
-    const rows = details.map(({ l, it, pack, brand, variety }) => {
+    const rows = details.map(({ l, it, d }) => {
       const item = items.find((i) => i.id === l.itemId) ?? created.get(l.idx) ?? null;
       return {
         household_id: householdId,
@@ -326,10 +298,7 @@ function Review({
         item_name: (item?.name ?? (l.product.trim() || it.name)).slice(0, 120),
         receipt_name: it.name.slice(0, 200),
         ean: l.ean,
-        brand: brand?.slice(0, 80) ?? null,
-        variety,
-        pack_qty: pack?.qty ?? null,
-        pack_unit: pack?.unit ?? null,
+        ...purchaseFields(d),
         store_id: store?.id ?? null,
         store_name: storeName?.slice(0, 120) ?? null,
         price_paid: it.unitPrice,
@@ -345,26 +314,13 @@ function Review({
       return setMsg(ptError(e2));
     }
 
-    // O que foi comprado passa a ser a referência do produto na lista geral: marca (troca pela nova), tipo e tamanho.
-    // A busca de preço nas lojas usa esses dados, então o preço automático é refeito para esses produtos.
-    const updated: string[] = [];
-    for (const { l, pack, brand, variety } of details) {
+    // O que foi comprado passa a ser a referência do produto na lista geral (marca, tipo e tamanho)
+    const changes = details.flatMap(({ l, d }) => {
       const item = items.find((i) => i.id === l.itemId);
-      if (!item) continue;
-      const patch: Record<string, unknown> = {};
-      if (brand && brand !== item.preferred_brand) patch.preferred_brand = brand;
-      if (variety && variety !== item.variety) patch.variety = variety;
-      const size = packToListQty(pack);
-      if (size && (Number(item.quantity) !== size.quantity || item.unit !== size.unit)) Object.assign(patch, size);
-      if (!Object.keys(patch).length) continue;
-      patch.auto_checked_at = null;
-      const { error: e3 } = await supabase.from("grocery_items").update(patch).eq("id", item.id);
-      if (!e3) updated.push(item.id);
-    }
-    if (updated.length || created.size) {
-      // Sem esperar: escolhe de novo o produto de cada loja com a marca e o tamanho comprados
-      supabase.functions.invoke("precos", { body: { action: "auto", householdId } }).catch(() => {});
-    }
+      return item ? [{ item, details: d }] : [];
+    });
+    const updated = await updateListItems(supabase, changes);
+    if (updated.length || created.size) refreshAutoPrices(supabase, householdId);
     setSaving(false);
     onSaved(rows.map((r) => r.item_id).filter((x): x is string => !!x), allowRemove && remove, receipt.id);
   }

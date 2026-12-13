@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { accessKeyFrom, isSefazHost, NfceError, nfceUrl, parseNfceHtml, type NfceItem } from "@/lib/nfce";
 import { validGtin } from "@/lib/nfce-product";
+import type { ProductRef } from "@/lib/receipt-save";
 
 export const maxDuration = 30;
 
@@ -54,8 +55,6 @@ async function fetchSefaz(start: URL): Promise<string> {
   }
   throw new NfceError("A Sefaz redirecionou demais.");
 }
-
-export type ProductRef = { brand: string | null; name: string | null; quantity: string | null };
 
 /**
  * Marca e tamanho pelo código de barras (Open Food Facts, base pública). Só o código do produto sai daqui,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { brandAndSize, matchesQuery, pickCheapest, pickSame, searchTerms, wantedPack } from "../pick.ts";
+import { brandAndSize, matchesQuery, pickCheapest, searchTerms, wantedPack } from "../pick.ts";
 import type { Candidate } from "../types.ts";
 
 const c = (name: string, price: number | null, brand: string | null = null, available = true): Candidate => ({
@@ -78,22 +78,11 @@ describe("busca com marca e tipo", () => {
   });
 });
 
-describe("comparativo: o mesmo produto hoje", () => {
-  it("mesma marca e mesmo tamanho; o mais barato entre os iguais", () => {
-    const r = pickSame([...arroz, c("Arroz Branco Camil Tipo 1 Pacote 5 kg Leve Mais", 26.5, "Camil")], { product: "Arroz", brand: "Camil", pack: { qty: 5000, unit: "g" } });
-    expect(r?.candidate.price).toBe(26.5);
-    expect(r?.pack).toEqual({ qty: 5000, unit: "g" });
-  });
-  it("não troca de marca nem de tamanho", () => {
-    expect(pickSame(arroz, { product: "Arroz", brand: "Urbano", pack: { qty: 5000, unit: "g" } })).toBeNull();
-    expect(pickSame(arroz, { product: "Arroz", brand: "Prato Fino", pack: { qty: 5000, unit: "g" } })).toBeNull();
-    expect(pickSame(arroz, { product: "Arroz", brand: "Namorado", pack: { qty: 5000, unit: "g" } })).toBeNull(); // esgotado
-  });
-  it("sem marca no cupom: qualquer marca do mesmo tamanho", () => {
-    expect(pickSame(arroz, { product: "Arroz", pack: { qty: 1000, unit: "g" } })?.candidate.price).toBe(6.49);
-  });
-  it("a granel compara com o kg", () => {
-    const frutas = [c("Banana Prata kg", 6.49), c("Banana Prata Bandeja 600g", 4.99), c("Doce de Banana 500g", 9.9)];
-    expect(pickSame(frutas, { product: "Banana prata", byWeight: true })?.candidate.price).toBe(6.49);
+describe("nome do produto não aceita palavra curta de outro produto", () => {
+  it("sal grosso não é salsicha nem salgadinho", () => {
+    expect(matchesQuery("Sal grosso Marfim 1kg para temperar preparos", "Salsicha")).toBe(false);
+    expect(matchesQuery("Sal grosso Marfim 1kg", "Salgadinho")).toBe(false);
+    expect(matchesQuery("Salsicha Hot Dog Perdigão kg", "Salsicha")).toBe(true);
+    expect(matchesQuery("Refrig Coca Cola 2L", "Refrigerante")).toBe(true);
   });
 });

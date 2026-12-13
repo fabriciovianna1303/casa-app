@@ -4,7 +4,7 @@
 //   POST { action: "auto", householdId, itemId?, force? }          (usuário logado: escolhe o mais barato por kg/L em cada loja)
 //   POST { action: "add_store", householdId, url, name? }          (dono da casa: cadastra loja VTEX pelo link ou registra o pedido)
 //   POST { action: "home_check", householdId }                     (usuário logado: confere já o preço dos itens da Casa com link)
-//   POST { action: "compare", householdId, receiptId, force? }     (usuário logado: preço de hoje dos itens de um cupom, em partes)
+//   POST { action: "compare", householdId, receiptId, purchaseId?, force? } (usuário logado: preço de hoje dos itens de um cupom, em partes)
 //   POST { action: "collect" } + header x-cron-secret              (pg_cron, 2x por dia)
 //   POST { action: "home_collect" } + header x-cron-secret         (pg_cron, 1x por dia: itens da Casa de todas as casas)
 import { enc, rest, type Rest } from "../_shared/rest.ts";
@@ -16,7 +16,8 @@ import { VTEX_STORES, vtexAdapter, vtexStoreOf } from "../_shared/prices/vtex.ts
 import { tendaAdapter } from "../_shared/prices/tenda.ts";
 import { paoAdapter } from "../_shared/prices/paodeacucar.ts";
 import { assertCep, detectVtex, storeSite } from "../_shared/prices/detect.ts";
-import { pickCheapest, pickSame, searchTerms, wantedPack } from "../_shared/prices/pick.ts";
+import { pickCheapest, searchTerms, wantedPack } from "../_shared/prices/pick.ts";
+import { canCompare, pickSame, type SamePick } from "../_shared/prices/compare.ts";
 import { unitPrice } from "../_shared/prices/units.ts";
 import { priceDrop, readPrice } from "../_shared/product/check.ts";
 
@@ -122,7 +123,7 @@ Deno.serve(async (req) => {
   if (body.action === "auto") return auto(db, householdId, body.itemId ? String(body.itemId) : null, body.force === true);
   if (body.action === "add_store") return addStore(db, householdId, String(body.url ?? ""), String(body.name ?? ""));
   if (body.action === "home_check") return json(await checkHome(db, householdId, null, 15, 30 * 60 * 1000));
-  if (body.action === "compare") return compare(db, householdId, String(body.receiptId ?? ""), body.force === true);
+  if (body.action === "compare") return compare(db, householdId, String(body.receiptId ?? ""), body.purchaseId ? String(body.purchaseId) : null, body.force === true);
   return json({ error: "Ação desconhecida" }, 400);
 });
 
@@ -161,18 +162,29 @@ type ComparePurchase = {
   quotes: { store_id: string; checked_at: string }[];
 };
 
-async function compare(db: Rest, householdId: string, receiptId: string, force: boolean) {
-  if (!/^[0-9a-f-]{36}$/i.test(receiptId)) return json({ error: "Cupom inválido" }, 400);
-  const [purchases, stores] = await Promise.all([
+const purchaseOf = (p: ComparePurchase) => {
+  const pack = p.pack_qty && p.pack_unit ? { qty: Number(p.pack_qty), unit: p.pack_unit } : null;
+  return { product: p.item_name, brand: p.brand, pack, byWeight: !pack && /^(kg|g)$/i.test(p.unit ?? "") };
+};
+
+async function compare(db: Rest, householdId: string, receiptId: string, purchaseId: string | null, force: boolean) {
+  if (!/^[0-9a-f-]{36}$/i.test(receiptId) || (purchaseId && !/^[0-9a-f-]{36}$/i.test(purchaseId))) return json({ error: "Cupom inválido" }, 400);
+  const [all, stores] = await Promise.all([
     db.get<ComparePurchase[]>(
-      `/rest/v1/purchases?select=id,item_name,brand,variety,pack_qty,pack_unit,unit,quotes:purchase_quotes(store_id,checked_at)&household_id=eq.${householdId}&receipt_id=eq.${receiptId}&order=created_at&limit=300`,
+      `/rest/v1/purchases?select=id,item_name,brand,variety,pack_qty,pack_unit,unit,quotes:purchase_quotes(store_id,checked_at)&household_id=eq.${householdId}&receipt_id=eq.${receiptId}${purchaseId ? `&id=eq.${purchaseId}` : ""}&order=created_at&limit=300`,
     ),
     db.get<{ store_id: string; location: string | null }[]>(`/rest/v1/household_stores?select=store_id,location&household_id=eq.${householdId}&location=not.is.null`),
   ]).catch(() => [null, null] as const);
-  if (!purchases || !stores) return json({ error: "Não deu para ler o cupom" }, 500);
+  if (!all || !stores) return json({ error: "Não deu para ler o cupom" }, 500);
   const ads = await adaptersFor(db, stores.map((s) => s.store_id));
   const usable = stores.filter((s) => ads[s.store_id]);
   if (!usable.length) return json({ error: "Escolha as lojas e a unidade de cada uma em Ajustes", code: "no_stores" }, 400);
+
+  // Sem marca ou tamanho (ou taxa): não busca nada; a tela pede para completar
+  const purchases = all.filter((p) => canCompare(purchaseOf(p)));
+  // Itens que mudaram e não dão mais para comparar: tira o preço antigo
+  const stale = all.filter((p) => !canCompare(purchaseOf(p)) && p.quotes.length).map((p) => p.id);
+  if (stale.length) await db.del(`/rest/v1/purchase_quotes?purchase_id=in.(${stale.join(",")})`).catch(() => {});
 
   const startedAt = Date.now();
   const fresh = (p: ComparePurchase) =>
@@ -185,16 +197,14 @@ async function compare(db: Rest, householdId: string, receiptId: string, force: 
   await Promise.all(
     usable.map(async (s) => {
       for (const p of batch) {
-        const pack = p.pack_qty && p.pack_unit ? { qty: Number(p.pack_qty), unit: p.pack_unit } : null;
-        const byWeight = !pack && /^(kg|g)$/i.test(p.unit ?? "");
+        const want = purchaseOf(p);
         const base = searchTerms(p.item_name, p.variety);
         const tries = [...new Set([searchTerms(base, p.brand), searchTerms(p.item_name, p.brand), base])];
-        let found: ReturnType<typeof pickSame> = null;
+        let found: SamePick | null = null;
         let failed = false;
         for (const q of tries) {
           try {
-            const results = await ads[s.store_id].search(q, s.location!, fetchWithTimeout);
-            found = pickSame(results, { product: p.item_name, brand: p.brand, pack, byWeight });
+            found = pickSame(await ads[s.store_id].search(q, s.location!, fetchWithTimeout), want);
             if (found) break;
           } catch {
             failed = true;
@@ -212,10 +222,12 @@ async function compare(db: Rest, householdId: string, receiptId: string, force: 
           brand: c?.brand?.slice(0, 120) ?? null,
           pack_qty: found?.pack?.qty ?? null,
           pack_unit: found?.pack?.unit ?? null,
-          price: c?.price ?? null,
+          price: found?.price ?? null,
           list_price: c?.listPrice ?? null,
           on_sale: c?.onSale ?? false,
           url: c?.url && /^https:\/\//i.test(c.url) ? c.url : null,
+          basis: found?.basis ?? null,
+          note: found?.note?.slice(0, 120) ?? null,
           checked_at: nowIso,
         });
       }
@@ -229,7 +241,7 @@ async function compare(db: Rest, householdId: string, receiptId: string, force: 
     }
   }
   const remaining = due.length - batch.length;
-  if (remaining === 0) await db.patch(`/rest/v1/receipts?id=eq.${receiptId}&household_id=eq.${householdId}`, { quoted_at: nowIso }).catch(() => {});
+  if (remaining === 0 && !purchaseId) await db.patch(`/rest/v1/receipts?id=eq.${receiptId}&household_id=eq.${householdId}`, { quoted_at: nowIso }).catch(() => {});
   return json({ checked: batch.length, remaining, total: purchases.length });
 }
 

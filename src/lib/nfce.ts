@@ -1,4 +1,5 @@
 // Cupom fiscal eletrônico (NFC-e): link do QR Code e leitura da página de consulta da Sefaz.
+import { expandWord, NOISE, receiptWords } from "./receipt-words";
 // A página segue o layout nacional (tabela #tabResult com .txtTit, .Rqtd, .RUN, .RvlUnit, .valor).
 
 export type NfceItem = { name: string; code: string | null; quantity: number; unit: string; unitPrice: number; total: number };
@@ -118,26 +119,11 @@ export class NfceError extends Error {}
 
 // ---------- Ligar itens do cupom aos itens da lista ----------
 
-const ABBR: Record<string, string> = {
-  acuc: "acucar", ach: "achocolatado", agua: "agua", alc: "alcool", amac: "amaciante", arr: "arroz", az: "azeite",
-  bisc: "biscoito", bol: "bolacha", cafe: "cafe", cerv: "cerveja", cond: "condicionador", cr: "creme", deterg: "detergente", det: "detergente",
-  desinf: "desinfetante", ext: "extrato", farin: "farinha", fei: "feijao", feij: "feijao", fil: "file", frgo: "frango", fgo: "frango",
-  hig: "higienico", iog: "iogurte", leit: "leite", lte: "leite", marg: "margarina", maion: "maionese", mac: "macarrao", manteig: "manteiga",
-  moz: "mussarela", muss: "mussarela", mus: "mussarela", oleo: "oleo", pap: "papel", pao: "pao", qjo: "queijo", qj: "queijo", refri: "refrigerante",
-  refrig: "refrigerante", requeij: "requeijao", sab: "sabao", sabon: "sabonete", shamp: "shampoo", suc: "suco", tom: "tomate", tp: "tipo",
-};
-
-const STOP = new Set(["de", "da", "do", "com", "sem", "kg", "g", "gr", "ml", "l", "lt", "un", "und", "pct", "cx", "tp", "tipo", "c", "s", "pc"]);
-
+/** Palavras que identificam o item (abreviações abertas, sem medida nem ruído). */
 export function tokens(s: string): string[] {
-  return s
-    .normalize("NFD")
-    .replace(/\p{Diacritic}/gu, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9 ]/g, " ")
-    .split(/\s+/)
-    .map((t) => ABBR[t] ?? t)
-    .filter((t) => t.length > 1 && !STOP.has(t) && !/^\d+([a-z]{1,2})?$/.test(t));
+  return receiptWords(s)
+    .map(expandWord)
+    .filter((t) => t.length > 1 && !NOISE.has(t) && !/^\d/.test(t));
 }
 
 /** Melhor item da lista para uma linha do cupom (pela semelhança das palavras), ou null. */
