@@ -24,7 +24,7 @@ export type PriceResult = {
 
 export type ProductRef = { externalId: string; url: string | null; location: string };
 
-export type FetchLike = (url: string, init?: { headers?: Record<string, string> }) => Promise<{
+export type FetchLike = (url: string, init?: { headers?: Record<string, string>; method?: "GET" | "POST"; body?: string }) => Promise<{
   ok: boolean;
   status: number;
   text(): Promise<string>;

@@ -197,7 +197,7 @@ function Settings() {
 
         <Section title="Supermercados">
           <div className="card p-4">
-            <StorePicker householdId={household.id} city={household.city} canEdit={isOwner} />
+            <StorePicker householdId={household.id} city={household.city} cep={household.cep} canEdit={isOwner} />
           </div>
         </Section>
 
