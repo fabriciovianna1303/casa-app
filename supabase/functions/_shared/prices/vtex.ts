@@ -1,0 +1,96 @@
+// Lojas VTEX (Atacadão e outras). A unidade é o CEP da casa: a VTEX devolve a "região" do CEP e os preços dela.
+// Busca: intelligent-search com regionId. Preço de um produto já vinculado: simulação do carrinho para o CEP.
+// Carrinho: link /checkout/cart/add?sku=..&qty=..&seller=..&sc=.. (abre no navegador da pessoa, com o login dela).
+import { parsePack } from "./units.ts";
+import { AdapterError, USER_AGENT, type Candidate, type FetchLike, type PriceResult, type ProductRef, type StoreAdapter } from "./types.ts";
+import { splitRef, type VtexStore } from "./cart-link.ts";
+export { splitRef, VTEX_STORES, vtexCartUrl, type VtexStore } from "./cart-link.ts";
+
+/** "18035-000" → "18035000"; null se não for um CEP. */
+export function cleanCep(location: string): string | null {
+  const d = location.replace(/\D/g, "");
+  return d.length === 8 ? d : null;
+}
+
+const money = (v: unknown) => {
+  const n = Number(v);
+  return Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : null;
+};
+
+type Offer = { Price?: number; ListPrice?: number; PriceWithoutDiscount?: number; AvailableQuantity?: number };
+type Seller = { sellerId: string; commertialOffer?: Offer };
+type Item = { itemId: string; images?: { imageUrl?: string }[]; sellers?: Seller[] };
+type Product = { productId: string; productName: string; brand?: string | null; linkText?: string; items?: Item[] };
+
+export function parseVtexSearch(data: { products?: Product[] }, store: VtexStore): Candidate[] {
+  const out: Candidate[] = [];
+  for (const p of data.products ?? []) {
+    const it = p.items?.[0];
+    if (!it) continue;
+    // Vendedor com preço e estoque na região; senão, o primeiro (aparece como indisponível)
+    const seller = it.sellers?.find((s) => (s.commertialOffer?.AvailableQuantity ?? 0) > 0 && money(s.commertialOffer?.Price)) ?? it.sellers?.[0];
+    const offer = seller?.commertialOffer ?? {};
+    const price = money(offer.Price);
+    const list = money(offer.ListPrice) ?? money(offer.PriceWithoutDiscount);
+    out.push({
+      externalId: seller && seller.sellerId !== "1" ? `${it.itemId}@${seller.sellerId}` : it.itemId,
+      name: p.productName,
+      brand: p.brand ?? null,
+      url: p.linkText ? `${store.base}/${p.linkText}/p` : null,
+      imageUrl: it.images?.[0]?.imageUrl ?? null,
+      price,
+      listPrice: list ?? price,
+      onSale: !!price && !!list && list > price,
+      available: !!price && (offer.AvailableQuantity ?? 0) > 0,
+      pack: parsePack(p.productName),
+    });
+  }
+  return out;
+}
+
+export function parseVtexSimulation(data: { items?: { price?: number; listPrice?: number; sellingPrice?: number; availability?: string }[] }): PriceResult {
+  const i = data.items?.[0];
+  // A simulação devolve centavos
+  const price = i?.sellingPrice != null ? money(i.sellingPrice / 100) : i?.price != null ? money(i.price / 100) : null;
+  const list = i?.listPrice != null ? money(i.listPrice / 100) : price;
+  return { price, listPrice: list, onSale: !!price && !!list && list > price, available: i?.availability === "available" && !!price };
+}
+
+export function vtexAdapter(store: VtexStore, base = store.base): StoreAdapter {
+  const regions = new Map<string, string>();
+  async function regionId(cep: string, fetchFn: FetchLike) {
+    const hit = regions.get(cep);
+    if (hit) return hit;
+    const res = await fetchFn(`${base}/api/checkout/pub/regions?country=BRA&postalCode=${cep}`, { headers: { "User-Agent": USER_AGENT, Accept: "application/json" } });
+    if (!res.ok) throw new AdapterError(`${store.name} respondeu ${res.status}`, res.status);
+    const id = (JSON.parse(await res.text()) as { id?: string }[])[0]?.id;
+    if (!id) throw new AdapterError(`${store.name} não entrega nesse CEP`);
+    regions.set(cep, id);
+    return id;
+  }
+  return {
+    id: store.id,
+    async search(query, location, fetchFn) {
+      const cep = cleanCep(location);
+      if (!cep) throw new AdapterError("CEP inválido");
+      const region = await regionId(cep, fetchFn);
+      const url = `${base}/api/io/_v/api/intelligent-search/product_search?query=${encodeURIComponent(query)}&count=24&regionId=${encodeURIComponent(region)}`;
+      const res = await fetchFn(url, { headers: { "User-Agent": USER_AGENT, Accept: "application/json" } });
+      if (!res.ok) throw new AdapterError(`${store.name} respondeu ${res.status}`, res.status);
+      return parseVtexSearch(JSON.parse(await res.text()), store);
+    },
+    async getPrice(ref: ProductRef, fetchFn) {
+      const cep = cleanCep(ref.location);
+      if (!cep) throw new AdapterError("CEP inválido");
+      const { sku, seller } = splitRef(ref.externalId);
+      if (!/^[0-9]{1,12}$/.test(sku)) throw new AdapterError("Código de produto inválido");
+      const res = await fetchFn(`${base}/api/checkout/pub/orderForms/simulation?sc=${store.sc}`, {
+        method: "POST",
+        headers: { "User-Agent": USER_AGENT, Accept: "application/json", "Content-Type": "application/json" },
+        body: JSON.stringify({ items: [{ id: sku, quantity: 1, seller }], postalCode: cep, country: "BRA" }),
+      });
+      if (!res.ok) throw new AdapterError(`${store.name} respondeu ${res.status}`, res.status);
+      return parseVtexSimulation(JSON.parse(await res.text()));
+    },
+  };
+}

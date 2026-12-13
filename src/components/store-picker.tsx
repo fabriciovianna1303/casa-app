@@ -9,11 +9,14 @@ import type { Store } from "@/lib/types";
 export function StorePicker({
   householdId,
   city,
+  cep = null,
   canEdit,
   onSaved,
 }: {
   householdId: string;
   city: string | null;
+  /** CEP da casa: unidade padrão das lojas que escolhem a loja pelo CEP (VTEX) */
+  cep?: string | null;
   canEdit: boolean;
   onSaved?: () => void;
 }) {
@@ -39,7 +42,10 @@ export function StorePicker({
   }, [householdId]);
 
   const norm = (s: string) => s.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase().trim();
-  const inCity = (s: Store) => !city || s.cities.some((c) => norm(c) === norm(city));
+  // Loja que atende pelo CEP (VTEX) vale para qualquer cidade
+  const byCep = (s: Store) => s.platform === "vtex";
+  const inCity = (s: Store) => byCep(s) || !city || s.cities.some((c) => norm(c) === norm(city));
+  const onlyDigits = (v: string) => v.replace(/\D/g, "").slice(0, 8);
   const local = stores.filter(inCity);
   const others = stores.filter((s) => !inCity(s));
 
@@ -52,6 +58,10 @@ export function StorePicker({
     });
     // Sugere a primeira unidade da cidade da casa
     const store = stores.find((s) => s.id === id);
+    if (store && byCep(store) && !locations[id] && cep) {
+      setLocations((prev) => ({ ...prev, [id]: onlyDigits(cep) }));
+      return;
+    }
     if (store && !locations[id]) {
       const inCityLoc = store.locations.find((l) => city && norm(l.city) === norm(city)) ?? (store.locations.length === 1 ? store.locations[0] : null);
       if (inCityLoc) setLocations((prev) => ({ ...prev, [id]: inCityLoc.id }));
@@ -59,6 +69,8 @@ export function StorePicker({
   }
 
   async function save() {
+    const badCep = stores.find((s) => selected.has(s.id) && byCep(s) && (locations[s.id] ?? "").length !== 8);
+    if (badCep) return setMsg(`Informe o CEP de entrega do ${badCep.name} (8 números).`);
     setSaving(true);
     setMsg("");
     const supabase = createClient();
@@ -118,7 +130,22 @@ export function StorePicker({
       {s.status === "planned" && <span className="rounded-full bg-lime px-2.5 py-1 text-xs text-foreground">preços em breve</span>}
       {s.status === "broken" && <span className="rounded-full bg-peach px-2.5 py-1 text-xs text-foreground">coleta com falha</span>}
     </label>
-    {selected.has(s.id) && s.locations?.length > 0 && (
+    {selected.has(s.id) && byCep(s) && (
+      <div className="px-4 pb-3">
+        <label htmlFor={`cep-${s.id}`} className="label">CEP de entrega no {s.name}</label>
+        <input
+          id={`cep-${s.id}`}
+          className="input"
+          inputMode="numeric"
+          placeholder="00000-000"
+          value={(locations[s.id] ?? "").replace(/^(\d{5})(\d)/, "$1-$2")}
+          disabled={!canEdit}
+          onChange={(e) => setLocations((prev) => ({ ...prev, [s.id]: onlyDigits(e.target.value) }))}
+        />
+        <p className="mt-1 text-xs text-muted">O {s.name} mostra os preços e o estoque da loja que entrega nesse CEP.</p>
+      </div>
+    )}
+    {selected.has(s.id) && !byCep(s) && s.locations?.length > 0 && (
       <div className="px-4 pb-3">
         <label htmlFor={`loc-${s.id}`} className="label">Unidade do {s.name}</label>
         <select

@@ -99,7 +99,7 @@ export default function OnboardingPage() {
             <h1 className="headline text-4xl">Onde vocês compram?</h1>
             <p className="text-muted">Escolha os supermercados. Só eles aparecem nos preços. Dá para mudar depois em Ajustes.</p>
           </div>
-          <StorePicker householdId={householdId} city={city} canEdit onSaved={() => setStep(3)} />
+          <StorePicker householdId={householdId} city={city} cep={cep} canEdit onSaved={() => setStep(3)} />
           <button onClick={() => setStep(3)} className="btn-ghost w-full">Pular por agora</button>
         </div>
       )}

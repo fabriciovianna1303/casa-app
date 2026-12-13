@@ -1,0 +1,97 @@
+{
+ "products": [
+  {
+   "productId": "13773",
+   "productName": "Arroz Camil Parboilizado Tipo 1 5kg",
+   "brand": "Camil",
+   "linkText": "arroz-camil-parboilizado-tipo-1-15255",
+   "items": [
+    {
+     "itemId": "13773",
+     "name": "Arroz Camil Parboilizado Tipo 1 5kg",
+     "measurementUnit": "un",
+     "unitMultiplier": 1,
+     "images": [
+      {
+       "imageUrl": "https://atacadaobr.vtexassets.com/arquivos/ids/2320410/g.jpg.jpg?v=639325958262970000"
+      }
+     ],
+     "sellers": [
+      {
+       "sellerId": "1",
+       "sellerName": "ATACADAO SA",
+       "commertialOffer": {
+        "Price": 23.69,
+        "ListPrice": 23.69,
+        "PriceWithoutDiscount": 23.69,
+        "AvailableQuantity": 10000
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "productId": "13684",
+   "productName": "Arroz Brilhante Parboilizado Tipo 1 1kg",
+   "brand": "Arroz Brilhante",
+   "linkText": "arroz-brilhante-parboilizado-tipo-1-63085",
+   "items": [
+    {
+     "itemId": "13684",
+     "name": "Arroz Brilhante Parboilizado Tipo 1 1kg",
+     "measurementUnit": "un",
+     "unitMultiplier": 1,
+     "images": [
+      {
+       "imageUrl": "https://atacadaobr.vtexassets.com/arquivos/ids/2337577/g.jpg.png?v=639326054290230000"
+      }
+     ],
+     "sellers": [
+      {
+       "sellerId": "1",
+       "sellerName": "ATACADAO SA",
+       "commertialOffer": {
+        "Price": 0,
+        "ListPrice": 0,
+        "PriceWithoutDiscount": 0,
+        "AvailableQuantity": 0
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "productId": "13692",
+   "productName": "Arroz Brilhante Parboilizado Tipo 1 5kg",
+   "brand": "Arroz Brilhante",
+   "linkText": "arroz-brilhante-parboilizado-tipo-1-63086",
+   "items": [
+    {
+     "itemId": "13692",
+     "name": "Arroz Brilhante Parboilizado Tipo 1 5kg",
+     "measurementUnit": "un",
+     "unitMultiplier": 1,
+     "images": [
+      {
+       "imageUrl": "https://atacadaobr.vtexassets.com/arquivos/ids/2337579/g.jpg.png?v=639326054292400000"
+      }
+     ],
+     "sellers": [
+      {
+       "sellerId": "1",
+       "sellerName": "ATACADAO SA",
+       "commertialOffer": {
+        "Price": 0,
+        "ListPrice": 0,
+        "PriceWithoutDiscount": 0,
+        "AvailableQuantity": 0
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}
