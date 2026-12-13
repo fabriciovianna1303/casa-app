@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { AttachmentField } from "@/components/attachment-field";
 import { parseDecimal } from "@/lib/format";
 
@@ -31,8 +31,6 @@ export function HomeItemEditor({
 }) {
   const [name, setName] = useState(item?.name ?? "");
   const [brand, setBrand] = useState(item?.brand ?? "");
-  // Marca que veio de um link: um link novo pode trocá-la; uma marca digitada à mão fica
-  const [autoBrand, setAutoBrand] = useState<string | null>(null);
   const [room, setRoom] = useState(item?.room_id ?? defaultRoom ?? "");
   const [priority, setPriority] = useState<HomePriority>(item?.priority ?? "quero");
   const [price, setPrice] = useState(item?.estimated_price != null ? Number(item.estimated_price).toFixed(2).replace(".", ",") : "");
@@ -41,38 +39,60 @@ export function HomeItemEditor({
   const [reading, setReading] = useState(false);
   const [info, setInfo] = useState("");
   const [saving, setSaving] = useState(false);
-  // Nome que veio de um link: um link novo pode trocá-lo; um nome digitado à mão fica como está
-  const [autoName, setAutoName] = useState<string | null>(null);
+
+  // Leitura em andamento: um link novo (colado ou "Ler de novo") cancela a anterior e só a última vale
+  const pending = useRef<AbortController | null>(null);
+  // Valores que vieram do último link (um link novo pode trocá-los; o que a pessoa digitou fica)
+  const auto = useRef<{ name: string | null; brand: string | null; photo: string | null }>({ name: null, brand: null, photo: null });
+  /** Troca o campo pelo valor do link só se estiver vazio ou ainda com o valor do link anterior (lido na hora, não no clique) */
+  const fill = (key: "name" | "brand", value: string) => (cur: string) => {
+    if (cur.trim() && cur !== auto.current[key]) return cur;
+    auto.current[key] = value;
+    return value;
+  };
 
   async function readLink(target = url) {
     if (!target.trim()) return setMsg("Cole o link da página do produto.");
+    pending.current?.abort();
+    const ctrl = new AbortController();
+    pending.current = ctrl;
+    // O servidor desiste em ~22 s; aqui um pouco mais, para nunca ficar "Lendo…" para sempre
+    const timer = setTimeout(() => ctrl.abort(), 28_000);
     setReading(true);
     setMsg("");
     setInfo("");
     try {
-      const res = await fetch("/api/casa/ler-link", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ householdId, url: target.trim() }) });
-      const data = (await res.json()) as ReadLinkResponse | { message: string };
+      const res = await fetch("/api/casa/ler-link", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ householdId, url: target.trim() }), signal: ctrl.signal });
+      // Resposta que não é JSON (504 da hospedagem, página de erro): não é "sem conexão"
+      const data = (await res.json().catch(() => ({ message: res.status >= 500 ? "A loja demorou demais para responder. Preencha nome e preço à mão; o link fica guardado." : "Não deu para ler o link." }))) as ReadLinkResponse | { message: string };
+      if (pending.current !== ctrl) return; // chegou depois de um link mais novo
       if (!res.ok || !("product" in data)) return setMsg(("message" in data && data.message) || "Não deu para ler o link.");
       setUrl(data.url);
-      if (data.product.name && (!name.trim() || name === autoName)) {
-        setName(data.product.name);
-        setAutoName(data.product.name);
-      }
-      if (data.product.brand && (!brand.trim() || brand === autoBrand)) {
-        setBrand(data.product.brand);
-        setAutoBrand(data.product.brand);
-      }
+      // Funções de atualização: o que a pessoa digitou ENQUANTO lia não é sobrescrito
+      if (data.product.name) setName(fill("name", data.product.name));
+      if (data.product.brand) setBrand(fill("brand", data.product.brand));
       if (data.product.price != null) {
+        // Preço lido sempre atualiza (é para isso o "Ler de novo")
         setPrice(data.product.price.toFixed(2).replace(".", ","));
         setReadAt(data.readAt);
+      } else {
+        // Sem preço neste link: o "Preço lido no link em … · loja" antigo seria de outro link/loja
+        setReadAt(null);
       }
       setStoreName(data.product.store);
-      if (data.photoPath) setPhoto(data.photoPath);
+      const newPhoto = data.photoPath;
+      setPhoto((cur) => (newPhoto && (!cur || cur === auto.current.photo) ? newPhoto : !newPhoto && cur === auto.current.photo ? null : cur));
+      auto.current.photo = newPhoto;
       setInfo(data.message ?? `Lido em ${data.product.store ?? "loja"}${data.product.brand ? ` · marca ${data.product.brand}` : ""}.`);
     } catch {
-      setMsg("Sem conexão para ler o link agora.");
+      if (pending.current !== ctrl) return; // cancelada por um link mais novo
+      setMsg(ctrl.signal.aborted ? "A leitura demorou demais. Preencha nome e preço à mão; o link fica guardado." : "Sem conexão para ler o link agora.");
     } finally {
-      setReading(false);
+      clearTimeout(timer);
+      if (pending.current === ctrl) {
+        pending.current = null;
+        setReading(false);
+      }
     }
   }
   const [url, setUrl] = useState(item?.store_url ?? "");
@@ -87,6 +107,8 @@ export function HomeItemEditor({
       onSubmit={async (e) => {
         e.preventDefault();
         if (saving) return;
+        // Salvar no meio da leitura guardaria o item sem preço/foto e a foto lida depois ficaria solta no Storage
+        if (reading) return setMsg("Espere terminar a leitura do link.");
         if (!name.trim()) return setMsg("Escreva o modelo ou o nome do item.");
         if (price.trim() && parseDecimal(price) == null) return setMsg("Preço inválido. Use só números, como 1.299,90.");
         setMsg("");
@@ -124,11 +146,13 @@ export function HomeItemEditor({
             onChange={(e) => setUrl(e.target.value)}
             onPaste={(e) => {
               // Link colado (mesmo por cima de outro): lê nome, preço e foto na hora
+              // Também com texto em volta ("Olha isso: https://…", comum no WhatsApp) e mesmo durante outra leitura
               const pasted = e.clipboardData.getData("text").trim();
-              if (/^https?:\/\/\S+\.\S+/i.test(pasted) && !reading) {
+              const found = pasted.match(/https?:\/\/\S+\.\S+/i)?.[0];
+              if (found) {
                 e.preventDefault();
-                setUrl(pasted);
-                readLink(pasted);
+                setUrl(found);
+                readLink(found);
               }
             }}
           />
@@ -197,7 +221,7 @@ export function HomeItemEditor({
       {msg && <p role="alert" className="text-sm text-danger">{msg}</p>}
       <div className="flex gap-2">
         {onDelete && <button type="button" onClick={onDelete} className="btn-secondary flex-1 text-danger">Apagar</button>}
-        <button type="submit" className="btn-primary flex-1" disabled={saving}>{saving ? "Salvando…" : "Salvar"}</button>
+        <button type="submit" className="btn-primary flex-1" disabled={saving || reading}>{saving ? "Salvando…" : reading ? "Lendo o link…" : "Salvar"}</button>
       </div>
     </form>
   );

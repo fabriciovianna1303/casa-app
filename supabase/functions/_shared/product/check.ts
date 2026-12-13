@@ -1,5 +1,5 @@
 // Conferência diária do preço dos itens da Casa que têm link. Código puro (regras) + leitura segura da página.
-import { parseProductPage } from "./page.ts";
+import { looksBlocked, parseProductPage } from "./page.ts";
 
 /** Baixou o suficiente para avisar? Pelo menos R$ 1 e 3% abaixo do preço anterior. */
 export function priceDrop(old: number | null, now: number | null): { drop: boolean; pct: number | null } {
@@ -67,7 +67,10 @@ export async function readPrice(raw: string, fetchFn: Fetcher = fetch): Promise<
     }
     clearTimeout(t);
     const html = new TextDecoder().decode(chunks.length === 1 ? chunks[0] : concat(chunks, size));
+    if (looksBlocked(html, url.toString())) return { price: null, store: null, error: "A loja pediu verificação de robô." };
     const page = parseProductPage(html, url.toString());
+    // Esgotado: o preço da página costuma ser antigo; não troca o preço do item nem avisa baixa falsa
+    if (page.available === false) return { price: null, store: page.store, error: "A loja diz que o produto está indisponível." };
     return { price: page.price, store: page.store, error: page.price == null ? "A página não mostrou o preço." : null };
   }
   return { price: null, store: null, error: "Link inválido ou redirecionamentos demais." };
