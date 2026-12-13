@@ -1,9 +1,10 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Check, ExternalLink, ShoppingCart } from "lucide-react";
+import { Check, Copy, ExternalLink, ShoppingCart } from "lucide-react";
 import { formatBRL, formatQty } from "@/lib/format";
 import { orderFor } from "@/lib/online-order";
+import { FAVORITE_STORES, favoriteHref, tausteListUrl } from "@/lib/cart-favorite";
 import { productLabel } from "@/lib/prices";
 import { vtexCartUrl, vtexStoreOf } from "../../../../supabase/functions/_shared/prices/cart-link";
 import type { GroceryItem, Store } from "@/lib/types";
@@ -36,6 +37,7 @@ export function OnlineOrder({
   }, [items, prices, stores]);
   const [storeId, setStoreId] = useState<string | null>(null);
   const [opened, setOpened] = useState<Set<string>>(new Set());
+  const [copied, setCopied] = useState(false);
   const current = options.find((o) => o.id === storeId) ?? options[0];
 
   if (!current) {
@@ -43,6 +45,19 @@ export function OnlineOrder({
   }
   const vtex = vtexStoreOf(current.store);
   const cartUrl = vtex ? vtexCartUrl(vtex, current.lines.map((l) => ({ externalId: l.product.external_id, quantity: l.quantity }))) : null;
+  // Lojas sem link de carrinho, mas com o favorito do Hestia: o site abre levando a lista
+  const favUrl =
+    !cartUrl && FAVORITE_STORES.has(current.id)
+      ? tausteListUrl(current.lines[0]?.product.location, current.lines.map((l) => ({ externalId: l.product.external_id, quantity: l.quantity })))
+      : null;
+  async function copyFavorite() {
+    try {
+      await navigator.clipboard.writeText(favoriteHref());
+      setCopied(true);
+    } catch {
+      setCopied(false);
+    }
+  }
 
   return (
     <div className="space-y-4">
@@ -67,6 +82,28 @@ export function OnlineOrder({
               Abre o site com os itens no carrinho. Se o site pedir, entre com o seu login de lá; entrega e pagamento são feitos no site. Confira as quantidades antes de pagar.
             </p>
           </>
+        ) : favUrl ? (
+          <>
+            <a href={favUrl} target="_blank" rel="noopener noreferrer" className="btn-primary mt-3 w-full" data-testid="favorite-link">
+              <ShoppingCart className="size-4" aria-hidden /> Abrir no {current.store.name} com a lista
+            </a>
+            <p className="mt-2 text-xs text-muted">
+              No site, entre na sua conta e toque no favorito <strong>Hestia: pôr no carrinho</strong>: ele coloca a lista inteira no carrinho de uma vez. Confira antes de pagar.
+            </p>
+            <details className="mt-2 rounded-xl bg-surface p-3 text-sm">
+              <summary className="cursor-pointer font-medium">Como instalar o favorito (uma vez só)</summary>
+              <ol className="mt-2 list-decimal space-y-1 pl-5 text-xs text-muted">
+                <li>Toque em <strong>Copiar código do favorito</strong>.</li>
+                <li>No Safari, abra qualquer site e salve nos Favoritos (botão de compartilhar → Adicionar aos Favoritos), com o nome “Hestia: pôr no carrinho”.</li>
+                <li>Abra os Favoritos, toque em <strong>Editar</strong>, escolha o favorito novo e troque o endereço pelo código copiado.</li>
+                <li>Pronto: no site do {current.store.name}, já logado, abra os Favoritos e toque nele.</li>
+              </ol>
+              <button type="button" onClick={copyFavorite} className="btn-secondary mt-3 w-full">
+                <Copy className="size-4" aria-hidden /> {copied ? "Código copiado" : "Copiar código do favorito"}
+              </button>
+              <p className="mt-2 text-xs text-muted">O favorito só roda no site do mercado, só adiciona os itens desta lista e não envia nada para o Hestia.</p>
+            </details>
+          </>
         ) : (
           <p className="mt-2 text-xs text-muted">
             O {current.store.name} não aceita receber a lista pronta. Abra cada produto, adicione no site e marque aqui o que já foi para o carrinho.
@@ -89,13 +126,13 @@ export function OnlineOrder({
                   {[productLabel(product), item.quantity != null && item.unit && quantity === 1 ? formatQty(item.quantity, item.unit) : null, product.last_price != null ? formatBRL(Number(product.last_price)) : null].filter(Boolean).join(" · ")}
                 </span>
               </span>
-              {!cartUrl && product.url && (
+              {!cartUrl && !favUrl && product.url && (
                 <a href={product.url} target="_blank" rel="noopener noreferrer" onClick={() => setOpened((s) => new Set(s).add(item.id))}
                   className="btn-ghost size-11 shrink-0 px-0" aria-label={`Abrir ${item.name} no ${current.store.name}`}>
                   <ExternalLink className="size-4" />
                 </a>
               )}
-              {!cartUrl && (
+              {!cartUrl && !favUrl && (
                 <button type="button" onClick={() => onMarkBought(item)} className={`btn-ghost size-11 shrink-0 px-0 ${done ? "text-foreground" : "text-muted"}`} aria-label={`Já pus ${item.name} no carrinho`}>
                   <Check className="size-4" />
                 </button>
