@@ -10,6 +10,7 @@ describe("leitura do link do produto", () => {
       imageUrl: "https://www.exemplo.com.br/img/lum.jpg",
       brand: "Tok",
       store: "Loja Exemplo",
+      isProduct: true,
     });
   });
   it("cai nas metatags e entende preço brasileiro", () => {

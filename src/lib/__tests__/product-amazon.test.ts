@@ -18,6 +18,7 @@ describe("link da Amazon", () => {
       imageUrl: "https://m.media-amazon.com/images/I/71J._AC_SL1500_.jpg",
       brand: "Catareia",
       store: "Amazon",
+      isProduct: true,
     });
   });
   it("encurta o link para /dp/CÓDIGO e mantém os outros links", () => {
