@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowDown, ArrowUp, Check, CloudOff, FileUp, Globe, Share2, ShoppingBasket, LineChart, ListChecks, ListPlus, MoreHorizontal, Pin, Plus, QrCode, Receipt, RefreshCw, Rows3, Wallet } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, ChevronLeft, CloudOff, FileUp, Globe, Share2, ShoppingBasket, LineChart, ListChecks, ListPlus, MoreHorizontal, Pin, Plus, QrCode, Receipt, RefreshCw, Rows3, Wallet } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { ptError } from "@/lib/errors";
 import { formatBRL, formatQty } from "@/lib/format";
@@ -49,6 +49,7 @@ import { VoiceButton } from "@/components/voice-button";
 import { spokenItems } from "@/lib/spoken";
 import { shareText, whatsappUrl } from "@/lib/share-list";
 import { ListsBar } from "./lists-bar";
+import { ListsOverview, ProductsView } from "./products-view";
 import { useLists } from "./use-lists";
 import type { ImportLine } from "@/lib/import-list";
 
@@ -65,14 +66,79 @@ function GroceryListShell() {
   const L = useLists(household.id);
   // "?lista=<id>" (ex.: vindo da receita) abre direto naquela lista
   const { lists, setActive } = L;
+  // Sempre abre em Produtos; a lista só abre quando escolhida
+  const [view, setView] = useState<"produtos" | "listas" | "lista">("produtos");
   useEffect(() => {
     const id = new URLSearchParams(window.location.search).get("lista");
-    if (id && lists.some((l) => l.id === id)) setActive(id);
+    if (id && lists.some((l) => l.id === id)) {
+      setActive(id);
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- link vindo da receita abre a lista
+      setView("lista");
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- só quando as listas chegam
   }, [lists]);
-  if (!L.active) return <div className="mx-auto max-w-5xl px-4 pt-6 md:px-6"><div className="h-40 animate-pulse rounded-[28px] bg-surface" /></div>;
-  const active = L.active;
-  return <GroceryListInner key={`${household.id}:${active.id}`} list={active} bar={<ListsBar api={{ ...L, active }} />} />;
+  const openList = useCallback(
+    (id: string) => {
+      setActive(id);
+      setView("lista");
+      window.scrollTo(0, 0);
+    },
+    [setActive],
+  );
+  const back = useCallback(() => {
+    // Tira o "?lista=" do endereço para não reabrir a lista ao recarregar
+    if (window.location.search) window.history.replaceState(null, "", window.location.pathname);
+    setView("listas");
+    window.scrollTo(0, 0);
+  }, []);
+
+  if (view === "lista" && L.active) {
+    const active = L.active;
+    return (
+      <GroceryListInner
+        key={`${household.id}:${active.id}`}
+        list={active}
+        bar={
+          <>
+            <button onClick={back} className="btn-ghost -ml-2 min-h-10 gap-1 px-2 text-sm" data-testid="back-to-lists">
+              <ChevronLeft className="size-4" aria-hidden /> Mercado
+            </button>
+            <ListsBar api={{ ...L, active }} />
+          </>
+        }
+      />
+    );
+  }
+  return (
+    <>
+      <PageHeader title="Mercado">
+        <Link href="/mercado/precos" className="btn-ghost size-11 px-0" aria-label="Preços">
+          <LineChart className="size-5" aria-hidden />
+        </Link>
+        <Link href="/mercado/gastos" className="btn-ghost size-11 px-0" aria-label="Gastos">
+          <Wallet className="size-5" aria-hidden />
+        </Link>
+      </PageHeader>
+      <div className="mx-auto max-w-5xl space-y-3 px-4 md:px-6">
+        <div role="tablist" aria-label="Mercado" className="grid grid-cols-2 gap-1 rounded-full bg-surface p-1">
+          {(["produtos", "listas"] as const).map((t) => (
+            <button
+              key={t}
+              role="tab"
+              aria-selected={view === t}
+              onClick={() => setView(t)}
+              className={`min-h-11 rounded-full text-sm font-medium ${view === t ? "bg-foreground text-background" : "text-muted"}`}
+              data-testid={`tab-${t}`}
+            >
+              {t === "produtos" ? "Produtos" : `Listas${lists.length ? ` (${lists.length})` : ""}`}
+            </button>
+          ))}
+        </div>
+        {L.error && <p role="alert" className="rounded-2xl bg-peach px-4 py-3 text-sm">{L.error}</p>}
+        {view === "produtos" ? <ProductsView api={L} onOpenList={openList} /> : <ListsOverview api={L} onOpenList={openList} />}
+      </div>
+    </>
+  );
 }
 
 function GroceryListInner({ list, bar }: { list: GroceryList; bar: React.ReactNode }) {
