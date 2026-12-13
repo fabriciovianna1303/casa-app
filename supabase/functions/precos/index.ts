@@ -11,6 +11,7 @@ import { refreshPrices, type Linked } from "../_shared/prices/collect.ts";
 import { AdapterError, type FetchLike, type StoreAdapter } from "../_shared/prices/types.ts";
 import { VTEX_STORES, vtexAdapter, vtexStoreOf } from "../_shared/prices/vtex.ts";
 import { tendaAdapter } from "../_shared/prices/tenda.ts";
+import { paoAdapter } from "../_shared/prices/paodeacucar.ts";
 import { assertCep, detectVtex, storeSite } from "../_shared/prices/detect.ts";
 import { pickCheapest, searchTerms, wantedPack } from "../_shared/prices/pick.ts";
 import { unitPrice } from "../_shared/prices/units.ts";
@@ -34,6 +35,7 @@ const adapters: Record<string, StoreAdapter> = {
   confianca: confiancaAdapter(env("CONFIANCA_BASE_URL") || undefined),
   atacadao: vtexAdapter(VTEX_STORES.atacadao, env("ATACADAO_BASE_URL") || undefined),
   tenda: tendaAdapter(env("TENDA_BASE_URL") || undefined),
+  paodeacucar: paoAdapter(env("PAO_API_URL") || undefined),
 };
 
 /** Leitores das lojas pedidas: os fixos e os das lojas VTEX cadastradas pelos Ajustes (endereço em stores.config). */

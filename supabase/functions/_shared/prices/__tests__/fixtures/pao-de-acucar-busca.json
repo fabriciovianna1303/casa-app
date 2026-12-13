@@ -1,0 +1,63 @@
+{
+ "totalPages": 1,
+ "totalProducts": 4,
+ "products": [
+  {
+   "id": 168465,
+   "sku": "4519720",
+   "name": "Arroz Parboilizado Tipo 1 TIO JOÃO Pacote 1kg",
+   "brand": "TIO JOÃO",
+   "price": 8.29,
+   "priceType": "P",
+   "variableWeight": false,
+   "stock": true,
+   "urlDetails": "https://www.paodeacucar.com/produto/168465/arroz-parboilizado-tipo-1-tio-joao-pacote-1kg",
+   "productImages": [
+    "/img/uploads/1/461/33063461.png"
+   ]
+  },
+  {
+   "id": 34982,
+   "sku": "4529484",
+   "name": "Arroz Parboilizado Tipo 1 CAMIL Pacote 1kg",
+   "brand": "CAMIL",
+   "price": 6.99,
+   "priceType": "P",
+   "variableWeight": false,
+   "stock": true,
+   "urlDetails": "https://www.paodeacucar.com/produto/34982/arroz-parboilizado-tipo-1-camil-pacote-1kg",
+   "productImages": [
+    "/img/uploads/1/623/33063623.jpg"
+   ]
+  },
+  {
+   "id": 162671,
+   "sku": "5991488",
+   "name": "Arroz Parboilizado Tipo 1 Qualitá Pacote 1kg",
+   "brand": "QUALITÁ",
+   "price": 6.99,
+   "priceType": "P",
+   "variableWeight": false,
+   "stock": true,
+   "urlDetails": "https://www.paodeacucar.com/produto/162671/arroz-parboilizado-tipo-1-qualita-pacote-1kg",
+   "productImages": [
+    "/img/uploads/1/160/33086160.png",
+    "/img/uploads/1/163/33086163.png",
+    "/img/uploads/1/162/33086162.png",
+    "/img/uploads/1/161/33086161.png"
+   ]
+  },
+  {
+   "id": 999,
+   "sku": "1",
+   "name": "Arroz Parboilizado Exemplo 5kg",
+   "brand": "EXEMPLO",
+   "price": 0,
+   "priceType": "P",
+   "variableWeight": false,
+   "stock": false,
+   "urlDetails": "https://www.paodeacucar.com/produto/999/arroz-exemplo",
+   "productImages": []
+  }
+ ]
+}
