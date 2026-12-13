@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowDown, ArrowUp, Check, CloudOff, FileUp, Globe, ShoppingBasket, LineChart, ListChecks, ListPlus, MoreHorizontal, Pin, Plus, QrCode, Receipt, RefreshCw, Rows3, Wallet } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, CloudOff, FileUp, Globe, Share2, ShoppingBasket, LineChart, ListChecks, ListPlus, MoreHorizontal, Pin, Plus, QrCode, Receipt, RefreshCw, Rows3, Wallet } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { ptError } from "@/lib/errors";
 import { formatBRL, formatQty } from "@/lib/format";
@@ -39,6 +39,9 @@ import { useAutoLink, usePrices } from "./use-prices";
 import { ImportPanel } from "./import-panel";
 import { ShoppingMode } from "./shopping-mode";
 import { OnlineOrder } from "./online-order";
+import { VoiceButton } from "@/components/voice-button";
+import { spokenItems } from "@/lib/spoken";
+import { shareText, whatsappUrl } from "@/lib/share-list";
 import { ListsBar } from "./lists-bar";
 import { useLists } from "./use-lists";
 import type { ImportLine } from "@/lib/import-list";
@@ -306,6 +309,7 @@ function GroceryListInner({ list, bar }: { list: GroceryList; bar: React.ReactNo
 
   // Autocomplete com o que a casa já comprou
   const [brand, setBrand] = useState("");
+  const [voiceMsg, setVoiceMsg] = useState("");
   const parsed = parseQuickAdd(input);
   const suggestions = useMemo(() => {
     const q = parsed.name.toLowerCase();
@@ -345,6 +349,34 @@ function GroceryListInner({ list, bar }: { list: GroceryList; bar: React.ReactNo
     const id = add(name, quantity, unit, section);
     // A marca vira a "marca preferida": a busca nas lojas já procura por ela
     if (id && marca) update(id, { preferred_brand: marca.slice(0, 60) });
+  }
+
+  /** Itens falados ("dois quilos de arroz, feijão e ovos"): cada um entra na lista com o setor de sempre. */
+  function addSpoken(text: string) {
+    const names: string[] = [];
+    for (const raw of spokenItems(text)) {
+      const p = parseQuickAdd(raw);
+      if (!p.name) continue;
+      const known = items.find((i) => i.name.toLowerCase() === p.name.toLowerCase());
+      add(p.name, p.quantity, p.unit, known?.section_id ?? guessSection(p.name, sections));
+      names.push(p.name);
+    }
+    setVoiceMsg(names.length ? `Adicionado: ${names.join(", ")}.` : "Não entendi o item. Tente de novo.");
+  }
+
+  /** Manda a lista pelo WhatsApp (ou outro app, quando o celular oferece). */
+  async function shareList() {
+    const text = shareText(list.name, groups);
+    const nav = navigator as Navigator & { share?: (d: { text: string; title?: string }) => Promise<void> };
+    if (nav.share) {
+      try {
+        await nav.share({ title: list.name, text });
+        return;
+      } catch (e) {
+        if ((e as Error).name === "AbortError") return;
+      }
+    }
+    window.open(whatsappUrl(text), "_blank", "noopener");
   }
 
   function importLines(lines: ImportLine[]) {
@@ -409,6 +441,7 @@ function GroceryListInner({ list, bar }: { list: GroceryList; bar: React.ReactNo
           <div className="absolute right-0 z-30 mt-1 w-60 overflow-hidden rounded-3xl bg-surface p-1.5 shadow-[0_8px_30px_rgba(0,0,0,0.12)]" onClick={(e) => e.currentTarget.closest("details")?.removeAttribute("open")}>
             <button onClick={() => setPanel("pick")} className="flex min-h-12 w-full items-center gap-3 rounded-2xl px-4 text-left text-sm hover:bg-surface-2"><ListPlus className="size-4" aria-hidden /> Escolher produtos</button>
             <button onClick={() => setPanel("staples")} className="flex min-h-12 w-full items-center gap-3 rounded-2xl px-4 text-left text-sm hover:bg-surface-2"><Pin className="size-4" aria-hidden /> Itens fixos</button>
+            <button onClick={shareList} className="flex min-h-12 w-full items-center gap-3 rounded-2xl px-4 text-left text-sm hover:bg-surface-2"><Share2 className="size-4" aria-hidden /> Compartilhar lista</button>
             <button onClick={() => setPanel("import")} className="flex min-h-12 w-full items-center gap-3 rounded-2xl px-4 text-left text-sm hover:bg-surface-2"><FileUp className="size-4" aria-hidden /> Importar lista</button>
             <button onClick={() => setPanel("sections")} className="flex min-h-12 w-full items-center gap-3 rounded-2xl px-4 text-left text-sm hover:bg-surface-2"><Rows3 className="size-4" aria-hidden /> Organizar setores</button>
             <button onClick={() => setPanel("purchase")} className="flex min-h-12 w-full items-center gap-3 rounded-2xl px-4 text-left text-sm hover:bg-surface-2"><Receipt className="size-4" aria-hidden /> Registrar compra</button>
@@ -534,10 +567,12 @@ function GroceryListInner({ list, bar }: { list: GroceryList; bar: React.ReactNo
                 enterKeyHint="done"
                 autoComplete="off"
               />
+              <VoiceButton onText={addSpoken} onError={setVoiceMsg} />
               <button type="submit" className="btn-primary size-12 shrink-0 px-0" aria-label="Adicionar" disabled={!parsed.name}>
                 <Plus className="size-5" />
               </button>
             </div>
+            {voiceMsg && <p role="status" className="text-sm text-muted">{voiceMsg}</p>}
             {parsed.name && (
               <div className="flex flex-wrap items-center gap-2 text-sm">
                 <select
