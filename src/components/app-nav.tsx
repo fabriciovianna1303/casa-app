@@ -8,9 +8,9 @@ import { useHousehold } from "./household-provider";
 
 export const TABS = [
   { href: "/hoje", label: "Hoje", Icon: Sun },
+  { href: "/casa", label: "Casa", Icon: Home },
   { href: "/mercado", label: "Mercado", Icon: ShoppingCart },
   { href: "/receitas", label: "Receitas", Icon: ChefHat },
-  { href: "/casa", label: "Casa", Icon: Home },
   { href: "/salem", label: "Salem", Icon: Cat },
 ] as const;
 
