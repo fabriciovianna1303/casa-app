@@ -1,5 +1,5 @@
 /* Service worker do Hestia: cache do app para abrir sem internet e push (Fase 6). */
-const VERSION = "casa-v3";
+const VERSION = "casa-v4";
 const SHELL = ["/mercado", "/manifest.webmanifest", "/icons/icon-192.png"];
 
 self.addEventListener("install", (event) => {
