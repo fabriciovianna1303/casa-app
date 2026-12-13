@@ -1,0 +1,121 @@
+// Comparativo de uma compra: o que foi pago no dia × o preço de hoje do mesmo produto (mesma marca e tamanho).
+// Código puro (sem rede): recebe as compras do cupom e as cotações salvas pela função "precos" (action "compare").
+
+export type ComparePurchase = {
+  id: string;
+  item_name: string;
+  receipt_name: string | null;
+  brand: string | null;
+  variety: string | null;
+  pack_qty: number | null;
+  pack_unit: "g" | "ml" | "un" | null;
+  /** Preço de uma embalagem (ou do kg, quando a granel). */
+  price_paid: number;
+  quantity: number | null;
+  unit: string | null;
+};
+
+export type Quote = {
+  purchase_id: string;
+  store_id: string;
+  name: string | null;
+  brand: string | null;
+  price: number | null;
+  list_price: number | null;
+  on_sale: boolean;
+  url: string | null;
+  checked_at: string;
+};
+
+export type ItemComparison = {
+  purchase: ComparePurchase;
+  qty: number;
+  paidTotal: number;
+  /** Mesmo produto hoje na loja da compra. */
+  sameStore: Quote | null;
+  /** O mais barato hoje entre as lojas da casa. */
+  cheapest: Quote | null;
+  /** Diferença do preço unitário de hoje (no mais barato) para o pago: +0,12 = 12% mais caro hoje. */
+  change: number | null;
+  /** Já buscado em alguma loja (mesmo sem achar igual). */
+  checked: boolean;
+};
+
+export type ReceiptComparison = {
+  items: ItemComparison[];
+  /** Itens achados hoje em alguma loja nas mesmas condições. */
+  found: number;
+  /** Pago por esses itens no dia (para comparar o mesmo conjunto). */
+  paidFound: number;
+  /** Os mesmos itens hoje, cada um na loja mais barata. */
+  cheapestToday: number;
+  /** Os mesmos itens hoje na loja da compra (só os achados lá). */
+  sameStore: { found: number; paid: number; today: number } | null;
+  /** Total por loja, só quando a loja tem todos os itens achados. */
+  byStore: { store_id: string; found: number; today: number; paid: number }[];
+};
+
+const r2 = (n: number) => Math.round(n * 100) / 100;
+
+/** Quantidade que multiplica o preço: embalagens, ou kg quando a granel. */
+export function qtyOf(p: ComparePurchase): number {
+  const q = Number(p.quantity);
+  return Number.isFinite(q) && q > 0 ? q : 1;
+}
+
+export function compareReceipt(purchases: ComparePurchase[], quotes: Quote[], purchaseStoreId: string | null): ReceiptComparison {
+  const byPurchase = new Map<string, Quote[]>();
+  for (const q of quotes) byPurchase.set(q.purchase_id, [...(byPurchase.get(q.purchase_id) ?? []), q]);
+
+  const items: ItemComparison[] = purchases.map((p) => {
+    const qs = byPurchase.get(p.id) ?? [];
+    const priced = qs.filter((q) => q.price != null && q.price > 0);
+    const cheapest = priced.sort((a, b) => a.price! - b.price! || a.store_id.localeCompare(b.store_id))[0] ?? null;
+    const sameStore = purchaseStoreId ? (priced.find((q) => q.store_id === purchaseStoreId) ?? null) : null;
+    const qty = qtyOf(p);
+    const paid = Number(p.price_paid);
+    return {
+      purchase: p,
+      qty,
+      paidTotal: r2(paid * qty),
+      sameStore,
+      cheapest,
+      change: cheapest && paid > 0 ? Math.round(((cheapest.price! - paid) / paid) * 1000) / 1000 : null,
+      checked: qs.length > 0,
+    };
+  });
+
+  const found = items.filter((i) => i.cheapest);
+  const inSame = items.filter((i) => i.sameStore);
+  const stores = new Map<string, { found: number; today: number; paid: number }>();
+  for (const i of items) {
+    for (const q of byPurchase.get(i.purchase.id) ?? []) {
+      if (q.price == null || q.price <= 0) continue;
+      const s = stores.get(q.store_id) ?? { found: 0, today: 0, paid: 0 };
+      s.found += 1;
+      s.today += q.price * i.qty;
+      s.paid += i.paidTotal;
+      stores.set(q.store_id, s);
+    }
+  }
+  return {
+    items,
+    found: found.length,
+    paidFound: r2(found.reduce((s, i) => s + i.paidTotal, 0)),
+    cheapestToday: r2(found.reduce((s, i) => s + i.cheapest!.price! * i.qty, 0)),
+    sameStore: purchaseStoreId
+      ? { found: inSame.length, paid: r2(inSame.reduce((s, i) => s + i.paidTotal, 0)), today: r2(inSame.reduce((s, i) => s + i.sameStore!.price! * i.qty, 0)) }
+      : null,
+    byStore: [...stores.entries()]
+      .map(([store_id, s]) => ({ store_id, found: s.found, today: r2(s.today), paid: r2(s.paid) }))
+      .sort((a, b) => b.found - a.found || a.today - b.today),
+  };
+}
+
+/** +12% / −5% / igual */
+export function changeLabel(change: number | null): string {
+  if (change == null) return "";
+  if (Math.abs(change) < 0.005) return "igual";
+  const pct = Math.round(Math.abs(change) * 100);
+  return `${change > 0 ? "+" : "−"}${pct || "<1"}%`;
+}
