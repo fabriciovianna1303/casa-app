@@ -19,6 +19,8 @@ export function ItemEditor({
   onRemove: () => void;
 }) {
   const [name, setName] = useState(item.name);
+  const [brand, setBrand] = useState(item.preferred_brand ?? "");
+  const [variety, setVariety] = useState(item.variety ?? "");
   const [quantity, setQuantity] = useState(item.quantity?.toString().replace(".", ",") ?? "");
   const [unit, setUnit] = useState(item.unit ?? "");
   const [note, setNote] = useState(item.note ?? "");
@@ -43,19 +45,48 @@ export function ItemEditor({
       className="space-y-4"
       onSubmit={(e) => {
         e.preventDefault();
-        onSave({
+        const patch: Partial<GroceryItem> = {
           name: name.trim(),
+          preferred_brand: brand.trim() || null,
+          variety: variety.trim() || null,
           quantity: parseDecimal(quantity),
           unit: unit.trim() || null,
           note: note.trim() || null,
           section_id: section || null,
           is_staple: staple,
-        });
+        };
+        // Mudou o que se procura: a escolha automática nas lojas roda de novo na próxima vez que a lista abrir
+        const searchChanged =
+          patch.name !== item.name ||
+          patch.preferred_brand !== (item.preferred_brand ?? null) ||
+          patch.variety !== (item.variety ?? null) ||
+          patch.quantity !== (item.quantity ?? null) ||
+          patch.unit !== (item.unit ?? null);
+        if (searchChanged && item.auto_price) patch.auto_checked_at = null;
+        onSave(patch);
+        // Busca de novo nas lojas já com os dados novos (espera a gravação chegar ao banco); o preço aparece sozinho
+        if (searchChanged && item.auto_price && !isTempId(item.id) && navigator.onLine) {
+          setTimeout(() => {
+            createClient()
+              .functions.invoke("precos", { body: { action: "auto", householdId: item.household_id, itemId: item.id, force: true } })
+              .catch(() => {});
+          }, 2500);
+        }
       }}
     >
       <div>
         <label htmlFor="iname" className="label">Nome</label>
-        <input id="iname" className="input" value={name} onChange={(e) => setName(e.target.value)} required />
+        <input id="iname" className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="Ex.: Arroz" required />
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        <div>
+          <label htmlFor="ibrand" className="label">Marca</label>
+          <input id="ibrand" className="input" value={brand} maxLength={60} onChange={(e) => setBrand(e.target.value)} placeholder="Ex.: Camil" autoComplete="off" />
+        </div>
+        <div>
+          <label htmlFor="ivar" className="label">Tipo</label>
+          <input id="ivar" className="input" value={variety} maxLength={40} onChange={(e) => setVariety(e.target.value)} placeholder="Ex.: parboilizado" autoComplete="off" />
+        </div>
       </div>
       <div className="grid grid-cols-2 gap-3">
         <div>
@@ -69,6 +100,9 @@ export function ItemEditor({
             {["un", "kg", "g", "L", "ml", "pct", "cx", "dz", "lata", "maço", "bandeja"].map((u) => <option key={u} value={u} />)}
           </datalist>
         </div>
+        <p className="col-span-2 -mt-1 text-xs text-muted">
+          Marca e tipo entram na busca nas lojas. Com kg, g, L ou ml, o app procura embalagens desse tamanho (ex.: 5 kg).
+        </p>
       </div>
       <div>
         <label htmlFor="is" className="label">Setor</label>

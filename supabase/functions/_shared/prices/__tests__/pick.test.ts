@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { brandAndSize, matchesQuery, pickCheapest, wantedPack } from "../pick.ts";
+import { brandAndSize, matchesQuery, pickCheapest, searchTerms, wantedPack } from "../pick.ts";
 import type { Candidate } from "../types.ts";
 
 const c = (name: string, price: number | null, brand: string | null = null, available = true): Candidate => ({
@@ -54,5 +54,26 @@ describe("escolha automática pelo menor preço", () => {
     expect(p.candidate.name).toBe("Banana Nanica");
     expect(brandAndSize(null, { qty: 395, unit: "g" })).toBe("395 g");
     expect(brandAndSize("Ypê", { qty: 500, unit: "ml" })).toBe("Ypê · 500 ml");
+  });
+});
+
+describe("busca com marca e tipo", () => {
+  it("junta nome, tipo e marca sem repetir palavras", () => {
+    expect(searchTerms("Arroz", "parboilizado")).toBe("Arroz parboilizado");
+    expect(searchTerms("Arroz parboilizado", "Parboilizado")).toBe("Arroz parboilizado");
+    expect(searchTerms("Lustra-móveis", null)).toBe("Lustra-móveis");
+    expect(searchTerms("Lustra-móveis lavanda", "Poliflor")).toBe("Lustra-móveis lavanda Poliflor");
+  });
+  it("o tipo vira exigência: só entram produtos daquele tipo", () => {
+    const lista = [
+      c("Arroz Branco Camil Tipo 1 5kg", 27.9, "Camil"),
+      c("Arroz Parboilizado Camil 5kg", 29.9, "Camil"),
+      c("Arroz Parboilizado Tio João 5kg", 31.5, "Tio João"),
+      c("Arroz Integral Camil 1kg", 8.9, "Camil"),
+    ];
+    const q = searchTerms("Arroz", "parboilizado");
+    expect(pickCheapest(lista, { query: q })?.candidate.name).toBe("Arroz Parboilizado Camil 5kg");
+    expect(pickCheapest(lista, { query: q, preferredBrand: "Tio João" })?.candidate.name).toBe("Arroz Parboilizado Tio João 5kg");
+    expect(pickCheapest(lista, { query: searchTerms("Arroz", "integral"), preferredBrand: "Tio João" })).toBeNull();
   });
 });

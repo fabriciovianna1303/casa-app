@@ -43,6 +43,16 @@ export function matchesQuery(name: string, query: string): boolean {
 const norm = (s: string) => s.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase().trim();
 const hasBrand = (c: Candidate, b: string) => !!b.trim() && norm(`${c.brand ?? ""} ${c.name}`).includes(norm(b));
 
+/** Junta nome e um complemento (tipo ou marca) sem repetir palavra que já está no nome: "Arroz" + "parboilizado". */
+export function searchTerms(base: string, extra: string | null | undefined): string {
+  const b = base.trim();
+  const e = extra?.trim();
+  if (!e) return b.slice(0, 80);
+  const have = new Set(words(b));
+  const add = e.split(/\s+/).filter((w) => !words(w).every((x) => have.has(x)) || !words(w).length);
+  return [b, ...add].join(" ").replace(/\s+/g, " ").slice(0, 80);
+}
+
 /** Pack do item da lista ("5", "kg") → { 5000, g }. */
 export function wantedPack(quantity: number | null | undefined, unit: string | null | undefined): Pack | null {
   if (!quantity || !unit) return null;
