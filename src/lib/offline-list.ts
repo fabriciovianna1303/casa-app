@@ -212,7 +212,7 @@ export function saveQueue(hh: string, queue: ListOp[]) {
 export function clearLocalData() {
   try {
     for (const key of Object.keys(localStorage)) {
-      if (key.startsWith("casa:lista:") || key.startsWith("casa:fila:") || key.startsWith("casa:casas:")) localStorage.removeItem(key);
+      if (key.startsWith("casa:lista:") || key.startsWith("casa:fila:") || key.startsWith("casa:casas:") || key.startsWith("casa:tela:")) localStorage.removeItem(key);
     }
   } catch {}
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowDown, ArrowUp, Check, CloudOff, FileUp, Globe, Share2, ShoppingBasket, LineChart, ListChecks, ListPlus, MoreHorizontal, Pin, Plus, QrCode, Receipt, RefreshCw, Rows3, Wallet } from "lucide-react";
@@ -35,11 +36,15 @@ import { ItemEditor } from "./item-editor";
 import { StaplesPicker } from "./staples-picker";
 import { ProductPicker } from "./product-picker";
 import { SectionsEditor } from "./sections-editor";
-import { PurchaseRecorder } from "./purchase-recorder";
+
 import { useAutoLink, usePrices } from "./use-prices";
-import { ImportPanel } from "./import-panel";
-import { ShoppingMode } from "./shopping-mode";
-import { OnlineOrder } from "./online-order";
+const OnlineOrder = dynamic(() => import("./online-order").then((m) => m.OnlineOrder), { ssr: false });
+const ShoppingMode = dynamic(() => import("./shopping-mode").then((m) => m.ShoppingMode), { ssr: false });
+const ImportPanel = dynamic(() => import("./import-panel").then((m) => m.ImportPanel), { ssr: false });
+const PurchaseRecorder = dynamic(() => import("./purchase-recorder").then((m) => m.PurchaseRecorder), { ssr: false });
+
+
+
 import { VoiceButton } from "@/components/voice-button";
 import { spokenItems } from "@/lib/spoken";
 import { shareText, whatsappUrl } from "@/lib/share-list";
@@ -117,10 +122,10 @@ function GroceryListInner({ list, bar }: { list: GroceryList; bar: React.ReactNo
   }, [household.id, list.id, scope]);
 
   // Vínculo automático com o menor preço por kg/L em cada supermercado da casa
+  // Os itens do catálogo já chegam pelo tempo real: recarrega só os preços
   const afterAutoLink = useCallback(() => {
     reloadPrices();
-    load();
-  }, [reloadPrices, load]);
+  }, [reloadPrices]);
   useAutoLink(household.id, items, online && !loading && pending === 0, afterAutoLink);
 
   /** Envia a fila de mudanças feitas sem internet. */
@@ -272,7 +277,7 @@ function GroceryListInner({ list, bar }: { list: GroceryList; bar: React.ReactNo
     load();
     const supabase = createClient();
     const channel = supabase
-      .channel(`grocery:${household.id}`)
+      .channel(`grocery:${household.id}:${Math.random().toString(36).slice(2, 8)}`)
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "grocery_items", filter: `household_id=eq.${household.id}` },

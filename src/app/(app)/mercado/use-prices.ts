@@ -69,11 +69,17 @@ export function usePrices(householdId: string) {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- busca assíncrona no Supabase
     load();
     const supabase = createClient();
+    // A escolha automática grava vários produtos seguidos: junta os avisos e recarrega uma vez só
+    let timer: ReturnType<typeof setTimeout> | null = null;
     const channel = supabase
-      .channel(`prices:${householdId}`)
-      .on("postgres_changes", { event: "*", schema: "public", table: "store_products", filter: `household_id=eq.${householdId}` }, () => load())
+      .channel(`prices:${householdId}:${Math.random().toString(36).slice(2, 8)}`)
+      .on("postgres_changes", { event: "*", schema: "public", table: "store_products", filter: `household_id=eq.${householdId}` }, () => {
+        if (timer) clearTimeout(timer);
+        timer = setTimeout(load, 800);
+      })
       .subscribe();
     return () => {
+      if (timer) clearTimeout(timer);
       supabase.removeChannel(channel);
     };
   }, [householdId, load]);
@@ -97,20 +103,36 @@ export function useAutoLink(householdId: string, items: { id: string; auto_price
 
   useEffect(() => {
     if (!enabled || running.current) return;
-    const fresh = key ? key.split(",").filter((id) => !tried.current.has(id)) : [];
-    if (!first.current && !fresh.length) return;
+    const fresh = key ? key.split(",").filter((id) => !tried.current.has(id) && !id.startsWith("tmp")) : [];
+    // Rodada geral (todos os itens pendentes) no máximo a cada 6 h por aparelho; itens novos vão um a um, na hora
+    const stamp = `casa:autolink:${householdId}`;
+    const lastRound = Number(typeof localStorage !== "undefined" ? localStorage.getItem(stamp) ?? 0 : 0);
+    const roundDue = first.current && Date.now() - lastRound > 6 * 60 * 60 * 1000;
+    first.current = false;
+    if (!fresh.length && !roundDue) return;
     const t = setTimeout(async () => {
       running.current = true;
-      first.current = false;
       for (const id of fresh) tried.current.add(id);
       const supabase = createClient();
+      let changed = false;
       try {
-        for (let round = 0; round < 8; round++) {
-          const { data, error } = await supabase.functions.invoke("precos", { body: { action: "auto", householdId } });
-          if (error || !data) break;
-          if (data.results?.length) onDone();
-          if (!data.pending) break;
+        // Só os itens novos: o preço deles aparece sem esperar o lote da casa inteira
+        for (const id of fresh.slice(0, 10)) {
+          const { data, error } = await supabase.functions.invoke("precos", { body: { action: "auto", householdId, itemId: id } });
+          if (!error && data?.results?.length) changed = true;
         }
+        if (roundDue) {
+          try {
+            localStorage.setItem(stamp, String(Date.now()));
+          } catch {}
+          for (let round = 0; round < 8; round++) {
+            const { data, error } = await supabase.functions.invoke("precos", { body: { action: "auto", householdId } });
+            if (error || !data) break;
+            if (data.results?.length) changed = true;
+            if (!data.pending) break;
+          }
+        }
+        if (changed) onDone();
       } finally {
         running.current = false;
       }

@@ -80,7 +80,7 @@ function Inner() {
     load();
     const supabase = createClient();
     const ch = supabase
-      .channel(`alerts:${household.id}`)
+      .channel(`alerts:${household.id}:${Math.random().toString(36).slice(2, 8)}`)
       .on("postgres_changes", { event: "*", schema: "public", table: "alerts", filter: `household_id=eq.${household.id}` }, () => load())
       .subscribe();
     return () => {

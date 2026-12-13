@@ -85,7 +85,7 @@ function PetViewInner() {
     loadPet(activeId);
     const supabase = createClient();
     const channel = supabase
-      .channel(`pet:${activeId}`)
+      .channel(`pet:${activeId}:${Math.random().toString(36).slice(2, 8)}`)
       .on("postgres_changes", { event: "*", schema: "public", table: "pet_events", filter: `household_id=eq.${household.id}` }, () => loadPet(activeId))
       .subscribe();
     return () => {
