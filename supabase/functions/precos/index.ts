@@ -9,7 +9,7 @@ import { confiancaAdapter } from "../_shared/prices/confianca.ts";
 import { refreshPrices, type Linked } from "../_shared/prices/collect.ts";
 import { AdapterError, type FetchLike, type StoreAdapter } from "../_shared/prices/types.ts";
 import { VTEX_STORES, vtexAdapter } from "../_shared/prices/vtex.ts";
-import { pickCheapest, wantedPack } from "../_shared/prices/pick.ts";
+import { pickCheapest, searchTerms, wantedPack } from "../_shared/prices/pick.ts";
 import { unitPrice } from "../_shared/prices/units.ts";
 
 const env = (k: string) => Deno.env.get(k) ?? "";
@@ -201,6 +201,7 @@ type AutoItem = {
   quantity: number | null;
   unit: string | null;
   preferred_brand: string | null;
+  variety: string | null;
   accepted_brands: string[] | null;
   auto_checked_at: string | null;
   monitored: boolean;
@@ -212,7 +213,7 @@ const AUTO_GAP_ITEM_MS = 10 * 60 * 1000;
 async function auto(db: Rest, householdId: string, itemId: string | null, force: boolean) {
   if (itemId && !/^[0-9a-f-]{36}$/i.test(itemId)) return json({ error: "Item inválido" }, 400);
   const items = await db.get<AutoItem[]>(
-    `/rest/v1/grocery_items?select=id,name,price_query,quantity,unit,preferred_brand,accepted_brands,auto_checked_at,monitored&household_id=eq.${householdId}&auto_price=is.true${itemId ? `&id=eq.${itemId}` : ""}&order=on_list.desc,auto_checked_at.asc.nullsfirst&limit=${itemId ? 1 : 60}`,
+    `/rest/v1/grocery_items?select=id,name,price_query,quantity,unit,preferred_brand,variety,accepted_brands,auto_checked_at,monitored&household_id=eq.${householdId}&auto_price=is.true${itemId ? `&id=eq.${itemId}` : ""}&order=on_list.desc,auto_checked_at.asc.nullsfirst&limit=${itemId ? 1 : 60}`,
   );
   const now = Date.now();
   const gap = itemId ? AUTO_GAP_ITEM_MS : AUTO_GAP_MS;
@@ -227,7 +228,11 @@ async function auto(db: Rest, householdId: string, itemId: string | null, force:
   const results: { itemId: string; storeId: string; status: "picked" | "same" | "none" | "error"; name?: string; error?: string }[] = [];
   const nowIso = new Date().toISOString();
   for (const item of due) {
-    const query = (item.price_query?.trim() || item.name).slice(0, 80);
+    const base = (item.price_query?.trim() || item.name).slice(0, 80);
+    // O produto tem de ter nome + tipo (ex.: "arroz parboilizado"); a marca filtra depois, entre as aceitas
+    const query = searchTerms(base, item.variety);
+    // Na loja, procura primeiro com tipo e marca (resultados mais certeiros); sem nada, só pelo nome + tipo
+    const tries = [...new Set([searchTerms(query, item.preferred_brand), query])];
     // Loja onde a pessoa vinculou um produto à mão: a escolha dela fica, o automático não mexe
     const manualStores = new Set(
       (await db.get<{ store_id: string }[]>(`/rest/v1/store_products?select=store_id&item_id=eq.${item.id}&auto=is.false`)).map((m) => m.store_id),
@@ -242,14 +247,18 @@ async function auto(db: Rest, householdId: string, itemId: string | null, force:
     for (const st of stores) {
       if (manualStores.has(st.store_id)) continue;
       try {
-        const found = await adapters[st.store_id].search(query, st.location!, fetchWithTimeout);
-        const pick = pickCheapest(found, {
-          query,
-          preferredBrand: item.preferred_brand,
-          acceptedBrands: item.accepted_brands ?? [],
-          wanted,
-          by: "unit",
-        });
+        let pick = null;
+        for (const terms of tries) {
+          const found = await adapters[st.store_id].search(terms, st.location!, fetchWithTimeout);
+          pick = pickCheapest(found, {
+            query,
+            preferredBrand: item.preferred_brand,
+            acceptedBrands: item.accepted_brands ?? [],
+            wanted,
+            by: "unit",
+          });
+          if (pick) break;
+        }
         const mine = current.filter((c) => c.store_id === st.store_id);
         if (!pick) {
           for (const old of mine) await db.del(`/rest/v1/store_products?id=eq.${old.id}`);

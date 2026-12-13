@@ -100,6 +100,8 @@ export type GroceryItem = {
   updated_at: string;
   monitored?: boolean;
   preferred_brand?: string | null;
+  /** Tipo do produto (ex.: parboilizado, integral): entra na busca nas lojas. */
+  variety?: string | null;
   accepted_brands?: string[];
   auto_price?: boolean;
   price_query?: string | null;

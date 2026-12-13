@@ -44,7 +44,8 @@ export function PricePanel({ item, last }: { item: GroceryItem; last: LastPurcha
   const [products, setProducts] = useState<StoreProduct[]>([]);
   const [snaps, setSnaps] = useState<PriceSnapshot[]>([]);
   const [monitored, setMonitored] = useState(!!item.monitored);
-  const [preferred, setPreferred] = useState(item.preferred_brand ?? "");
+  // A marca vem do formulário do item (campo Marca)
+  const preferred = item.preferred_brand ?? "";
   const [accepted, setAccepted] = useState((item.accepted_brands ?? []).join(", "));
   const [autoPrice, setAutoPrice] = useState(item.auto_price !== false);
   const [query, setQuery] = useState(item.price_query ?? "");
@@ -177,23 +178,22 @@ export function PricePanel({ item, last }: { item: GroceryItem; last: LastPurcha
   const acceptedList = accepted.split(",").map((s) => s.trim()).filter(Boolean);
 
   // O que está gravado (muda depois de salvar, sem esperar o item voltar do servidor)
-  const [saved, setSaved] = useState({ preferred: item.preferred_brand ?? null, accepted: (item.accepted_brands ?? []).join(","), query: item.price_query ?? null });
+  const [saved, setSaved] = useState({ accepted: (item.accepted_brands ?? []).join(","), query: item.price_query ?? null });
   const [savedMsg, setSavedMsg] = useState("");
   const draft = {
-    preferred: preferred.trim() || null,
     accepted: acceptedList.join(","),
     query: query.trim().length >= 2 ? query.trim() : null,
   };
-  const dirty = draft.preferred !== saved.preferred || draft.accepted !== saved.accepted || (autoPrice && draft.query !== saved.query);
+  const dirty = draft.accepted !== saved.accepted || (autoPrice && draft.query !== saved.query);
 
   /** Grava marcas e o termo de busca de uma vez; com o vínculo automático ligado, procura de novo nas lojas. */
   async function saveFields() {
     if (!dirty || refreshing) return;
     setSavedMsg("");
-    const patch: Partial<GroceryItem> = { preferred_brand: draft.preferred, accepted_brands: acceptedList };
+    const patch: Partial<GroceryItem> = { accepted_brands: acceptedList };
     if (autoPrice) patch.price_query = draft.query;
     if (!(await saveMonitoring(patch))) return;
-    setSaved({ preferred: draft.preferred, accepted: draft.accepted, query: autoPrice ? draft.query : saved.query });
+    setSaved({ accepted: draft.accepted, query: autoPrice ? draft.query : saved.query });
     setSavedMsg("Salvo.");
     if (autoRef.current) await runAuto(true);
   }
@@ -226,29 +226,17 @@ export function PricePanel({ item, last }: { item: GroceryItem; last: LastPurcha
       </label>
 
       {monitored && (
-        <div className="grid grid-cols-2 gap-2 px-1">
-          <div>
-            <label htmlFor="pbrand" className="label">Marca preferida</label>
-            <input
-              id="pbrand"
-              className="input"
-              placeholder="Ex.: Tio João"
-              value={preferred}
-              onChange={(e) => setPreferred(e.target.value)}
-              onKeyDown={onEnter}
-            />
-          </div>
-          <div>
-            <label htmlFor="pacc" className="label">Similares aceitas</label>
-            <input
-              id="pacc"
-              className="input"
-              placeholder="Ex.: Camil, Prato Fino"
-              value={accepted}
-              onChange={(e) => setAccepted(e.target.value)}
-              onKeyDown={onEnter}
-            />
-          </div>
+        <div className="px-1">
+          <label htmlFor="pacc" className="label">Outras marcas aceitas</label>
+          <input
+            id="pacc"
+            className="input"
+            placeholder="Ex.: Camil, Prato Fino"
+            value={accepted}
+            onChange={(e) => setAccepted(e.target.value)}
+            onKeyDown={onEnter}
+          />
+          <p className="mt-1 text-xs text-muted">Sem a marca do item na loja, o app aceita uma destas.</p>
         </div>
       )}
 
@@ -463,7 +451,7 @@ function ProductSearch({
   onCancel: () => void;
   onLinked: () => void;
 }) {
-  const [q, setQ] = useState([item.name, preferred].filter(Boolean).join(" "));
+  const [q, setQ] = useState([item.price_query?.trim() || item.name, item.variety, preferred].filter(Boolean).join(" "));
   const [results, setResults] = useState<PriceCandidate[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
