@@ -138,6 +138,10 @@ export type HomeItem = {
   store_name?: string | null;
   /** Marca (ex.: Brastemp); o nome guarda o modelo. */
   brand?: string | null;
+  /** Conferência diária do preço no link: quando, o preço anterior (se mudou) e o motivo quando não leu. */
+  price_checked_at?: string | null;
+  previous_price?: number | null;
+  price_error?: string | null;
   /** Quando o preço foi lido no link da loja. */
   price_read_at?: string | null;
   updated_at: string;
@@ -242,7 +246,7 @@ export type RecipeIngredient = {
   note: string | null;
 };
 
-export type AlertKind = "price_down" | "price_up" | "basket_down" | "basket_up" | "pet_due" | "pet_overdue";
+export type AlertKind = "price_down" | "price_up" | "basket_down" | "basket_up" | "pet_due" | "pet_overdue" | "home_price_down";
 export type Alert = {
   id: string;
   household_id: string;

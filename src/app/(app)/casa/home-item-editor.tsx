@@ -177,6 +177,10 @@ export function HomeItemEditor({
           <input id="hprice" className="input pl-11" inputMode="decimal" placeholder="0,00" value={price} onChange={(e) => { setPrice(e.target.value); setReadAt(null); }} />
         </div>
         {readAt && <p className="mt-1.5 text-xs text-muted" data-testid="price-read-at">Preço lido no link em {formatDateTime(readAt)}{storeName ? ` · ${storeName}` : ""}</p>}
+        {item?.previous_price != null && item.estimated_price != null && Number(item.previous_price) !== Number(item.estimated_price) && (
+          <p className="mt-1 text-xs text-muted">Preço anterior: {Number(item.previous_price).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}</p>
+        )}
+        {item?.store_url && <p className="mt-1 text-xs text-muted">O app confere este preço no link uma vez por dia e avisa quando baixar.{item.price_error ? ` Última tentativa: ${item.price_error}` : ""}</p>}
       </div>
       <AttachmentField householdId={householdId} folder="casa" value={photo} onChange={setPhoto} label="Foto" accept="image/*" />
       <div>
