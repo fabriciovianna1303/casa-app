@@ -1,9 +1,25 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef } from "react";
 import { X } from "lucide-react";
 
 const DISCARD = "Descartar o que você digitou?";
+
+/**
+ * Partes do painel com botão Salvar próprio (marcadas com data-sheet-own) avisam aqui se têm algo não salvo,
+ * em vez de qualquer digitação nelas contar como "não salvo" até o painel fechar.
+ */
+const SheetDirty = createContext<((key: string, dirty: boolean) => void) | null>(null);
+
+export function useSheetDirty(key: string, dirty: boolean) {
+  const set = useContext(SheetDirty);
+  useEffect(() => {
+    set?.(key, dirty);
+    return () => set?.(key, false);
+  }, [set, key, dirty]);
+}
+
+const fromOwnSave = (e: React.SyntheticEvent) => e.target instanceof Element && !!e.target.closest("[data-sheet-own]");
 
 /** Painel que sobe de baixo no celular e vira diálogo central no computador.
  *  Se a pessoa já digitou algo, tocar fora, Esc ou X perguntam antes de descartar. */
@@ -19,14 +35,19 @@ export function Sheet({
   children: React.ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
-  const dirty = useRef(false);
+  const typed = useRef(false);
+  const parts = useRef(new Map<string, boolean>());
+  const dirty = { get current() { return typed.current || [...parts.current.values()].some(Boolean); } };
+  const setPart = useCallback((key: string, v: boolean) => {
+    parts.current.set(key, v);
+  }, []);
   // O toque só fecha se começou E terminou no fundo (selecionar texto e soltar fora não conta)
   const pressedBackdrop = useRef(false);
 
   useEffect(() => {
     const d = ref.current;
     if (!d) return;
-    dirty.current = false;
+    typed.current = false;
     if (open && !d.open) d.showModal();
     if (!open && d.open) d.close();
   }, [open]);
@@ -44,8 +65,8 @@ export function Sheet({
         // Esc: com texto digitado, pede confirmação
         if (dirty.current && !window.confirm(DISCARD)) e.preventDefault();
       }}
-      onInput={() => (dirty.current = true)}
-      onChange={() => (dirty.current = true)}
+      onInput={(e) => !fromOwnSave(e) && (typed.current = true)}
+      onChange={(e) => !fromOwnSave(e) && (typed.current = true)}
       onMouseDown={(e) => (pressedBackdrop.current = e.target === ref.current)}
       onClick={(e) => {
         if (e.target === ref.current && pressedBackdrop.current) askClose();
@@ -61,7 +82,9 @@ export function Sheet({
             <X className="size-5" />
           </button>
         </div>
-        <div className="px-5 pt-2 pb-5">{open && children}</div>
+        <div className="px-5 pt-2 pb-5">
+          <SheetDirty.Provider value={setPart}>{open && children}</SheetDirty.Provider>
+        </div>
       </div>
     </dialog>
   );

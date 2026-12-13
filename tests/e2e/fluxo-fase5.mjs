@@ -71,7 +71,7 @@ await p.getByRole("button", { name: "Editar Leite integral" }).click();
 await p.getByRole("checkbox", { name: /Monitorar preço/ }).check();
 await p.getByLabel("Marca preferida").fill("Jussara");
 await p.getByLabel("Similares aceitas").fill("Italac, Parmalat");
-await p.getByLabel("Similares aceitas").blur();
+await p.getByRole("button", { name: /^Salvar/ }).click();
 
 // Confiança: vincula a marca preferida
 const conf = p.getByTestId("store-confianca");
