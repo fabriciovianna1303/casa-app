@@ -5,7 +5,7 @@ import { Check, ExternalLink, ShoppingCart } from "lucide-react";
 import { formatBRL, formatQty } from "@/lib/format";
 import { orderFor } from "@/lib/online-order";
 import { productLabel } from "@/lib/prices";
-import { VTEX_STORES, vtexCartUrl } from "../../../../supabase/functions/_shared/prices/cart-link";
+import { vtexCartUrl, vtexStoreOf } from "../../../../supabase/functions/_shared/prices/cart-link";
 import type { GroceryItem, Store } from "@/lib/types";
 import type { ItemPrices } from "./use-prices";
 
@@ -41,7 +41,7 @@ export function OnlineOrder({
   if (!current) {
     return <p className="text-sm text-muted">Nenhum item da lista tem produto ligado a um supermercado ainda. Abra um item e ligue o produto em “Preços nas lojas”.</p>;
   }
-  const vtex = VTEX_STORES[current.id];
+  const vtex = vtexStoreOf(current.store);
   const cartUrl = vtex ? vtexCartUrl(vtex, current.lines.map((l) => ({ externalId: l.product.external_id, quantity: l.quantity }))) : null;
 
   return (

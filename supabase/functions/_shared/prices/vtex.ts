@@ -4,7 +4,7 @@
 import { parsePack } from "./units.ts";
 import { AdapterError, USER_AGENT, type Candidate, type FetchLike, type PriceResult, type ProductRef, type StoreAdapter } from "./types.ts";
 import { splitRef, type VtexStore } from "./cart-link.ts";
-export { splitRef, VTEX_STORES, vtexCartUrl, type VtexStore } from "./cart-link.ts";
+export { splitRef, VTEX_STORES, vtexCartUrl, vtexStoreOf, type VtexStore } from "./cart-link.ts";
 
 /** "18035-000" → "18035000"; null se não for um CEP. */
 export function cleanCep(location: string): string | null {
@@ -63,8 +63,10 @@ export function vtexAdapter(store: VtexStore, base = store.base): StoreAdapter {
     if (hit) return hit;
     const res = await fetchFn(`${base}/api/checkout/pub/regions?country=BRA&postalCode=${cep}`, { headers: { "User-Agent": USER_AGENT, Accept: "application/json" } });
     if (!res.ok) throw new AdapterError(`${store.name} respondeu ${res.status}`, res.status);
-    const id = (JSON.parse(await res.text()) as { id?: string }[])[0]?.id;
-    if (!id) throw new AdapterError(`${store.name} não entrega nesse CEP`);
+    const region = (JSON.parse(await res.text()) as { id?: string; sellers?: unknown[] }[])[0];
+    const id = region?.id;
+    // Região sem nenhuma loja: o site não entrega nesse CEP
+    if (!id || (Array.isArray(region.sellers) && region.sellers.length === 0)) throw new AdapterError(`${store.name} não entrega nesse CEP`);
     regions.set(cep, id);
     return id;
   }

@@ -27,7 +27,12 @@ export function StorePicker({
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState("");
   const [request, setRequest] = useState("");
+  const [addUrl, setAddUrl] = useState("");
+  const [addName, setAddName] = useState("");
+  const [adding, setAdding] = useState(false);
+  const [addMsg, setAddMsg] = useState("");
 
+  const [reloadKey, setReloadKey] = useState(0);
   useEffect(() => {
     const supabase = createClient();
     Promise.all([
@@ -39,12 +44,50 @@ export function StorePicker({
       setLocations(Object.fromEntries((hs.data ?? []).filter((r) => r.location).map((r) => [r.store_id as string, r.location as string])));
       setLoading(false);
     });
-  }, [householdId]);
+  }, [householdId, reloadKey]);
+
+  /** Cola o link do site: loja VTEX entra na hora; outra plataforma vira pedido com o link. */
+  async function addStore() {
+    if (!addUrl.trim() || adding) return;
+    setAdding(true);
+    setAddMsg("");
+    const { data, error } = await createClient().functions.invoke("precos", {
+      body: { action: "add_store", householdId, url: addUrl.trim(), name: addName.trim() },
+    });
+    setAdding(false);
+    if (error) {
+      let m = "Não deu para testar o site agora.";
+      const ctx = (error as { context?: Response }).context;
+      if (ctx && typeof ctx.json === "function") {
+        try {
+          const j = await ctx.json();
+          if (j?.error) m = j.error;
+        } catch {}
+      }
+      return setAddMsg(m);
+    }
+    if (data?.status === "added") {
+      setAddMsg(
+        data.delivers
+          ? `${data.name} entrou nos seus supermercados, com o CEP da casa. Os preços aparecem nos itens com “Vincular sozinho”.`
+          : `${data.name} entrou, mas o site diz que não entrega no CEP da casa. Troque o CEP abaixo se quiser ver os preços de outra região.`,
+      );
+      setAddUrl("");
+      setAddName("");
+      setReloadKey((k) => k + 1);
+      onSaved?.();
+    } else {
+      setAddMsg(`O site do ${data?.name ?? "supermercado"} usa um sistema que o app ainda não lê. O pedido ficou registrado com o link.`);
+      setAddUrl("");
+      setAddName("");
+    }
+  }
 
   const norm = (s: string) => s.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase().trim();
   // Loja que atende pelo CEP (VTEX) vale para qualquer cidade
   const byCep = (s: Store) => s.platform === "vtex";
-  const inCity = (s: Store) => byCep(s) || !city || s.cities.some((c) => norm(c) === norm(city));
+  // Lojas que atendem pelo CEP ou com preço único do site valem para qualquer cidade
+  const inCity = (s: Store) => byCep(s) || s.cities.some((c) => c.startsWith("Todo")) || !city || s.cities.some((c) => norm(c) === norm(city));
   const onlyDigits = (v: string) => v.replace(/\D/g, "").slice(0, 8);
   const local = stores.filter(inCity);
   const others = stores.filter((s) => !inCity(s));
@@ -189,6 +232,22 @@ export function StorePicker({
         </button>
       ) : (
         <p className="text-xs text-muted">Só o dono da casa muda os supermercados.</p>
+      )}
+      {canEdit && (
+        <div className="space-y-2 rounded-2xl border border-border p-3">
+          <p className="font-medium">Adicionar supermercado</p>
+          <p className="text-xs text-muted">
+            Cole o link do site da loja. Se o app já souber ler esse tipo de site, ela entra na hora, com o CEP da casa; se não, fica registrada como pedido.
+          </p>
+          <input className="input" inputMode="url" placeholder="https://www.site-do-mercado.com.br" value={addUrl} onChange={(e) => setAddUrl(e.target.value)} aria-label="Link do site do supermercado" />
+          <div className="flex gap-2">
+            <input className="input" placeholder="Nome (opcional)" maxLength={40} value={addName} onChange={(e) => setAddName(e.target.value)} aria-label="Nome do supermercado" />
+            <button type="button" onClick={addStore} disabled={adding || !addUrl.trim()} className="btn-primary shrink-0">
+              {adding ? "Testando…" : "Adicionar"}
+            </button>
+          </div>
+          {addMsg && <p role="status" className="text-sm text-muted">{addMsg}</p>}
+        </div>
       )}
       <div className="flex gap-2">
         <input
