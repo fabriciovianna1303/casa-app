@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowDown, ArrowUp, Check, CloudOff, FileUp, ShoppingBasket, LineChart, ListChecks, ListPlus, MoreHorizontal, Pin, Plus, QrCode, Receipt, RefreshCw, Rows3, Wallet } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, CloudOff, FileUp, Globe, ShoppingBasket, LineChart, ListChecks, ListPlus, MoreHorizontal, Pin, Plus, QrCode, Receipt, RefreshCw, Rows3, Wallet } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { ptError } from "@/lib/errors";
 import { formatBRL, formatQty } from "@/lib/format";
@@ -38,11 +38,12 @@ import { PurchaseRecorder } from "./purchase-recorder";
 import { useAutoLink, usePrices } from "./use-prices";
 import { ImportPanel } from "./import-panel";
 import { ShoppingMode } from "./shopping-mode";
+import { OnlineOrder } from "./online-order";
 import { ListsBar } from "./lists-bar";
 import { useLists } from "./use-lists";
 import type { ImportLine } from "@/lib/import-list";
 
-type Panel = null | "pick" | "staples" | "sections" | "purchase" | "nfce" | "import" | { edit: GroceryItem };
+type Panel = null | "pick" | "staples" | "sections" | "purchase" | "nfce" | "import" | "online" | { edit: GroceryItem };
 
 export function GroceryListView() {
   const { household } = useHousehold();
@@ -447,6 +448,9 @@ function GroceryListInner({ list, bar }: { list: GroceryList; bar: React.ReactNo
                   <button type="button" onClick={() => setShopping(true)} className="btn-primary min-h-10 px-4 text-sm" data-testid="open-shopping">
                     <ShoppingBasket className="size-4" aria-hidden /> Ir ao mercado
                   </button>
+                  <button type="button" onClick={() => setPanel("online")} className="btn min-h-10 bg-surface px-4 text-sm" data-testid="open-online">
+                    <Globe className="size-4" aria-hidden /> Comprar online
+                  </button>
                 </div>
               </div>
               <p className="text-xs text-foreground/70">
@@ -751,6 +755,9 @@ function GroceryListInner({ list, bar }: { list: GroceryList; bar: React.ReactNo
             onRemove={() => { removeFromList(panel.edit); setPanel(null); }}
           />
         )}
+      </Sheet>
+      <Sheet open={panel === "online"} title="Comprar online" onClose={() => setPanel(null)}>
+        <OnlineOrder items={items} prices={prices} stores={storeMap} onMarkBought={(item) => !item.checked && toggle(item)} />
       </Sheet>
       <Sheet open={panel === "pick"} title="Escolher produtos" onClose={() => setPanel(null)}>
         <ProductPicker

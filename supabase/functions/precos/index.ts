@@ -8,6 +8,7 @@ import { tausteAdapter } from "../_shared/prices/tauste.ts";
 import { confiancaAdapter } from "../_shared/prices/confianca.ts";
 import { refreshPrices, type Linked } from "../_shared/prices/collect.ts";
 import { AdapterError, type FetchLike, type StoreAdapter } from "../_shared/prices/types.ts";
+import { VTEX_STORES, vtexAdapter } from "../_shared/prices/vtex.ts";
 import { pickCheapest, searchTerms, wantedPack } from "../_shared/prices/pick.ts";
 import { unitPrice } from "../_shared/prices/units.ts";
 
@@ -28,6 +29,7 @@ const SERVICE_KEY = key("SUPABASE_SERVICE_ROLE_KEY", "SUPABASE_SECRET_KEYS");
 const adapters: Record<string, StoreAdapter> = {
   tauste: tausteAdapter(env("TAUSTE_BASE_URL") || undefined),
   confianca: confiancaAdapter(env("CONFIANCA_BASE_URL") || undefined),
+  atacadao: vtexAdapter(VTEX_STORES.atacadao, env("ATACADAO_BASE_URL") || undefined),
 };
 
 const cors = {
@@ -42,7 +44,7 @@ const fetchWithTimeout: FetchLike = async (url, init) => {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), 15000);
   try {
-    return await fetch(url, { headers: init?.headers, signal: ctrl.signal, redirect: "follow" });
+    return await fetch(url, { method: init?.method ?? "GET", body: init?.body, headers: init?.headers, signal: ctrl.signal, redirect: "follow" });
   } finally {
     clearTimeout(t);
   }
