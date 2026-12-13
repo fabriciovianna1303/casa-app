@@ -116,3 +116,15 @@ describe("flushQueue", () => {
     expect(res.remaining).toEqual([]);
   });
 });
+
+describe("mudança presa por falha de rede", () => {
+  it("guarda o motivo e espaça as novas tentativas", async () => {
+    const { flushQueue: fq, retryDelay } = await import("../offline-list");
+    const ops: ListOp[] = [{ kind: "update", ids: ["a"], patch: { checked: true } }];
+    const exec: Executor = { add: async () => ({}), update: async () => ({ error: { message: "Load failed" } }) };
+    const r = await fq(ops, exec);
+    expect(r.remaining.length).toBe(1);
+    expect(r.blocked).toBe("Load failed");
+    expect([0, 1, 2, 3, 10].map(retryDelay)).toEqual([5000, 10000, 20000, 40000, 120000]);
+  });
+});

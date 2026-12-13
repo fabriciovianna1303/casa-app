@@ -17,6 +17,7 @@ import {
   enqueue,
   flushQueue,
   isNetworkError,
+  retryDelay,
   isTempId,
   loadQueue,
   loadSnapshot,
@@ -81,6 +82,10 @@ function GroceryListInner({ list, bar }: { list: GroceryList; bar: React.ReactNo
   const [pending, setPending] = useState(0);
   const [syncing, setSyncing] = useState(false);
   const flushing = useRef(false);
+  // Mudança presa por falha de rede com o celular conectado: motivo e novas tentativas
+  const [blocked, setBlocked] = useState("");
+  const attempts = useRef(0);
+  const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const { byItem: prices, stores: storeMap, reload: reloadPrices } = usePrices(household.id);
 
   const load = useCallback(async () => {
@@ -92,8 +97,8 @@ function GroceryListInner({ list, bar }: { list: GroceryList; bar: React.ReactNo
     ]);
     const err = s.error ?? i.error ?? m.error;
     if (err) {
-      // Sem internet: continua com a cópia guardada no aparelho
-      if (isNetworkError(err)) setOnline(false);
+      // Falha de rede: continua com a cópia guardada no aparelho ("sem internet" só se o celular estiver sem conexão)
+      if (isNetworkError(err)) setOnline(navigator.onLine);
       else setError(ptError(err));
       setLoading(false);
       return;
@@ -161,7 +166,18 @@ function GroceryListInner({ list, bar }: { list: GroceryList; bar: React.ReactNo
       setPending(rest.length);
       // Mudanças feitas durante o envio (ex.: importação de vários itens) vão na próxima rodada
       again = result.remaining.length === 0 && result.errors.length === 0 && rest.length > 0;
-      setOnline(result.remaining.length === 0);
+      setOnline(navigator.onLine);
+      if (retryTimer.current) clearTimeout(retryTimer.current);
+      retryTimer.current = null;
+      if (result.remaining.length) {
+        // Parou numa falha de rede: tenta de novo sozinho (mais espaçado a cada vez)
+        setBlocked(result.blocked ?? "");
+        const wait = retryDelay(attempts.current++);
+        retryTimer.current = setTimeout(() => flushRef.current?.(), wait);
+      } else {
+        setBlocked("");
+        attempts.current = 0;
+      }
       if (result.created.length || result.errors.length) {
         const map = new Map(result.created.map((c) => [c.tempId, c.row]));
         setItems((prev) => {
@@ -225,11 +241,21 @@ function GroceryListInner({ list, bar }: { list: GroceryList; bar: React.ReactNo
     // eslint-disable-next-line react-hooks/set-state-in-effect -- estado inicial da conexão
     setOnline(navigator.onLine);
     flush();
+    // Voltou para o app (o iPhone pausa o app em segundo plano e corta envios no meio): tenta de novo
+    const onVisible = () => {
+      if (document.visibilityState === "visible") {
+        attempts.current = 0;
+        flush();
+      }
+    };
     window.addEventListener("online", goOnline);
     window.addEventListener("offline", goOffline);
+    document.addEventListener("visibilitychange", onVisible);
     return () => {
       window.removeEventListener("online", goOnline);
       window.removeEventListener("offline", goOffline);
+      document.removeEventListener("visibilitychange", onVisible);
+      if (retryTimer.current) clearTimeout(retryTimer.current);
     };
   }, [flush, load]);
 
@@ -629,8 +655,30 @@ function GroceryListInner({ list, bar }: { list: GroceryList; bar: React.ReactNo
                 ? pending > 0
                   ? `Sem internet. ${pending} ${pending === 1 ? "mudança guardada" : "mudanças guardadas"} no celular; enviamos quando a conexão voltar.`
                   : "Sem internet. Você pode marcar e adicionar itens normalmente."
-                : "Enviando mudanças feitas sem internet…"}
+                : blocked
+                  ? `${pending} ${pending === 1 ? "mudança ainda não foi enviada" : "mudanças ainda não foram enviadas"}. Tentando de novo sozinho.`
+                  : "Enviando mudanças feitas sem internet…"}
+              {online && blocked && <span className="block text-xs text-muted">Motivo: {blocked}</span>}
             </span>
+            {online && blocked && (
+              <span className="flex shrink-0 gap-1">
+                <button type="button" onClick={() => { attempts.current = 0; flush(); }} className="btn-ghost min-h-9 px-3 text-xs">Tentar agora</button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!confirm(`Descartar ${pending === 1 ? "a mudança que não foi enviada" : `as ${pending} mudanças que não foram enviadas`}? A lista volta a ficar como está no servidor.`)) return;
+                    saveQueue(scope, []);
+                    setPending(0);
+                    setBlocked("");
+                    attempts.current = 0;
+                    load();
+                  }}
+                  className="btn-ghost min-h-9 px-3 text-xs text-danger"
+                >
+                  Descartar
+                </button>
+              </span>
+            )}
           </p>
         )}
 
