@@ -1,5 +1,6 @@
 "use client";
 
+import { useSheetDirty } from "@/components/sheet";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, ExternalLink, Link2, Minus, RefreshCw, Search, Trash2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
@@ -161,10 +162,6 @@ export function PricePanel({ item, last }: { item: GroceryItem; last: LastPurcha
     }
   }
 
-  async function saveAndRepick(patch: Partial<GroceryItem>) {
-    if ((await saveMonitoring(patch)) && autoRef.current) await runAuto(true);
-  }
-
   async function toggleMonitored() {
     const next = !monitored;
     setMonitored(next);
@@ -179,8 +176,38 @@ export function PricePanel({ item, last }: { item: GroceryItem; last: LastPurcha
 
   const acceptedList = accepted.split(",").map((s) => s.trim()).filter(Boolean);
 
+  // O que está gravado (muda depois de salvar, sem esperar o item voltar do servidor)
+  const [saved, setSaved] = useState({ preferred: item.preferred_brand ?? null, accepted: (item.accepted_brands ?? []).join(","), query: item.price_query ?? null });
+  const [savedMsg, setSavedMsg] = useState("");
+  const draft = {
+    preferred: preferred.trim() || null,
+    accepted: acceptedList.join(","),
+    query: query.trim().length >= 2 ? query.trim() : null,
+  };
+  const dirty = draft.preferred !== saved.preferred || draft.accepted !== saved.accepted || (autoPrice && draft.query !== saved.query);
+
+  /** Grava marcas e o termo de busca de uma vez; com o vínculo automático ligado, procura de novo nas lojas. */
+  async function saveFields() {
+    if (!dirty || refreshing) return;
+    setSavedMsg("");
+    const patch: Partial<GroceryItem> = { preferred_brand: draft.preferred, accepted_brands: acceptedList };
+    if (autoPrice) patch.price_query = draft.query;
+    if (!(await saveMonitoring(patch))) return;
+    setSaved({ preferred: draft.preferred, accepted: draft.accepted, query: autoPrice ? draft.query : saved.query });
+    setSavedMsg("Salvo.");
+    if (autoRef.current) await runAuto(true);
+  }
+  // Fechar o painel com marcas ou busca não salvas pede confirmação
+  useSheetDirty(`precos:${item.id}`, monitored && dirty);
+  const onEnter = (e: React.KeyboardEvent) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      saveFields();
+    }
+  };
+
   return (
-    <section className="space-y-3 rounded-[22px] bg-surface-2 p-3" aria-label="Preços nas lojas">
+    <section className="space-y-3 rounded-[22px] bg-surface-2 p-3" aria-label="Preços nas lojas" data-sheet-own>
       <div className="flex items-center gap-3 px-1">
         <p className="flex-1 font-medium tracking-[-0.02em]">Preços nas lojas</p>
         {products.length > 0 && (
@@ -208,7 +235,7 @@ export function PricePanel({ item, last }: { item: GroceryItem; last: LastPurcha
               placeholder="Ex.: Tio João"
               value={preferred}
               onChange={(e) => setPreferred(e.target.value)}
-              onBlur={() => (preferred.trim() || null) !== (item.preferred_brand ?? null) && saveAndRepick({ preferred_brand: preferred.trim() || null })}
+              onKeyDown={onEnter}
             />
           </div>
           <div>
@@ -219,7 +246,7 @@ export function PricePanel({ item, last }: { item: GroceryItem; last: LastPurcha
               placeholder="Ex.: Camil, Prato Fino"
               value={accepted}
               onChange={(e) => setAccepted(e.target.value)}
-              onBlur={() => acceptedList.join(",") !== (item.accepted_brands ?? []).join(",") && saveAndRepick({ accepted_brands: acceptedList })}
+              onKeyDown={onEnter}
             />
           </div>
         </div>
@@ -244,9 +271,21 @@ export function PricePanel({ item, last }: { item: GroceryItem; last: LastPurcha
                 value={query}
                 maxLength={80}
                 onChange={(e) => setQuery(e.target.value)}
-                onBlur={() => (query.trim() || null) !== (item.price_query ?? null) && saveAndRepick({ price_query: query.trim().length >= 2 ? query.trim() : null })}
+                onKeyDown={onEnter}
               />
             </div>
+          )}
+        </div>
+      )}
+
+      {monitored && (dirty || savedMsg) && (
+        <div className="flex items-center gap-3 px-1" aria-live="polite">
+          {dirty ? (
+            <button type="button" onClick={saveFields} disabled={refreshing} className="btn-primary min-h-11 flex-1">
+              {refreshing ? "Salvando…" : autoPrice ? "Salvar e buscar de novo" : "Salvar"}
+            </button>
+          ) : (
+            <p className="text-sm text-muted">{refreshing ? "Buscando nas lojas…" : savedMsg}</p>
           )}
         </div>
       )}

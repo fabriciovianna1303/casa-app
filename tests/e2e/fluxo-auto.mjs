@@ -62,7 +62,7 @@ console.log("  rótulos:", await labels.allInnerTexts());
 
 // Marca preferida: Tauste fica sem produto e avisa
 await p.getByLabel("Marca preferida").fill("Jussara");
-await p.getByLabel("Similares aceitas").click();
+await p.getByRole("button", { name: "Salvar e buscar de novo" }).click();
 await p.getByText("Nenhum produto que bata com “Leite” no Tauste.").waitFor({ timeout: 20000 });
 if (await p.getByTestId("store-tauste").getByTestId("product-label").count()) throw new Error("Tauste deveria ficar sem produto");
 log("marca preferida sem produto na loja: avisa e não escolhe outra marca");
