@@ -2,13 +2,16 @@
 //   POST { action: "search", householdId, storeId, query }       (usuário logado)
 //   POST { action: "refresh", householdId, itemId? }               (usuário logado)
 //   POST { action: "auto", householdId, itemId?, force? }          (usuário logado: escolhe o mais barato por kg/L em cada loja)
+//   POST { action: "add_store", householdId, url, name? }          (dono da casa: cadastra loja VTEX pelo link ou registra o pedido)
 //   POST { action: "collect" } + header x-cron-secret              (pg_cron, 2x por dia)
 import { enc, rest, type Rest } from "../_shared/rest.ts";
 import { tausteAdapter } from "../_shared/prices/tauste.ts";
 import { confiancaAdapter } from "../_shared/prices/confianca.ts";
 import { refreshPrices, type Linked } from "../_shared/prices/collect.ts";
 import { AdapterError, type FetchLike, type StoreAdapter } from "../_shared/prices/types.ts";
-import { VTEX_STORES, vtexAdapter } from "../_shared/prices/vtex.ts";
+import { VTEX_STORES, vtexAdapter, vtexStoreOf } from "../_shared/prices/vtex.ts";
+import { tendaAdapter } from "../_shared/prices/tenda.ts";
+import { assertCep, detectVtex, storeSite } from "../_shared/prices/detect.ts";
 import { pickCheapest, searchTerms, wantedPack } from "../_shared/prices/pick.ts";
 import { unitPrice } from "../_shared/prices/units.ts";
 
@@ -30,7 +33,35 @@ const adapters: Record<string, StoreAdapter> = {
   tauste: tausteAdapter(env("TAUSTE_BASE_URL") || undefined),
   confianca: confiancaAdapter(env("CONFIANCA_BASE_URL") || undefined),
   atacadao: vtexAdapter(VTEX_STORES.atacadao, env("ATACADAO_BASE_URL") || undefined),
+  tenda: tendaAdapter(env("TENDA_BASE_URL") || undefined),
 };
+
+/** Leitores das lojas pedidas: os fixos e os das lojas VTEX cadastradas pelos Ajustes (endereço em stores.config). */
+const dynamicAdapters = new Map<string, StoreAdapter>();
+async function adaptersFor(db: Rest, ids: string[]): Promise<Record<string, StoreAdapter>> {
+  const out: Record<string, StoreAdapter> = {};
+  const missing: string[] = [];
+  for (const id of new Set(ids)) {
+    if (adapters[id]) out[id] = adapters[id];
+    else if (dynamicAdapters.has(id)) out[id] = dynamicAdapters.get(id)!;
+    else if (/^[a-z0-9-]{2,40}$/.test(id)) missing.push(id);
+  }
+  if (missing.length) {
+    const rows = await db
+      .get<{ id: string; name: string; platform: string | null; config: { base?: string; checkout?: string; sc?: string } | null }[]>(
+        `/rest/v1/stores?select=id,name,platform,config&id=in.(${missing.map(enc).join(",")})`,
+      )
+      .catch(() => []);
+    for (const r of rows) {
+      const store = vtexStoreOf(r);
+      if (!store) continue;
+      const a = vtexAdapter(store);
+      dynamicAdapters.set(r.id, a);
+      out[r.id] = a;
+    }
+  }
+  return out;
+}
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -82,13 +113,14 @@ Deno.serve(async (req) => {
   if (body.action === "search") return search(db, householdId, String(body.storeId ?? ""), String(body.query ?? ""));
   if (body.action === "refresh") return refresh(db, householdId, body.itemId ? String(body.itemId) : null, body.force === true);
   if (body.action === "auto") return auto(db, householdId, body.itemId ? String(body.itemId) : null, body.force === true);
+  if (body.action === "add_store") return addStore(db, householdId, String(body.url ?? ""), String(body.name ?? ""));
   return json({ error: "Ação desconhecida" }, 400);
 });
 
 async function search(db: Rest, householdId: string, storeId: string, query: string) {
   const q = query.trim().slice(0, 80);
   if (q.length < 2) return json({ error: "Digite o que procurar" }, 400);
-  const adapter = adapters[storeId];
+  const adapter = (await adaptersFor(db, [storeId]))[storeId];
   if (!adapter) return json({ error: "Loja sem busca de preços" }, 400);
   const rows = await db.get<{ location: string | null }[]>(
     `/rest/v1/household_stores?select=location&household_id=eq.${householdId}&store_id=eq.${enc(storeId)}`,
@@ -118,7 +150,8 @@ async function refresh(db: Rest, householdId: string, itemId: string | null, for
   }
   const now = Date.now();
   const due = (data ?? []).filter((p) => (force && itemId) || !p.last_checked_at || now - Date.parse(p.last_checked_at) > MIN_MANUAL_GAP_MS);
-  const { outcomes } = await refreshPrices(due, adapters, fetchWithTimeout, { delayMs: 300, maxPerStore: 40 });
+  const ads = await adaptersFor(db, due.map((p) => p.store_id));
+  const { outcomes } = await refreshPrices(due, ads, fetchWithTimeout, { delayMs: 300, maxPerStore: 40 });
   await save(db, due, outcomes, "manual");
   return json({ checked: due.length, skipped: (data ?? []).length - due.length, failed: outcomes.filter((o) => !o.ok).length });
 }
@@ -132,7 +165,8 @@ async function collect(req: Request) {
   if (!ok) return json({ error: "Não autorizado" }, 401);
   // "broken" também entra: é assim que a loja volta a "active" quando o site se recupera
   const stores = await db.get<{ id: string }[]>("/rest/v1/stores?select=id&auto_collect=is.true&status=neq.planned");
-  const ids = stores.map((s) => s.id).filter((id) => adapters[id]);
+  const ads = await adaptersFor(db, stores.map((s) => s.id));
+  const ids = stores.map((s) => s.id).filter((id) => ads[id]);
   if (!ids.length) return json({ checked: 0 });
   let products: Row[];
   try {
@@ -142,7 +176,7 @@ async function collect(req: Request) {
   } catch (e) {
     return json({ error: (e as Error).message }, 500);
   }
-  const { outcomes, stores: summary } = await refreshPrices(products, adapters, fetchWithTimeout, { delayMs: 500, maxPerStore: 200 });
+  const { outcomes, stores: summary } = await refreshPrices(products, ads, fetchWithTimeout, { delayMs: 500, maxPerStore: 200 });
   await save(db, products, outcomes, "auto");
   for (const s of summary) {
     const ok = s.checked === 0 || s.failed / s.checked < 0.5;
@@ -219,11 +253,11 @@ async function auto(db: Rest, householdId: string, itemId: string | null, force:
   const gap = itemId ? AUTO_GAP_ITEM_MS : AUTO_GAP_MS;
   // Lotes pequenos para caber no tempo da função; a lista do mercado chama de novo enquanto houver itens pendentes
   const due = items.filter((i) => force || !i.auto_checked_at || now - Date.parse(i.auto_checked_at) > gap).slice(0, AUTO_BATCH);
-  const stores = (
-    await db.get<{ store_id: string; location: string | null; store: { status: string } | null }[]>(
-      `/rest/v1/household_stores?select=store_id,location,store:stores(status)&household_id=eq.${householdId}`,
-    )
-  ).filter((s) => s.location && adapters[s.store_id] && s.store?.status !== "planned");
+  const linkedStores = await db.get<{ store_id: string; location: string | null; store: { status: string } | null }[]>(
+    `/rest/v1/household_stores?select=store_id,location,store:stores(status)&household_id=eq.${householdId}`,
+  );
+  const ads = await adaptersFor(db, linkedStores.map((s) => s.store_id));
+  const stores = linkedStores.filter((s) => s.location && ads[s.store_id] && s.store?.status !== "planned");
 
   const results: { itemId: string; storeId: string; status: "picked" | "same" | "none" | "error"; name?: string; error?: string }[] = [];
   const nowIso = new Date().toISOString();
@@ -249,7 +283,7 @@ async function auto(db: Rest, householdId: string, itemId: string | null, force:
       try {
         let pick = null;
         for (const terms of tries) {
-          const found = await adapters[st.store_id].search(terms, st.location!, fetchWithTimeout);
+          const found = await ads[st.store_id].search(terms, st.location!, fetchWithTimeout);
           pick = pickCheapest(found, {
             query,
             preferredBrand: item.preferred_brand,
@@ -329,4 +363,53 @@ async function auto(db: Rest, householdId: string, itemId: string | null, force:
   }
   const pending = items.filter((i) => !due.includes(i) && (!i.auto_checked_at || now - Date.parse(i.auto_checked_at) > gap)).length;
   return json({ checked: due.length, skipped: items.length - due.length - pending, pending, results });
+}
+
+// ---------- Adicionar supermercado pelo link (Ajustes) ----------
+// Loja VTEX: entra no catálogo do app na hora (testa a busca, a entrega no CEP e onde fica o carrinho).
+// Outra plataforma: fica registrada como pedido, com o link, para um leitor ser escrito.
+async function addStore(db: Rest, householdId: string, url: string, givenName: string) {
+  const owner = await db.post<boolean>("/rest/v1/rpc/is_owner", { hid: householdId }, "return=representation").catch(() => false);
+  if (!owner) return json({ error: "Só o dono da casa adiciona supermercados" }, 403);
+  const site = storeSite(url);
+  if (!site) return json({ error: "Cole o link do site do supermercado (https://…)" }, 400);
+  const name = givenName.trim().replace(/\s+/g, " ").slice(0, 40) || site.name;
+  const house = (await db.get<{ cep: string | null; city: string | null }[]>(`/rest/v1/households?select=cep,city&id=eq.${householdId}`))[0];
+  let cep: string;
+  try {
+    cep = assertCep(house?.cep);
+  } catch (e) {
+    return json({ error: (e as Error).message }, 400);
+  }
+  const found = await detectVtex(site, cep, fetchWithTimeout);
+  if (!found.vtex) {
+    await db.post("/rest/v1/store_requests", { household_id: householdId, store_name: name, city: house?.city ?? null, url: site.origin });
+    return json({ status: "requested", name });
+  }
+  const service = rest(SUPABASE_URL, SERVICE_KEY);
+  // Mesmo site já cadastrado (por esta ou outra casa): usa o mesmo registro
+  const same = await service.get<{ id: string; name: string }[]>(`/rest/v1/stores?select=id,name&website=eq.${enc(site.origin)}`);
+  let storeId = same[0]?.id;
+  if (!storeId) {
+    storeId = adapters[site.id] ? `${site.id}-site` : site.id;
+    const taken = await service.get<{ id: string }[]>(`/rest/v1/stores?select=id&id=eq.${enc(storeId)}`);
+    if (taken.length) storeId = `${storeId}-${Math.random().toString(36).slice(2, 6)}`;
+    await service.post("/rest/v1/stores", {
+      id: storeId,
+      name,
+      website: site.origin,
+      platform: "vtex",
+      adapter: "vtex",
+      cities: ["Todo o Brasil (pelo CEP)"],
+      status: "active",
+      locations: [],
+      auto_collect: false,
+      config: { base: site.origin, checkout: found.checkout, sc: "1" },
+    });
+  }
+  // A casa passa a usar a loja, com o CEP da casa como unidade (o dono pode trocar nos Ajustes)
+  await db
+    .post("/rest/v1/household_stores", { household_id: householdId, store_id: storeId, location: cep }, "return=minimal,resolution=ignore-duplicates")
+    .catch(() => {});
+  return json({ status: "added", storeId, name: same[0]?.name ?? name, delivers: found.delivers });
 }

@@ -21,6 +21,8 @@ export type Store = {
   status: "active" | "planned" | "broken";
   locations: StoreLocation[];
   auto_collect: boolean;
+  /** Lojas VTEX cadastradas pelo app: endereço do site e do carrinho */
+  config?: { base?: string; checkout?: string; sc?: string } | null;
 };
 
 export type StoreLocation = { id: string; city: string; label: string; address?: string };
