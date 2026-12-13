@@ -15,7 +15,7 @@ const NfceImport = dynamic(() => import("./nfce-import").then((m) => m.NfceImpor
 
 type Receipt = { id: string; store_name: string | null; issued_at: string; total: number | null; quoted_at: string | null; items: { count: number }[] };
 
-const LONG = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+const LONG = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
 const monthName = (k: string) => `${LONG[Number(k.slice(5, 7)) - 1]} de ${k.slice(0, 4)}`;
 const dayMonth = (d: string) => d.slice(8, 10) + "/" + d.slice(5, 7);
 
@@ -95,7 +95,7 @@ export function PurchasesView() {
         months.map((m) => (
           <section key={m.key} className="card p-4 md:p-5" aria-labelledby={`compras-${m.key}`}>
             <div className="mb-1 flex items-baseline justify-between gap-2">
-              <h2 id={`compras-${m.key}`} className="text-base font-medium capitalize tracking-[-0.02em]">{monthName(m.key)}</h2>
+              <h2 id={`compras-${m.key}`} className="text-base font-medium tracking-[-0.02em]">{monthName(m.key)}</h2>
               <span className="text-sm text-muted">{formatBRL(m.total)}</span>
             </div>
             <ul className="divide-y divide-border">

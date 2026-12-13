@@ -38,6 +38,12 @@ describe("item do cupom → produto, marca, tipo e tamanho", () => {
     expect(describeReceiptItem("REFRIG COCA COLA PET 2L")).toMatchObject({ product: "Refrigerante", brand: "Coca Cola", pack: { qty: 2000, unit: "ml" } });
   });
 
+  it("abreviações de duas palavras", () => {
+    expect(describeReceiptItem("F INF NAN COMF 0-6M 800G")).toMatchObject({ product: "Fórmula infantil", brand: "Nan", pack: { qty: 800, unit: "g" } });
+    expect(describeReceiptItem("PAP HIG NEVE 12 ROLOS").product).toBe("Papel higiênico");
+    expect(describeReceiptItem("CR LEITE ITALAC 200G")).toMatchObject({ product: "Creme de leite", brand: "Italac" });
+  });
+
   it("não confunde palavra curta com marca", () => {
     expect(findBrand(["arroz", "bco"], ["Bco Brasil"])).toBeNull();
     expect(findBrand(["leite", "ninho"], ["Ninho"])?.brand).toBe("Ninho");

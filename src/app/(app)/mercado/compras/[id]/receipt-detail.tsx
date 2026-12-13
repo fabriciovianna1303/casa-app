@@ -158,12 +158,17 @@ export function ReceiptDetail() {
             <p className="text-lg font-medium" data-testid="today-total">
               {cmp.found ? formatBRL(cmp.cheapestToday) : busy ? "…" : "—"}
             </p>
+            {cmp.found > 0 && (
+              <p className="text-xs text-muted">
+                {cmp.found === purchases.length ? "todos os itens" : `${cmp.found} de ${purchases.length} itens`} · pagou {formatBRL(cmp.paidFound)}
+              </p>
+            )}
           </div>
         </section>
 
         <section className="card space-y-3 p-5 md:p-6" aria-labelledby="comparativo">
-          <div className="flex items-start gap-3">
-            <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-start gap-3">
+            <div className="min-w-[14rem] flex-1">
               <h2 id="comparativo" className="text-lg font-medium tracking-[-0.02em]">Comparativo com hoje</h2>
               <p className="text-sm text-muted">
                 Mesmo produto, mesma marca e mesmo tamanho, nas lojas que você usa.
@@ -229,7 +234,7 @@ export function ReceiptDetail() {
                     </div>
                     <div className="shrink-0 text-right">
                       <p className="text-sm font-medium">{formatBRL(c.paidTotal)}</p>
-                      <p className="text-xs text-muted">
+                      <p className={`text-xs text-muted ${!byWeight && c.qty === 1 ? "sr-only" : ""}`}>
                         {byWeight ? `${formatQty(c.qty, "kg")} × ` : c.qty !== 1 ? `${formatQty(c.qty, null)} × ` : ""}
                         {formatBRL(p.price_paid)}
                         {per}

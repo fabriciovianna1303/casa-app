@@ -32,6 +32,7 @@ export const COMMON_BRANDS = [
   "Skol", "Brahma", "Heineken", "Amstel", "Budweiser", "Stella Artois", "Itaipava", "Crystal", "Original", "Minalba", "Bonafont", "São Lourenço", "Crystal",
   "Pedigree", "Whiskas", "Purina", "Golden", "Premier", "Friskies", "Glade", "Bom Ar", "SBP", "Raid", "Baygon",
   "Always", "Intimus", "Pampers", "Huggies", "Johnson's", "Qualitá", "Taeq", "Great Value",
+  "Nan", "Nestogeno", "Aptamil", "Milnutri", "Mucilon", "Neston", "Danoninho", "Leite Moça", "Moça",
 ];
 
 // Abreviações do cupom → palavra com acento (para mostrar e para a busca nas lojas)
@@ -43,8 +44,17 @@ const DISPLAY: Record<string, string> = {
   parb: "parboilizado", parboiliz: "parboilizado", agulh: "agulhinha", carioc: "carioca", cario: "carioca", pret: "preto",
   refinad: "refinado", ref: "refinado", crist: "cristal", extraf: "extrafino", vd: "verde", morang: "morango", choc: "chocolate",
   bco: "branco", br: "branco", pto: "preto", lim: "limão", lav: "lavanda", neut: "neutro", conc: "concentrado", rech: "recheado",
-  uht: "UHT", zero: "zero",
+  uht: "UHT", zero: "zero", formula: "fórmula",
 };
+
+// Abreviações de duas palavras que mudam o produto
+const PHRASES: [RegExp, string][] = [
+  [/\bF\.?\s?INF\b/gi, "FORMULA INFANTIL"],
+  [/\bPAP\.?\s?HIG\b/gi, "PAPEL HIGIENICO"],
+  [/\bCR\.?\s?LEITE\b/gi, "CREME DE LEITE"],
+  [/\bLTE\.?\s?COND\b/gi, "LEITE CONDENSADO"],
+  [/\bEXT\.?\s?TOM\b/gi, "EXTRATO DE TOMATE"],
+];
 
 // Embalagem e ruído do cupom que não descrevem o produto
 const NOISE = new Set([
@@ -68,7 +78,7 @@ export function validGtin(code: string | null | undefined): string | null {
   return (10 - (sum % 10)) % 10 === check ? d : null;
 }
 
-type BrandHit = { brand: string; start: number; len: number };
+type BrandHit = { brand: string; start: number; len: number; score: number };
 
 /** Acha uma marca conhecida no nome do cupom (aceita abreviação: "PIRAC" ~ Piracanjuba, "3 CORAC" ~ 3 Corações). */
 export function findBrand(words: string[], brands: string[]): BrandHit | null {
@@ -77,17 +87,20 @@ export function findBrand(words: string[], brands: string[]): BrandHit | null {
     const bw = rawWords(b).map((w) => w.replace(/[.']/g, "")).filter(Boolean);
     if (!bw.length) continue;
     for (let i = 0; i + bw.length <= words.length; i++) {
+      let exact = true;
       const ok = bw.every((w, k) => {
         const t = words[i + k].replace(/[.']/g, "");
         if (/^\d+$/.test(w)) return t === w;
         if (t === w) return true;
+        exact = false;
         // abreviação: o cupom corta a palavra (mínimo 4 letras, ou 3 quando a marca tem várias palavras)
         const min = bw.length > 1 ? 3 : 4;
         return t.length >= min && w.startsWith(t);
       });
       if (!ok) continue;
-      const len = bw.join("").length;
-      if (!best || len > best.brand.length || (len === best.brand.length && i < best.start)) best = { brand: b, start: i, len: bw.length };
+      // Marca escrita inteira vale mais que abreviação ("NAN COMF": Nan, não Comfort); depois, a mais longa
+      const score = (exact ? 1000 : 0) + bw.join("").length;
+      if (!best || score > best.score || (score === best.score && i < best.start)) best = { brand: b, start: i, len: bw.length, score };
     }
   }
   return best;
@@ -114,7 +127,7 @@ export function describeReceiptItem(
   receiptName: string,
   opts: { code?: string | null; unit?: string | null; listName?: string | null; brands?: string[] } = {},
 ): ProductInfo {
-  const words = rawWords(receiptName);
+  const words = rawWords(PHRASES.reduce((t, [re, to]) => t.replace(re, to), receiptName));
   const brandHit = findBrand(words, [...(opts.brands ?? []), ...COMMON_BRANDS]);
   const byWeight = (opts.unit ?? "").toUpperCase() === "KG" || (opts.unit ?? "").toUpperCase() === "G";
   const pack = byWeight ? null : parsePack(receiptName);
