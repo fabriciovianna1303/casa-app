@@ -3,7 +3,9 @@
 //   POST { action: "refresh", householdId, itemId? }               (usuário logado)
 //   POST { action: "auto", householdId, itemId?, force? }          (usuário logado: escolhe o mais barato por kg/L em cada loja)
 //   POST { action: "add_store", householdId, url, name? }          (dono da casa: cadastra loja VTEX pelo link ou registra o pedido)
+//   POST { action: "home_check", householdId }                     (usuário logado: confere já o preço dos itens da Casa com link)
 //   POST { action: "collect" } + header x-cron-secret              (pg_cron, 2x por dia)
+//   POST { action: "home_collect" } + header x-cron-secret         (pg_cron, 1x por dia: itens da Casa de todas as casas)
 import { enc, rest, type Rest } from "../_shared/rest.ts";
 import { tausteAdapter } from "../_shared/prices/tauste.ts";
 import { confiancaAdapter } from "../_shared/prices/confianca.ts";
@@ -15,6 +17,7 @@ import { paoAdapter } from "../_shared/prices/paodeacucar.ts";
 import { assertCep, detectVtex, storeSite } from "../_shared/prices/detect.ts";
 import { pickCheapest, searchTerms, wantedPack } from "../_shared/prices/pick.ts";
 import { unitPrice } from "../_shared/prices/units.ts";
+import { priceDrop, readPrice } from "../_shared/product/check.ts";
 
 const env = (k: string) => Deno.env.get(k) ?? "";
 const SUPABASE_URL = env("SUPABASE_URL");
@@ -97,6 +100,7 @@ Deno.serve(async (req) => {
   }
 
   if (body.action === "collect") return collect(req);
+  if (body.action === "home_collect") return homeCollect(req);
 
   const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
   if (!token) return json({ error: "Entre na sua conta" }, 401);
@@ -116,6 +120,7 @@ Deno.serve(async (req) => {
   if (body.action === "refresh") return refresh(db, householdId, body.itemId ? String(body.itemId) : null, body.force === true);
   if (body.action === "auto") return auto(db, householdId, body.itemId ? String(body.itemId) : null, body.force === true);
   if (body.action === "add_store") return addStore(db, householdId, String(body.url ?? ""), String(body.name ?? ""));
+  if (body.action === "home_check") return json(await checkHome(db, householdId, null, 15, 30 * 60 * 1000));
   return json({ error: "Ação desconhecida" }, 400);
 });
 
@@ -156,6 +161,12 @@ async function refresh(db: Rest, householdId: string, itemId: string | null, for
   const { outcomes } = await refreshPrices(due, ads, fetchWithTimeout, { delayMs: 300, maxPerStore: 40 });
   await save(db, due, outcomes, "manual");
   return json({ checked: due.length, skipped: (data ?? []).length - due.length, failed: outcomes.filter((o) => !o.ok).length });
+}
+
+async function cronOk(req: Request, db: Rest) {
+  const given = req.headers.get("x-cron-secret") ?? "";
+  const fixed = env("CRON_SECRET");
+  return given.length >= 8 && (fixed ? given === fixed : await db.post<boolean>("/rest/v1/rpc/check_price_cron_secret", { p_secret: given }, "return=representation").catch(() => false));
 }
 
 async function collect(req: Request) {
@@ -414,4 +425,80 @@ async function addStore(db: Rest, householdId: string, url: string, givenName: s
     .post("/rest/v1/household_stores", { household_id: householdId, store_id: storeId, location: cep }, "return=minimal,resolution=ignore-duplicates")
     .catch(() => {});
   return json({ status: "added", storeId, name: same[0]?.name ?? name, delivers: found.delivers });
+}
+
+// ---------- Itens da Casa com link: conferência do preço ----------
+// Uma vez por dia (pg_cron) para todas as casas, ou na hora pelo botão "Conferir preços" (só a casa de quem pede).
+// Atualiza o preço estimado e guarda o anterior; na conferência diária, avisa quando baixa (alerta + push).
+type HomeRow = {
+  id: string;
+  household_id: string;
+  name: string;
+  brand: string | null;
+  store_url: string;
+  store_name: string | null;
+  estimated_price: number | null;
+};
+
+const brl = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+
+async function checkHome(db: Rest, householdId: string | null, alerts: Rest | null, limit: number, gapMs: number) {
+  const cutoff = new Date(Date.now() - gapMs).toISOString();
+  let rows: HomeRow[];
+  try {
+    rows = await db.get<HomeRow[]>(
+      `/rest/v1/home_items?select=id,household_id,name,brand,store_url,store_name,estimated_price&status=eq.a_comprar&store_url=not.is.null${householdId ? `&household_id=eq.${householdId}` : ""}&or=(price_checked_at.is.null,price_checked_at.lt.${enc(cutoff)})&order=price_checked_at.asc.nullsfirst&limit=${limit}`,
+    );
+  } catch {
+    return { error: "Não deu para ler os itens da casa" };
+  }
+  const nowIso = new Date().toISOString();
+  let checked = 0, changed = 0, drops = 0, failed = 0;
+  for (const [i, r] of rows.entries()) {
+    if (i) await new Promise((res) => setTimeout(res, 500));
+    const got = await readPrice(r.store_url);
+    checked++;
+    if (got.price == null) {
+      failed++;
+      await db.patch(`/rest/v1/home_items?id=eq.${r.id}`, { price_checked_at: nowIso, price_error: (got.error ?? "").slice(0, 200) || null }).catch(() => {});
+      continue;
+    }
+    const old = r.estimated_price != null ? Number(r.estimated_price) : null;
+    const patch: Record<string, unknown> = { price_checked_at: nowIso, price_read_at: nowIso, price_error: null };
+    if (old !== got.price) {
+      patch.estimated_price = got.price;
+      patch.previous_price = old;
+      changed++;
+    }
+    await db.patch(`/rest/v1/home_items?id=eq.${r.id}`, patch).catch(() => {});
+    const d = priceDrop(old, got.price);
+    if (d.drop && alerts && old != null) {
+      drops++;
+      const name = [r.brand, r.name].filter(Boolean).join(" ").slice(0, 80);
+      await alerts
+        .post(
+          "/rest/v1/alerts",
+          {
+            household_id: r.household_id,
+            kind: "home_price_down",
+            title: `Baixou: ${name}`,
+            body: `De ${brl(old)} para ${brl(got.price)}${r.store_name ? ` em ${r.store_name}` : ""} (−${d.pct}%).`,
+            url: "/casa",
+            price: got.price,
+            ref_price: old,
+            pct: d.pct,
+            dedupe_key: `home:${r.id}:${got.price}`,
+          },
+          "return=minimal,resolution=ignore-duplicates",
+        )
+        .catch(() => {});
+    }
+  }
+  return { checked, changed, drops, failed, pending: rows.length === limit };
+}
+
+async function homeCollect(req: Request) {
+  const db = rest(SUPABASE_URL, SERVICE_KEY);
+  if (!(await cronOk(req, db))) return json({ error: "Não autorizado" }, 401);
+  return json(await checkHome(db, null, db, 40, 20 * 60 * 60 * 1000));
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Check, ExternalLink, Plus, Rows3, Sofa } from "lucide-react";
+import { ArrowDown, Check, ExternalLink, Plus, RefreshCw, Rows3, Sofa } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { ptError } from "@/lib/errors";
 import { formatBRL } from "@/lib/format";
@@ -38,6 +38,8 @@ function HomeListInner() {
   const [error, setError] = useState("");
   const [filter, setFilter] = useState<string>("todos");
   const [panel, setPanel] = useState<Panel>(null);
+  const [checking, setChecking] = useState(false);
+  const [checkMsg, setCheckMsg] = useState("");
 
   const load = useCallback(async () => {
     const supabase = createClient();
@@ -121,6 +123,22 @@ function HomeListInner() {
     }
   }
 
+  /** Confere agora, na página de cada loja, o preço dos itens com link (os conferidos há menos de 30 min ficam). */
+  async function checkPrices() {
+    setChecking(true);
+    setCheckMsg("");
+    const { data, error } = await createClient().functions.invoke("precos", { body: { action: "home_check", householdId: household.id } });
+    setChecking(false);
+    if (error || !data || data.error) return setCheckMsg("Não deu para conferir agora. Tente mais tarde.");
+    await load();
+    const n = data.checked as number;
+    setCheckMsg(
+      !n
+        ? "Todos os preços já foram conferidos há pouco."
+        : `${n} ${n === 1 ? "item conferido" : "itens conferidos"}${data.changed ? `, ${data.changed} com preço novo` : ", sem mudança de preço"}${data.failed ? `; ${data.failed} sem leitura` : ""}.`,
+    );
+  }
+
   async function setStatus(item: HomeItem, status: HomeItem["status"]) {
     const patch = { status, bought_at: status === "comprado" ? todaySP() : null };
     setItems((prev) => prev.map((x) => (x.id === item.id ? { ...x, ...patch } : x)));
@@ -148,6 +166,9 @@ function HomeListInner() {
         <button onClick={() => setPanel("rooms")} className="btn-ghost size-11 px-0" aria-label="Organizar cômodos">
           <Rows3 className="size-5" />
         </button>
+        <button onClick={checkPrices} disabled={checking} className="btn-ghost size-11 px-0" aria-label="Conferir preços dos links">
+          <RefreshCw className={`size-5 ${checking ? "animate-spin" : ""}`} />
+        </button>
         <button onClick={() => setPanel({ edit: null })} className="btn-primary size-11 px-0" aria-label="Novo item da casa">
           <Plus className="size-5" />
         </button>
@@ -155,6 +176,11 @@ function HomeListInner() {
 
       <div className="mx-auto max-w-5xl space-y-3 px-4 pb-6 md:px-6">
         {error && <p role="alert" className="rounded-2xl bg-peach p-3 text-sm" onClick={() => setError("")}>{error}</p>}
+        {(checking || checkMsg) && (
+          <p role="status" className="rounded-2xl bg-surface p-3 text-sm text-muted" onClick={() => setCheckMsg("")}>
+            {checking ? "Conferindo os preços nas lojas…" : checkMsg}
+          </p>
+        )}
 
         {loading ? (
           <div className="grid gap-3 md:grid-cols-2">
@@ -250,7 +276,15 @@ function HomeListInner() {
                                 {!item.store_name && item.note && <span className="truncate">{item.note}</span>}
                               </span>
                             </span>
-                            <span className="shrink-0 text-sm">{item.estimated_price != null ? formatBRL(Number(item.estimated_price)) : <span className="text-muted">—</span>}</span>
+                            <span className="flex shrink-0 flex-col items-end text-sm">
+                              {item.estimated_price != null ? formatBRL(Number(item.estimated_price)) : <span className="text-muted">—</span>}
+                              {item.previous_price != null && item.estimated_price != null && Number(item.previous_price) > Number(item.estimated_price) && (
+                                <span className="flex items-center gap-0.5 text-xs text-down" title={`Antes: ${formatBRL(Number(item.previous_price))}`}>
+                                  <ArrowDown className="size-3" aria-hidden /> {formatBRL(Number(item.previous_price) - Number(item.estimated_price))}
+                                  <span className="sr-only"> mais barato que antes</span>
+                                </span>
+                              )}
+                            </span>
                           </button>
                           {item.store_url ? (
                             <a href={item.store_url} target="_blank" rel="noreferrer" className="btn-ghost size-11 shrink-0 px-0 text-muted" aria-label={`Abrir loja de ${item.name}`}>

@@ -30,6 +30,7 @@ const STYLE: Record<Alert["kind"], { bg: string; icon: React.ReactNode; label: s
   basket_down: { bg: "bg-sage", icon: <ShoppingBasket className="size-4" aria-hidden />, label: "Cesta do setor mais barata" },
   basket_up: { bg: "bg-peach", icon: <ShoppingBasket className="size-4" aria-hidden />, label: "Cesta do setor mais cara" },
   pet_due: { bg: "bg-lilac", icon: <Cat className="size-4" aria-hidden />, label: "Lembrete" },
+  home_price_down: { bg: "bg-peach", icon: <ArrowDown className="size-4" aria-hidden />, label: "Casa: baixou de preço" },
   pet_overdue: { bg: "bg-lilac", icon: <Cat className="size-4" aria-hidden />, label: "Lembrete atrasado" },
 };
 
