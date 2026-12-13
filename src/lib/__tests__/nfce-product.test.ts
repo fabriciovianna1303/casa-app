@@ -9,6 +9,7 @@ describe("item do cupom → produto, marca, tipo e tamanho", () => {
       variety: "tipo 1",
       pack: { qty: 5000, unit: "g" },
       ean: "7893500020110",
+      fee: false,
     });
   });
 
@@ -73,5 +74,36 @@ describe("item do cupom → produto, marca, tipo e tamanho", () => {
     expect(tidyBrand("FAZENDA DA SERRA")).toBe("Fazenda da Serra");
     expect(tidyBrand("SBP")).toBe("SBP");
     expect(tidyBrand("  ")).toBeNull();
+  });
+});
+
+// Nomes de um cupom real do Confiança (dez/2026): pontos colados, marcas abreviadas e linha de produto no lugar da marca
+describe("cupom real: marca, tipo e tamanho", () => {
+  const d = (name: string, listName: string | null, unit = "UN") => {
+    const r = describeReceiptItem(name, { unit, listName });
+    return [r.product, r.brand, r.variety, r.pack ? `${r.pack.qty} ${r.pack.unit}` : null, r.fee];
+  };
+  it.each([
+    ["SALS.HOT DOG PERD.kg", "Salsicha", "KG", ["Salsicha", "Perdigão", "hot dog", null, false]],
+    ["LG.TP.CALAB.PERDIG.kg", "Calabresa", "KG", ["Calabresa", "Perdigão", "linguiça", null, false]],
+    ["QJ.GORG.QUATA PECA kg", "Gorgonzola", "KG", ["Gorgonzola", "Quatá", "queijo", null, false]],
+    ["PAO PULLMAN 480g", "Pão de forma", "UN", ["Pão de forma", "Pullman", null, "480 g", false]],
+    ["SABON.LIQ.DOVE 250ML", "Sabonete líquido", "UN", ["Sabonete líquido", "Dove", null, "250 ml", false]],
+    ["SALG.FANDANGOS PRES.", "Salgadinho", "UN", ["Salgadinho", "Elma Chips", "fandangos presunto", null, false]],
+    ["BISC.BAUD.MAIZENA 170g", null, "UN", ["Biscoito", "Bauducco", "maizena", "170 g", false]],
+    ["FILE TILAP.COPAC.800g", null, "UN", ["Filé tilápia", "Copacol", null, "800 g", false]],
+    ["PAP.HIG.PERSONAL 12P11", "Papel higiênico", "UN", ["Papel higiênico", "Personal", null, "12 un", false]],
+    ["CR.LEITE PIRACANJ.Z200", "Creme de leite", "UN", ["Creme de leite", "Piracanjuba", "zero lactose", "200 g", false]],
+    ["LEITE PIRACANJUBA Z/L1", "Leite sem lactose", "UN", ["Leite sem lactose", "Piracanjuba", null, "1000 ml", false]],
+    ["CERVEJA STELLA ART.350", null, "UN", ["Cerveja", "Stella Artois", null, "350 ml", false]],
+    ["CAFE PO 3 CORACOES 250", "Café", "UN", ["Café", "3 Corações", "pó", "250 g", false]],
+    ["FANTA LARANJA ZERO 2L", null, "UN", ["Refrigerante", "Fanta", "laranja zero", "2000 ml", false]],
+    ["CR.D.COLG.TOT.PR.3X90G", null, "UN", ["Creme dental", "Colgate", "total", "270 g", false]],
+    ["AZEIT.VDE.RIVOLI FAT", null, "UN", ["Azeitona verde", "Rivoli", "fatiada", null, false]],
+    ["PALMITO LAPAP 300G", "Palmito", "UN", ["Palmito", "Lapap", null, "300 g", false]],
+    ["PUDIM DOCERIA REBEKA", null, "UN", ["Pudim", "Doceria Rebeka", null, null, false]],
+    ["TAXA ENTREGA E-COM.LOC", null, "UN", ["Taxa de entrega", null, null, null, true]],
+  ] as const)("%s", (name, list, unit, want) => {
+    expect(d(name, list, unit)).toEqual(want);
   });
 });

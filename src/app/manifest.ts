@@ -12,6 +12,8 @@ export default function manifest(): MetadataRoute.Manifest {
     orientation: "portrait",
     background_color: "#e6e6eb",
     theme_color: "#141414",
+    // Android e Chrome: o Hestia aparece no "Compartilhar"; o link do vídeo abre a nova receita, que já começa a ler
+    share_target: { action: "/receitas/nova", method: "GET", params: { title: "title", text: "text", url: "url" } },
     icons: [
       { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
       { src: "/icons/icon-512.png", sizes: "512x512", type: "image/png" },

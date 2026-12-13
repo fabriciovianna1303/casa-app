@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Bookmark, ClipboardPaste, Film, Link2, PenLine, Sparkles } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
@@ -38,6 +38,14 @@ export function NewRecipe() {
   const [linkOnly, setLinkOnly] = useState<{ url: string; source: SourceInfo | null; photoPath: string | null } | null>(null);
 
   const [stage, setStage] = useState("");
+  // Veio do "Compartilhar" (Android) ou do Atalho do iPhone com o link: já começa a ler
+  const autoRead = useRef(false);
+  useEffect(() => {
+    if (autoRead.current || !extractUrl(shared)) return;
+    autoRead.current = true;
+    extract();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- só na abertura
+  }, []);
 
   /** Vídeo salvo no celular (Instagram/TikTok não entregam o vídeo ao app): sobe para a área temporária e lê. */
   async function sendVideo(file: File) {
@@ -256,6 +264,23 @@ export function NewRecipe() {
               </button>
             </div>
             <p className="px-1 text-xs text-muted">Uso pessoal: a receita fica só na sua casa, com o link e a legenda originais guardados.</p>
+            <details className="card p-5 text-sm" data-testid="share-help">
+              <summary className="cursor-pointer font-medium">Mandar direto do Instagram, TikTok ou YouTube</summary>
+              <div className="mt-3 space-y-3 text-muted">
+                <p>
+                  <span className="font-medium text-foreground">Android e computador:</span> com o Hestia instalado na tela inicial, toque em Compartilhar no vídeo e escolha Hestia. A receita começa a ser lida sozinha.
+                </p>
+                <div>
+                  <p className="font-medium text-foreground">iPhone (uma vez, pelo app Atalhos):</p>
+                  <ol className="mt-1 list-decimal space-y-1 pl-5">
+                    <li>Abra o app Atalhos, toque em + e dê o nome “Receita no Hestia”.</li>
+                    <li>Toque no ícone de ajustes do atalho e ligue “Mostrar na Folha de Compartilhamento”, aceitando URLs.</li>
+                    <li>Adicione a ação “Abrir URLs” com o endereço <span className="font-mono text-foreground">{typeof window === "undefined" ? "https://hestialist.vercel.app" : window.location.origin}/receitas/nova?url=</span> seguido da variável “Entrada do Atalho”.</li>
+                    <li>Pronto: no Instagram, TikTok ou YouTube, toque em Compartilhar, depois em “Receita no Hestia”.</li>
+                  </ol>
+                </div>
+              </div>
+            </details>
           </>
         )}
       </div>

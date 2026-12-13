@@ -34,7 +34,9 @@ export function matchesQuery(name: string, query: string): boolean {
   const q = words(query);
   const n = words(name);
   if (!q.length || !n.length) return false;
-  const hit = (w: string, t: string) => t === w || (w.length >= 3 && (t.startsWith(w) || w.startsWith(t) && t.length >= 3)) || t === w + "s" || w === t + "s";
+  // Palavra do nome que completa a da busca ("leit" → "leite") vale; palavra curta do nome não vale pela busca maior
+  // ("Sal grosso" não é "salsicha" nem "salgadinho"): só abreviação de 5+ letras no nome ("refrig" → "refrigerante").
+  const hit = (w: string, t: string) => t === w || (w.length >= 3 && t.startsWith(w)) || (t.length >= 5 && w.startsWith(t)) || t === w + "s" || w === t + "s";
   const head = n.find((t) => !LEAD.has(t)) ?? n[0];
   if (!hit(q[0], head)) return false;
   return q.every((w) => n.some((t) => hit(w, t)));
@@ -108,33 +110,3 @@ export function brandAndSize(brand: string | null | undefined, pack: Pack | null
   return [brand?.trim() || null, size].filter(Boolean).join(" · ");
 }
 const fmt = (n: number) => String(Math.round(n * 1000) / 1000).replace(".", ",");
-
-// ---------- Comparativo da compra: o mesmo produto hoje ----------
-export type SameOptions = {
-  /** Nome do produto ("Arroz"). */
-  product: string;
-  brand?: string | null;
-  /** Tamanho comprado. Vazio quando foi a granel. */
-  pack?: Pack | null;
-  /** Comprado por peso (kg): compara com o preço do kg na loja. */
-  byWeight?: boolean;
-};
-
-/**
- * O mesmo produto da compra numa loja: mesmo nome, mesma marca (quando o cupom tinha) e mesmo tamanho (±5%).
- * Entre os iguais, o mais barato. Sem igual, null: não troca por outra marca nem por outro tamanho.
- */
-export function pickSame(candidates: Candidate[], opts: SameOptions): { candidate: Candidate; pack: Pack | null } | null {
-  const brand = opts.brand?.trim();
-  const pool = candidates
-    .filter((c) => c.available && c.price != null && c.price > 0 && matchesQuery(c.name, opts.product))
-    .filter((c) => !brand || hasBrand(c, brand))
-    .map((c) => ({ c, pack: c.pack ?? parsePack(c.name) }))
-    .filter((x) => {
-      if (opts.byWeight) return !x.pack || (x.pack.unit === "g" && Math.abs(x.pack.qty - 1000) <= 50);
-      if (!opts.pack) return true;
-      return !!x.pack && compatiblePack(opts.pack, x.pack, 0.05);
-    })
-    .sort((a, b) => a.c.price! - b.c.price! || a.c.name.localeCompare(b.c.name));
-  return pool[0] ? { candidate: pool[0].c, pack: pool[0].pack } : null;
-}
