@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { Check, Copy, ExternalLink, ShoppingCart } from "lucide-react";
 import { formatBRL, formatQty } from "@/lib/format";
 import { orderFor } from "@/lib/online-order";
-import { FAVORITE_STORES, favoriteHref, tausteListUrl } from "@/lib/cart-favorite";
+import { FAVORITE_STORES, favoriteHref, favoriteListUrl } from "@/lib/cart-favorite";
 import { productLabel } from "@/lib/prices";
 import { vtexCartUrl, vtexStoreOf } from "../../../../supabase/functions/_shared/prices/cart-link";
 import type { GroceryItem, Store } from "@/lib/types";
@@ -48,7 +48,7 @@ export function OnlineOrder({
   // Lojas sem link de carrinho, mas com o favorito do Hestia: o site abre levando a lista
   const favUrl =
     !cartUrl && FAVORITE_STORES.has(current.id)
-      ? tausteListUrl(current.lines[0]?.product.location, current.lines.map((l) => ({ externalId: l.product.external_id, quantity: l.quantity })))
+      ? favoriteListUrl(current.id, current.lines[0]?.product.location, current.lines.map((l) => ({ externalId: l.product.external_id, quantity: l.quantity })))
       : null;
   async function copyFavorite() {
     try {
