@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { gather, searchUntil, type StoreSearch } from "../gather.ts";
 import { lineUp, type Option } from "../lineup.ts";
 import { AdapterError, type Candidate } from "../types.ts";
+import { boughtPack } from "../pick.ts";
 import { parsePack } from "../units.ts";
 
 const c = (name: string, price: number | null, brand: string | null = null, extra: Partial<Candidate & Option> = {}): Candidate & Option => ({
@@ -96,5 +97,31 @@ describe("busca nas lojas", () => {
     const s = store("a", (q) => (q === "1" ? down() : [camil(27)]));
     expect(await searchUntil(s, ["1", "2"], noFetch, (l) => l[0] ?? null, 0)).toMatchObject({ price: 27 });
     await expect(searchUntil(store("a", down), ["1"], noFetch, (l) => l, 0)).rejects.toThrow("500");
+  });
+});
+
+describe("tamanho da última compra", () => {
+  const big = (p: number) => c("Salsicha Hot Dog Perdigão Congelada 5kg", p, "Perdigão");
+  const small = (p: number) => c("Salsicha Perdigão Hot Dog 500g", p, "Perdigão");
+  const stores = () => new Map([["confianca", [big(49.9), small(6.48)]], ["tauste", [big(59.85), small(12.87)]], ["atacadao", [big(44.8)]]]);
+  it("sem referência, o quilo mais barato leva ao pacote de 5 kg (o erro da salsicha)", () => {
+    expect(lineUp(stores(), { product: "Salsicha" })!.base.name).toContain("5kg");
+  });
+  it("com 494 g na última compra, fica com os pacotes de 500 g", () => {
+    const l = lineUp(stores(), { product: "Salsicha", usual: boughtPack({ quantity: 0.494, unit: "kg" }) });
+    expect(picks(l)).toEqual({ confianca: "= Salsicha Perdigão Hot Dog 500g", tauste: "= Salsicha Perdigão Hot Dog 500g" });
+  });
+  it("sem nenhum tamanho parecido, continua com o que há", () => {
+    const only = new Map([["atacadao", [big(44.8)]], ["tenda", [big(59.45)]]]);
+    expect(lineUp(only, { product: "Salsicha", usual: { qty: 494, unit: "g" } })!.stores.size).toBe(2);
+  });
+  it("o tamanho escrito no item vale mais que o da compra", () => {
+    expect(lineUp(stores(), { product: "Salsicha", size: { qty: 5000, unit: "g" }, usual: { qty: 494, unit: "g" } })!.base.name).toContain("5kg");
+  });
+  it("lê a embalagem ou o peso da compra", () => {
+    expect(boughtPack({ quantity: 2, unit: "un", pack_qty: 480, pack_unit: "g" })).toEqual({ qty: 480, unit: "g" });
+    expect(boughtPack({ quantity: 0.494, unit: "kg" })).toEqual({ qty: 494, unit: "g" });
+    expect(boughtPack({ quantity: 3, unit: "un" })).toBeNull();
+    expect(boughtPack(undefined)).toBeNull();
   });
 });
