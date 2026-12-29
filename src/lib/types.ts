@@ -43,6 +43,8 @@ export type StoreProduct = {
   /** Código de barras, quando a loja informa. */
   ean?: string | null;
   is_similar: boolean;
+  /** A casa aceitou este similar ("Serve para nós"). */
+  accepted?: boolean;
   auto?: boolean;
   last_price: number | null;
   last_list_price: number | null;
@@ -106,6 +108,11 @@ export type GroceryItem = {
   preferred_brand?: string | null;
   /** Tipo do produto (ex.: parboilizado, integral): entra na busca nas lojas. */
   variety?: string | null;
+  /** Peso da embalagem que a casa compra. */
+  pack_qty?: number | null;
+  pack_unit?: "g" | "ml" | "un" | null;
+  /** Marca de confiança: procurada primeiro em todos os mercados. */
+  brand_trusted?: boolean;
   accepted_brands?: string[];
   auto_price?: boolean;
   price_query?: string | null;
@@ -297,6 +304,8 @@ export type GroceryList = {
   created_at: string;
   /** Mercado onde todos os itens começam; nulo = o que tem mais itens com preço. */
   base_store_id?: string | null;
+  /** Data da compra (AAAA-MM-DD). */
+  shop_on?: string | null;
 };
 
 /** Quem está em cada lista, com quantidade, unidade e marcação daquela lista. */

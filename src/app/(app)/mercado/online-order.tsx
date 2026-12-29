@@ -1,13 +1,14 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Check, Copy, ExternalLink, ShoppingCart } from "lucide-react";
+import { Check, ExternalLink, ShoppingCart } from "lucide-react";
 import { formatBRL, formatQty } from "@/lib/format";
 import { orderFor } from "@/lib/online-order";
-import { FAVORITE_STORES, favoriteHref, favoriteListUrl } from "@/lib/cart-favorite";
+import { FAVORITE_STORES, favoriteListUrl } from "@/lib/cart-favorite";
 import { productLabel } from "@/lib/prices";
 import { vtexCartUrl, vtexStoreOf } from "../../../../supabase/functions/_shared/prices/cart-link";
 import type { GroceryItem, Store } from "@/lib/types";
+import { FavoriteHelp } from "./favorite-help";
 import { RowPrice } from "./row-price";
 import type { ItemPrices } from "./use-prices";
 
@@ -44,7 +45,6 @@ export function OnlineOrder({
   }, [all, storeOf, prices, stores]);
   const [storeId, setStoreId] = useState<string | null>(null);
   const [opened, setOpened] = useState<Set<string>>(new Set());
-  const [copied, setCopied] = useState(false);
   const current = options.find((o) => o.id === storeId) ?? options[0];
 
   if (!current) {
@@ -57,14 +57,6 @@ export function OnlineOrder({
     !cartUrl && FAVORITE_STORES.has(current.id)
       ? favoriteListUrl(current.id, current.lines[0]?.product.location, current.lines.map((l) => ({ externalId: l.product.external_id, quantity: l.quantity })))
       : null;
-  async function copyFavorite() {
-    try {
-      await navigator.clipboard.writeText(favoriteHref());
-      setCopied(true);
-    } catch {
-      setCopied(false);
-    }
-  }
 
   return (
     <div className="space-y-4">
@@ -97,19 +89,7 @@ export function OnlineOrder({
             <p className="mt-2 text-xs text-muted">
               No site, entre na sua conta e toque no favorito <strong>Hestia: pôr no carrinho</strong>: ele coloca a lista inteira no carrinho de uma vez. Confira antes de pagar.
             </p>
-            <details className="mt-2 rounded-xl bg-surface p-3 text-sm">
-              <summary className="cursor-pointer font-medium">Como instalar o favorito (uma vez só)</summary>
-              <ol className="mt-2 list-decimal space-y-1 pl-5 text-xs text-muted">
-                <li>Toque em <strong>Copiar código do favorito</strong>.</li>
-                <li>No Safari, abra qualquer site e salve nos Favoritos (botão de compartilhar → Adicionar aos Favoritos), com o nome “Hestia: pôr no carrinho”.</li>
-                <li>Abra os Favoritos, toque em <strong>Editar</strong>, escolha o favorito novo e troque o endereço pelo código copiado.</li>
-                <li>Pronto: no site do {current.store.name}, já logado, abra os Favoritos e toque nele.</li>
-              </ol>
-              <button type="button" onClick={copyFavorite} className="btn-secondary mt-3 w-full">
-                <Copy className="size-4" aria-hidden /> {copied ? "Código copiado" : "Copiar código do favorito"}
-              </button>
-              <p className="mt-2 text-xs text-muted">O favorito só roda no site do mercado, só adiciona os itens desta lista e não envia nada para o Hestia.</p>
-            </details>
+            <FavoriteHelp storeName={current.store.name} />
           </>
         ) : (
           <p className="mt-2 text-xs text-muted">

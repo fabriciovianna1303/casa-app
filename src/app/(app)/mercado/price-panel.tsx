@@ -26,7 +26,7 @@ import type { GroceryItem, PriceCandidate, PriceSnapshot, Store, StoreProduct } 
 type HouseholdStore = { store_id: string; location: string | null; store: Store };
 export type LastPurchase = { price_paid: number; store_name: string | null; purchased_at: string; quantity: number | null; unit: string | null; pack_qty?: number | null; pack_unit?: string | null };
 
-async function callPrices(body: Record<string, unknown>) {
+export async function callPrices(body: Record<string, unknown>) {
   const { data, error } = await createClient().functions.invoke("precos", { body });
   if (error) {
     let msg = "Não deu para falar com a loja agora.";
@@ -40,6 +40,48 @@ async function callPrices(body: Record<string, unknown>) {
     throw new Error(msg);
   }
   return data;
+}
+
+/** Liga um produto do site ao item da casa e guarda o preço de hoje. Devolve o erro, se houver. */
+export async function linkProduct(item: GroceryItem, storeId: string, location: string | null, c: PriceCandidate, similar: boolean) {
+  const supabase = createClient();
+  const now = new Date().toISOString();
+  const { data, error } = await supabase
+    .from("store_products")
+    .insert({
+      household_id: item.household_id,
+      item_id: item.id,
+      store_id: storeId,
+      location,
+      external_id: c.externalId,
+      name: c.name,
+      brand: c.brand,
+      url: c.url,
+      image_url: c.imageUrl,
+      pack_qty: c.pack?.qty ?? null,
+      pack_unit: c.pack?.unit ?? null,
+      is_similar: similar,
+      last_price: c.price,
+      last_list_price: c.listPrice,
+      last_available: c.available,
+      last_checked_at: now,
+    })
+    .select("id")
+    .single();
+  if (!error && data && c.price != null) {
+    await supabase.from("price_snapshots").insert({
+      household_id: item.household_id,
+      store_product_id: data.id,
+      price: c.price,
+      list_price: c.listPrice,
+      on_sale: c.onSale,
+      unit_price: unitPrice(c.price, c.pack)?.value ?? null,
+      available: c.available,
+      source: "manual",
+      collected_at: now,
+    });
+  }
+  return error;
 }
 
 export function PricePanel({ item, last }: { item: GroceryItem; last: LastPurchase | null }) {
@@ -507,43 +549,7 @@ function ProductSearch({
   async function link(c: PriceCandidate, match: BrandMatch) {
     setSaving(c.externalId);
     setErr("");
-    const supabase = createClient();
-    const now = new Date().toISOString();
-    const { data, error } = await supabase
-      .from("store_products")
-      .insert({
-        household_id: item.household_id,
-        item_id: item.id,
-        store_id: store.store_id,
-        location: store.location,
-        external_id: c.externalId,
-        name: c.name,
-        brand: c.brand,
-        url: c.url,
-        image_url: c.imageUrl,
-        pack_qty: c.pack?.qty ?? null,
-        pack_unit: c.pack?.unit ?? null,
-        is_similar: !!preferred && match !== "preferred",
-        last_price: c.price,
-        last_list_price: c.listPrice,
-        last_available: c.available,
-        last_checked_at: now,
-      })
-      .select("id")
-      .single();
-    if (!error && data && c.price != null) {
-      await supabase.from("price_snapshots").insert({
-        household_id: item.household_id,
-        store_product_id: data.id,
-        price: c.price,
-        list_price: c.listPrice,
-        on_sale: c.onSale,
-        unit_price: unitPrice(c.price, c.pack)?.value ?? null,
-        available: c.available,
-        source: "manual",
-        collected_at: now,
-      });
-    }
+    const error = await linkProduct(item, store.store_id, store.location, c, !!preferred && match !== "preferred");
     setSaving(null);
     if (error) setErr(error.code === "23505" ? "Este produto já está vinculado." : ptError(error));
     else onLinked();

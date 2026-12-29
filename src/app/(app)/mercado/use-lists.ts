@@ -107,13 +107,13 @@ export function useLists(householdId: string) {
 
   const active = lists.find((l) => l.id === activeId) ?? lists.find((l) => l.is_default) ?? lists[0] ?? null;
 
-  async function createList(name: string): Promise<{ list: GroceryList | null; error: string | null }> {
+  async function createList(name: string, extra: Pick<GroceryList, "shop_on" | "base_store_id"> = {}): Promise<{ list: GroceryList | null; error: string | null }> {
     const clean = name.trim();
     if (!clean) return { list: null, error: "Escreva o nome da lista." };
     if (lists.some((l) => l.name.toLowerCase() === clean.toLowerCase())) return { list: null, error: "Já existe uma lista com esse nome." };
     const { data, error: e } = await createClient()
       .from("grocery_lists")
-      .insert({ household_id: householdId, name: clean, position: (lists.at(-1)?.position ?? 0) + 1 })
+      .insert({ household_id: householdId, name: clean, position: (lists.at(-1)?.position ?? 0) + 1, ...extra })
       .select()
       .single();
     if (e) return { list: null, error: ptError(e) };
@@ -132,6 +132,13 @@ export function useLists(householdId: string) {
     setLists((prev) => prev.map((l) => (l.id === id ? { ...l, base_store_id: storeId } : l)));
     return null;
   }, []);
+
+  async function setDate(id: string, day: string | null): Promise<string | null> {
+    const { error: e } = await createClient().from("grocery_lists").update({ shop_on: day }).eq("id", id);
+    if (e) return ptError(e);
+    setLists((prev) => prev.map((l) => (l.id === id ? { ...l, shop_on: day } : l)));
+    return null;
+  }
 
   async function rename(id: string, name: string): Promise<string | null> {
     const clean = name.trim();
@@ -161,5 +168,5 @@ export function useLists(householdId: string) {
     return { n: Number(data ?? 0), error: null };
   }
 
-  return { lists, counts, active, setActive, create, createList, setBaseStore, ready, rename, remove, copyInto, error, reload: load };
+  return { lists, counts, active, setActive, create, createList, setBaseStore, setDate, ready, rename, remove, copyInto, error, reload: load };
 }

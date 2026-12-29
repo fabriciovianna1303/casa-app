@@ -18,6 +18,7 @@ export type ItemPrices = {
 export function usePrices(householdId: string) {
   const [byItem, setByItem] = useState<Map<string, ItemPrices>>(new Map());
   const [stores, setStores] = useState<Map<string, Store>>(new Map());
+  const [ready, setReady] = useState(false);
 
   const load = useCallback(async () => {
     const supabase = createClient();
@@ -33,6 +34,7 @@ export function usePrices(householdId: string) {
         .limit(1000),
       supabase.from("stores").select("*"),
     ]);
+    setReady(true);
     if (sp.error) return; // sem internet: a lista segue sem preços
     const paid = new Map<string, ItemPrices["paid"]>();
     const bought = new Map<string, number>();
@@ -80,7 +82,7 @@ export function usePrices(householdId: string) {
     };
   }, [householdId, load]);
 
-  return { byItem, stores, reload: load };
+  return { byItem, stores, ready, reload: load };
 }
 
 /**

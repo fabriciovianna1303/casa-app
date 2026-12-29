@@ -27,19 +27,21 @@ type Props = {
   /** Desfaz o "não tinha": o item volta para a lista como estava */
   onRestore: (item: GroceryItem) => void;
   onClose: () => void;
+  /** Abre já nos itens deste mercado (vindo do carrinho dele). */
+  startStore?: string | null;
 };
 
 const SWIPE = 90;
 const storeKey = (listName: string) => `casa:lista:loja:${listName}`;
 
 /** Tela cheia para usar dentro do mercado: letras grandes, toque para marcar, deslizar para "não tinha", tela sempre ligada. */
-export function ShoppingMode({ listName, items, sections, prices, stores, storeOf, online, pending, onToggle, onNotFound, onRestore, onClose }: Props) {
+export function ShoppingMode({ listName, items, sections, prices, stores, storeOf, online, pending, onToggle, onNotFound, onRestore, onClose, startStore = null }: Props) {
   // Item já no carrinho sai da conta da lista, mas continua no mercado em que estava ao abrir
   const [opening] = useState(storeOf);
   const cartOf = (i: GroceryItem) => i.store_id ?? storeOf.get(i.id) ?? opening.get(i.id) ?? null;
   const divided = new Set(storeOf.values()).size > 1 || new Set(opening.values()).size > 1;
   const awake = useWakeLock(true);
-  const [storeId, setStoreId] = useState<string | null>(null);
+  const [storeId, setStoreId] = useState<string | null>(startStore);
   const [last, setLast] = useState<{ label: string; run: () => void } | null>(null);
 
   // Lojas que têm preço para algum item da lista
@@ -50,12 +52,13 @@ export function ShoppingMode({ listName, items, sections, prices, stores, storeO
   }, [items, prices, stores]);
 
   useEffect(() => {
+    if (startStore) return;
     try {
       const saved = localStorage.getItem(storeKey(listName));
       // eslint-disable-next-line react-hooks/set-state-in-effect -- leitura do localStorage ao abrir
       if (saved && storeIds.includes(saved)) setStoreId(saved);
     } catch {}
-  }, [listName, storeIds]);
+  }, [listName, storeIds, startStore]);
 
   function pickStore(id: string | null) {
     setStoreId(id);

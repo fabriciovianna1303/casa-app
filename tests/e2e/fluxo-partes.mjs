@@ -114,6 +114,7 @@ try {
   must(tables.recipe_sends.length === 0, "não desfez");
   await send();
   await p.getByRole("link", { name: "Ver lista" }).click();
+  await p.getByTestId("edit-list").click();
   await p.getByRole("button", { name: "Receitas nesta lista: 1" }).click();
   const sheet = p.locator("dialog[open]");
   await sheet.getByRole("listitem", { name: "Torta de frango" }).getByText("3 un").waitFor();

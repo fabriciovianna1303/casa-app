@@ -25,6 +25,10 @@
   --star: #b86a00;
   --up: #c2412d;
   --down: #3f7d3a;
+  /* situação do produto no mercado; sempre junto do texto */
+  --ok: #2f7d46;
+  --similar: #e0a800;
+  --out: #b83a27;
   /* séries dos gráficos (ordem fixa) */
   --series-1: #257de0;
   --series-2: #f47230;
@@ -56,6 +60,9 @@
     --star: #ffc53d;
     --up: #f08a78;
     --down: #a6d88f;
+    --ok: #6fbf86;
+    --similar: #e8bd3c;
+    --out: #f08a78;
     --series-1: #338ced;
     --series-2: #e76624;
     --series-3: #00a888;
@@ -84,6 +91,9 @@
   --color-star: var(--star);
   --color-up: var(--up);
   --color-down: var(--down);
+  --color-ok: var(--ok);
+  --color-similar: var(--similar);
+  --color-out: var(--out);
   --font-sans: var(--font-geist-sans), "Inter", system-ui, -apple-system, sans-serif;
   --radius-card: 1.75rem;
 }
