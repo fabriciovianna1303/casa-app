@@ -87,14 +87,15 @@ export function ProductsPage({ market, lists, form, setForm, onOpenLists }: { ma
       if (!failed) reloadPrices();
       if (!data?.pending) break;
     }
+    setSyncError(failed);
+    setSyncing(false);
+    // Segue em segundo plano, sem prender o botão
     for (let i = 0; i < 16 && !failed; i++) {
       const { data, error } = await call({ action: "auto" });
       if (stale()) return;
       if (data?.results?.length) reloadPrices();
       if (error || !data?.pending) break;
     }
-    setSyncError(failed);
-    setSyncing(false);
   }
   function chooseStore(id: string | null) {
     setWanted(id);

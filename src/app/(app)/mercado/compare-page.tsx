@@ -197,7 +197,7 @@ export function ComparePage({ market, lists }: { market: Market; lists: ReturnTy
         <p role="status">{mode === "caiu" ? "Nenhum preço caiu nos mercados escolhidos." : mode === "diferenca" ? "Nenhum produto igual em dois mercados com preços diferentes." : "Nenhum produto neste departamento."}</p>
       ) : (
         <>
-          <section className="card hidden overflow-x-auto px-3.5 py-3 lg:block" aria-label="Tabela de preços">
+          <section className="card relative hidden overflow-x-auto px-3.5 py-3 lg:block" aria-label="Tabela de preços">
             <table className="w-full min-w-[46rem] border-collapse text-left">
               <thead>
                 <tr className="text-sm text-muted">

@@ -251,6 +251,11 @@ try {
       await shot(d, `pc-${colorScheme}-${tab}`);
       must((await d.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)) <= 0, `${tab}: mais larga que a tela do computador`);
     }
+    // Janela estreita: a tabela rola dentro do cartão, sem alargar a página
+    await d.setViewportSize({ width: 1024, height: 768 });
+    await d.goto(`${BASE}/mercado?aba=comparativos`);
+    await d.getByTestId("price-row").first().waitFor();
+    must((await d.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)) <= 0, "comparativos: mais larga que 1024");
     await d.close();
   }
   must(!errors.length, "erros na página: " + errors.join(" | "));
