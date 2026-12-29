@@ -1,11 +1,6 @@
-import type { Metadata } from "next";
-import { PricesBoard } from "./prices-board";
+import { redirect } from "next/navigation";
 
-export const metadata: Metadata = {
-  title: "Preços monitorados",
-  description: "Compare os preços dos produtos nas suas lojas.",
-};
-
+/** Endereço antigo da tela de preços (alertas, atalhos): agora é a página Comparativos. */
 export default function Page() {
-  return <PricesBoard />;
+  redirect("/mercado?aba=comparativos");
 }

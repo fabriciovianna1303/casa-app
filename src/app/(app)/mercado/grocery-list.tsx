@@ -46,7 +46,6 @@ import { useAutoLink, usePrices } from "./use-prices";
 const OnlineOrder = dynamic(() => import("./online-order").then((m) => m.OnlineOrder), { ssr: false });
 const ShoppingMode = dynamic(() => import("./shopping-mode").then((m) => m.ShoppingMode), { ssr: false });
 const ImportPanel = dynamic(() => import("./import-panel").then((m) => m.ImportPanel), { ssr: false });
-const PurchasesView = dynamic(() => import("./purchases-view").then((m) => m.PurchasesView), { ssr: false });
 const PurchaseRecorder = dynamic(() => import("./purchase-recorder").then((m) => m.PurchaseRecorder), { ssr: false });
 
 
@@ -55,7 +54,11 @@ import { VoiceButton } from "@/components/voice-button";
 import { spokenItems } from "@/lib/spoken";
 import { shareText, whatsappUrl } from "@/lib/share-list";
 import { ListsBar } from "./lists-bar";
-import { ListsOverview, ProductsView } from "./products-view";
+import { ComparePage } from "./compare-page";
+import { ListsPage } from "./lists-page";
+import { NoteButtons, NotesPage, type Reading } from "./notes-page";
+import { ProductsPage, type FormState } from "./products-page";
+import { useMarket } from "./use-market";
 import { useLists } from "./use-lists";
 import type { ImportLine } from "@/lib/import-list";
 
@@ -66,55 +69,73 @@ export function GroceryListView() {
   return <GroceryListShell key={household.id} />;
 }
 
-/** Escolhe a lista aberta e mostra as abas; cada lista tem sua própria cópia local e fila sem internet. */
+const TABS = [
+  { id: "produtos", name: "Produtos" },
+  { id: "listas", name: "Listas" },
+  { id: "comparativos", name: "Comparativos" },
+  { id: "notas", name: "Notas" },
+] as const;
+type Tab = (typeof TABS)[number]["id"];
+/** Endereços antigos continuam valendo: "?aba=compras" abre Notas. */
+const tabOf = (v: string | null): Tab | null => (v === "compras" ? "notas" : (TABS.find((t) => t.id === v)?.id ?? null));
+
+/** As quatro páginas do Mercado. "Editar itens" e "Ir ao mercado" abrem a lista com cópia local e fila sem internet. */
 function GroceryListShell() {
   const { household } = useHousehold();
   const L = useLists(household.id);
-  // "?lista=<id>" (ex.: vindo da receita) abre direto naquela lista
+  const market = useMarket(household.id);
   const { lists, setActive } = L;
-  // Sempre abre em Produtos; a lista só abre quando escolhida
-  const [view, setView] = useState<"produtos" | "listas" | "compras" | "lista">("produtos");
+  const [tab, setTab] = useState<Tab>("produtos");
+  // Lista aberta para editar; shop: já no modo mercado, nos itens daquele mercado (nulo = a lista toda)
+  const [open, setOpen] = useState<{ shop?: string | null } | null>(null);
+  const [form, setForm] = useState<FormState>(null);
+  const [reading, setReading] = useState<Reading>(null);
+
   useEffect(() => {
-    // "?aba=compras" (ex.: voltando de uma compra) abre a aba Compras
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- aba pedida no endereço
-    if (new URLSearchParams(window.location.search).get("aba") === "compras") setView("compras");
+    const params = new URLSearchParams(window.location.search);
+    const wanted = params.get("lista") ? "listas" : tabOf(params.get("aba"));
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- página pedida no endereço
+    if (wanted) setTab(wanted);
   }, []);
   useEffect(() => {
+    // "?lista=<id>" (ex.: vindo da receita) escolhe a lista
     const id = new URLSearchParams(window.location.search).get("lista");
-    if (id && lists.some((l) => l.id === id)) {
-      setActive(id);
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- link vindo da receita abre a lista
-      setView("lista");
-    }
+    if (id && lists.some((l) => l.id === id)) setActive(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- só quando as listas chegam
   }, [lists]);
-  // Os produtos abrem sem lista nenhuma; a lista em montagem é lembrada ao trocar de aba
-  const [buildingId, setBuildingId] = useState<string | null>(null);
-  const openList = useCallback(
-    (id: string) => {
-      setActive(id);
-      setView("lista");
-      window.scrollTo(0, 0);
-    },
-    [setActive],
-  );
-  const back = useCallback(() => {
-    // Tira o "?lista=" do endereço para não reabrir a lista ao recarregar
-    if (window.location.search) window.history.replaceState(null, "", window.location.pathname);
-    setView("listas");
+
+  const go = useCallback((next: Tab) => {
+    setTab(next);
+    setOpen(null);
+    setReading(null);
+    // O endereço acompanha a página: recarregar volta para ela
+    window.history.replaceState(null, "", next === "produtos" ? window.location.pathname : `${window.location.pathname}?aba=${next}`);
     window.scrollTo(0, 0);
   }, []);
+  const back = useCallback(() => {
+    go("listas");
+    L.reload();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reload é estável por casa
+  }, [go]);
+  const openList = (id: string, how: { shop?: string | null }) => {
+    setActive(id);
+    setOpen(how);
+    window.scrollTo(0, 0);
+  };
 
-  if (view === "lista" && L.active) {
+  if (open && L.active) {
     const active = L.active;
     return (
       <GroceryListInner
         key={`${household.id}:${active.id}`}
         list={active}
+        shop={open.shop}
+        onExit={back}
+        onCompare={() => go("comparativos")}
         bar={
           <>
             <button onClick={back} className="btn-ghost -ml-2 gap-1 px-2 text-sm" data-testid="back-to-lists">
-              <ChevronLeft className="size-4" aria-hidden /> Mercado
+              <ChevronLeft className="size-4" aria-hidden /> Listas
             </button>
             <ListsBar api={{ ...L, active }} />
           </>
@@ -125,42 +146,32 @@ function GroceryListShell() {
   return (
     <>
       <PageHeader title="Mercado">
-        <Link href="/mercado/precos" className="btn-icon" aria-label="Preços">
-          <LineChart className="size-5" aria-hidden />
-        </Link>
-        <Link href="/mercado/gastos" className="btn-icon" aria-label="Gastos">
-          <Wallet className="size-5" aria-hidden />
-        </Link>
+        {tab === "produtos" && <button type="button" onClick={() => setForm({ item: null })} className="btn min-h-12 bg-lime max-md:hidden" data-testid="add-product"><Plus className="size-5" aria-hidden /> Adicionar produto</button>}
+        {tab === "notas" && !reading && <NoteButtons onRead={setReading} className="max-md:hidden" />}
       </PageHeader>
-      <div className="mx-auto max-w-5xl space-y-3 px-4 md:px-6">
-        <div role="tablist" aria-label="Mercado" className="grid grid-cols-3 gap-1 rounded-full bg-surface p-1">
-          {(["produtos", "listas", "compras"] as const).map((t) => (
-            <button
-              key={t}
-              role="tab"
-              aria-selected={view === t}
-              onClick={() => setView(t)}
-              className={`min-h-11 rounded-full text-sm font-medium ${view === t ? "bg-foreground text-background" : "text-muted"}`}
-              data-testid={`tab-${t}`}
-            >
-              {t === "produtos" ? "Produtos" : t === "compras" ? "Compras" : `Listas${lists.length ? ` (${lists.length})` : ""}`}
+      <div className="mx-auto max-w-5xl space-y-4 px-4 md:px-6">
+        <nav aria-label="Páginas do Mercado" className="flex max-w-xl gap-1 rounded-full bg-surface p-1">
+          {TABS.map((t) => (
+            <button key={t.id} type="button" aria-current={tab === t.id ? "page" : undefined} onClick={() => go(t.id)} className={`min-h-11 flex-auto rounded-full px-1.5 text-[13px] font-medium min-[375px]:text-sm md:px-4 ${tab === t.id ? "bg-accent text-accent-fg" : ""}`} data-testid={`tab-${t.id}`}>
+              {t.name}
             </button>
           ))}
-        </div>
-        {L.error && <p role="alert" className="alert-error">{L.error}</p>}
-        {view === "produtos" ? (
-          <ProductsView api={L} targetId={buildingId} onTarget={setBuildingId} onOpenList={openList} />
-        ) : view === "compras" ? (
-          <PurchasesView />
+        </nav>
+        {tab === "produtos" ? (
+          <ProductsPage market={market} lists={L} form={form} setForm={setForm} onOpenLists={() => go("listas")} />
+        ) : tab === "listas" ? (
+          <ListsPage market={market} lists={L} onNew={() => go("produtos")} onEdit={(id) => openList(id, {})} onShop={(id, shop) => openList(id, { shop })} />
+        ) : tab === "comparativos" ? (
+          <ComparePage market={market} lists={L} />
         ) : (
-          <ListsOverview api={L} onOpenList={openList} />
+          <NotesPage items={market.items} reading={reading} onRead={setReading} />
         )}
       </div>
     </>
   );
 }
 
-function GroceryListInner({ list, bar }: { list: GroceryList; bar: React.ReactNode }) {
+function GroceryListInner({ list, bar, shop, onExit, onCompare }: { list: GroceryList; bar: React.ReactNode; /** Definido: abre no modo mercado e, ao sair, volta para Listas. */ shop?: string | null; onExit: () => void; onCompare: () => void }) {
   const { household } = useHousehold();
   // Cópia local e fila de envio são separadas por lista
   const scope = `${household.id}:${list.id}`;
@@ -171,7 +182,8 @@ function GroceryListInner({ list, bar }: { list: GroceryList; bar: React.ReactNo
   const [input, setInput] = useState("");
   const [sectionChoice, setSectionChoice] = useState<string | "">("");
   const [panel, setPanel] = useState<Panel>(null);
-  const [shopping, setShopping] = useState(false);
+  const direct = shop !== undefined;
+  const [shopping, setShopping] = useState(direct);
   const [undo, setUndo] = useState<{ label: string; run: () => void } | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -183,7 +195,7 @@ function GroceryListInner({ list, bar }: { list: GroceryList; bar: React.ReactNo
   const [blocked, setBlocked] = useState("");
   const attempts = useRef(0);
   const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const { byItem: prices, stores: storeMap, reload: reloadPrices } = usePrices(household.id);
+  const { byItem: prices, stores: storeMap, ready: pricesReady, reload: reloadPrices } = usePrices(household.id);
 
   const load = useCallback(async () => {
     const supabase = createClient();
@@ -575,7 +587,7 @@ function GroceryListInner({ list, bar }: { list: GroceryList; bar: React.ReactNo
             <button onClick={() => setPanel("sections")} className="flex min-h-12 w-full items-center gap-3 rounded-2xl px-4 text-left text-sm hover:bg-surface-2"><Rows3 className="size-4" aria-hidden /> Organizar setores</button>
             <button onClick={() => setPanel("purchase")} className="flex min-h-12 w-full items-center gap-3 rounded-2xl px-4 text-left text-sm hover:bg-surface-2"><Receipt className="size-4" aria-hidden /> Registrar compra</button>
             <button onClick={() => setPanel("nfce")} className="flex min-h-12 w-full items-center gap-3 rounded-2xl px-4 text-left text-sm hover:bg-surface-2"><QrCode className="size-4" aria-hidden /> Ler QR Code do cupom</button>
-            <Link href="/mercado/precos" className="flex min-h-12 w-full items-center gap-3 rounded-2xl px-4 text-left text-sm hover:bg-surface-2"><LineChart className="size-4" aria-hidden /> Preços</Link>
+            <button onClick={onCompare} className="flex min-h-12 w-full items-center gap-3 rounded-2xl px-4 text-left text-sm hover:bg-surface-2"><LineChart className="size-4" aria-hidden /> Comparativos</button>
             <Link href="/mercado/gastos" className="flex min-h-12 w-full items-center gap-3 rounded-2xl px-4 text-left text-sm hover:bg-surface-2"><Wallet className="size-4" aria-hidden /> Gastos</Link>
           </div>
         </details>
@@ -626,7 +638,7 @@ function GroceryListInner({ list, bar }: { list: GroceryList; bar: React.ReactNo
                   <p className="text-sm text-foreground/75">Onde vocês escolheram comprar</p>
                   <CartTiles split={split} storeName={storeName} />
                   <CartVerdict split={split} storeName={storeName} />
-                  <Link href={`/mercado/precos?lista=${list.id}`} className="btn bg-foreground text-background" data-testid="choose-stores">Escolher o mercado de cada produto</Link>
+                  <button type="button" onClick={onExit} className="btn bg-foreground text-background" data-testid="choose-stores">Escolher o mercado de cada produto</button>
                 </div>
               )}
               <BasketCompare lines={lines} storeName={storeName} />
@@ -864,8 +876,9 @@ function GroceryListInner({ list, bar }: { list: GroceryList; bar: React.ReactNo
         )}
       </div>
 
-      {shopping && (
+      {shopping && !loading && (pricesReady || !online) && (
         <ShoppingMode
+          startStore={shop}
           listName={list.name}
           items={items}
           sections={sections}
@@ -877,7 +890,7 @@ function GroceryListInner({ list, bar }: { list: GroceryList; bar: React.ReactNo
           onToggle={(item) => toggle(item)}
           onNotFound={(item) => update(item.id, { on_list: false, checked: false, checked_at: null })}
           onRestore={(item) => update(item.id, { on_list: true, checked: item.checked, checked_at: item.checked_at })}
-          onClose={() => setShopping(false)}
+          onClose={() => (direct ? onExit() : setShopping(false))}
         />
       )}
 

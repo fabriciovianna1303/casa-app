@@ -26,6 +26,7 @@ export function NfceImport({
   onSaved,
   onCancel,
   allowRemove = true,
+  start = "choose",
 }: {
   householdId: string;
   items: GroceryItem[];
@@ -33,8 +34,10 @@ export function NfceImport({
   onCancel: () => void;
   /** Mostrar "Tirar da lista os itens que vieram no cupom" (só faz sentido com uma lista aberta). */
   allowRemove?: boolean;
+  /** Abre já na câmera ou na escolha do arquivo. */
+  start?: "choose" | "camera";
 }) {
-  const [mode, setMode] = useState<"choose" | "camera" | "link">("choose");
+  const [mode, setMode] = useState<"choose" | "camera" | "link">(start);
   const [link, setLink] = useState("");
   const [busy, setBusy] = useState<"" | "file" | "sefaz">("");
   const [error, setError] = useState("");
@@ -82,7 +85,7 @@ export function NfceImport({
   return (
     <div className="space-y-4">
       <p className="text-sm text-muted">
-        O QR Code fica no fim do cupom fiscal. Também dá para enviar o PDF da nota que chega por e-mail ou uma foto do cupom inteiro. Cada item entra com marca e tamanho, e o cupom fica guardado em Compras.
+        O QR Code fica no fim do cupom fiscal. Também dá para enviar o PDF da nota que chega por e-mail ou uma foto do cupom inteiro. Cada item entra com marca e tamanho, e a nota fica guardada em Notas.
       </p>
       {mode === "camera" ? (
         <CameraScanner onCode={(t) => { setMode("choose"); load(t); }} onCancel={() => setMode("choose")} />

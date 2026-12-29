@@ -202,10 +202,10 @@ export function ReceiptDetail() {
     if (!receipt || !confirm("Excluir esta compra e os preços dela?")) return;
     const { error } = await createClient().from("receipts").delete().eq("id", receipt.id);
     if (error) return setMsg(ptError(error));
-    router.push("/mercado?aba=compras");
+    router.push("/mercado?aba=notas");
   }
 
-  const back = { href: "/mercado?aba=compras", label: "Compras" };
+  const back = { href: "/mercado?aba=notas", label: "Notas" };
 
   if (receipt === undefined || receipt === null)
     return (

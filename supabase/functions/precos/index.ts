@@ -1,6 +1,6 @@
 // Edge Function "precos": busca de produtos nas lojas, atualização sob demanda e coleta agendada.
 //   POST { action: "search", householdId, storeId, query }       (usuário logado)
-//   POST { action: "refresh", householdId, itemId? }               (usuário logado)
+//   POST { action: "refresh", householdId, itemId?, storeId? }     (usuário logado; com storeId, em partes: chamar até "pending" zerar)
 //   POST { action: "auto", householdId, itemId?, force? }          (usuário logado: escolhe o produto equivalente em cada loja)
 //   POST { action: "add_store", householdId, url, name? }          (dono da casa: cadastra loja VTEX pelo link ou registra o pedido)
 //   POST { action: "home_check", householdId }                     (usuário logado: confere já o preço dos itens da Casa com link)
@@ -121,7 +121,7 @@ Deno.serve(async (req) => {
   if (!member) return json({ error: "Sem acesso a esta casa" }, 403);
 
   if (body.action === "search") return search(db, householdId, String(body.storeId ?? ""), String(body.query ?? ""));
-  if (body.action === "refresh") return refresh(db, householdId, body.itemId ? String(body.itemId) : null, body.force === true);
+  if (body.action === "refresh") return refresh(db, householdId, body.itemId ? String(body.itemId) : null, body.force === true, body.storeId ? String(body.storeId) : null);
   if (body.action === "auto") return auto(db, householdId, body.itemId ? String(body.itemId) : null, body.force === true);
   if (body.action === "add_store") return addStore(db, householdId, String(body.url ?? ""), String(body.name ?? ""));
   if (body.action === "home_check") return json(await checkHome(db, householdId, null, 15, 30 * 60 * 1000));
@@ -245,22 +245,26 @@ async function compare(db: Rest, householdId: string, receiptId: string, purchas
 
 type Row = Linked & { household_id: string; last_checked_at?: string | null };
 
-async function refresh(db: Rest, householdId: string, itemId: string | null, force: boolean) {
+/** Produtos por chamada ao sincronizar um mercado: cabe no tempo da função. */
+const STORE_BATCH = 25;
+
+async function refresh(db: Rest, householdId: string, itemId: string | null, force: boolean, storeId: string | null) {
   if (itemId && !/^[0-9a-f-]{36}$/i.test(itemId)) return json({ error: "Item inválido" }, 400);
   let data: Row[];
   try {
     data = await db.get<Row[]>(
-      `/rest/v1/store_products?select=${SELECT}&household_id=eq.${householdId}${itemId ? `&item_id=eq.${itemId}` : ""}&limit=${itemId ? 20 : 200}`,
+      `/rest/v1/store_products?select=${SELECT}&household_id=eq.${householdId}${itemId ? `&item_id=eq.${itemId}` : ""}${storeId ? `&store_id=eq.${enc(storeId)}` : ""}&order=last_checked_at.asc.nullsfirst&limit=${itemId ? 20 : storeId ? 500 : 200}`,
     );
   } catch {
     return json({ error: "Não deu para ler os produtos" }, 500);
   }
   const now = Date.now();
-  const due = (data ?? []).filter((p) => (force && itemId) || !p.last_checked_at || now - Date.parse(p.last_checked_at) > MIN_MANUAL_GAP_MS);
+  const all = (data ?? []).filter((p) => (force && itemId) || !p.last_checked_at || now - Date.parse(p.last_checked_at) > MIN_MANUAL_GAP_MS);
+  const due = storeId ? all.slice(0, STORE_BATCH) : all;
   const ads = await adaptersFor(db, due.map((p) => p.store_id));
   const { outcomes } = await refreshPrices(due, ads, fetchWithTimeout, { delayMs: 300, maxPerStore: 40 });
   await save(db, due, outcomes, "manual");
-  return json({ checked: due.length, skipped: (data ?? []).length - due.length, failed: outcomes.filter((o) => !o.ok).length });
+  return json({ checked: due.length, pending: all.length - due.length, skipped: (data ?? []).length - all.length, failed: outcomes.filter((o) => !o.ok).length });
 }
 
 async function cronOk(req: Request, db: Rest) {
@@ -351,6 +355,9 @@ type AutoItem = {
   unit: string | null;
   preferred_brand: string | null;
   variety: string | null;
+  pack_qty: number | null;
+  pack_unit: Pack["unit"] | null;
+  brand_trusted: boolean | null;
   accepted_brands: string[] | null;
   auto_checked_at: string | null;
   monitored: boolean;
@@ -362,7 +369,7 @@ const AUTO_GAP_ITEM_MS = 10 * 60 * 1000;
 async function auto(db: Rest, householdId: string, itemId: string | null, force: boolean) {
   if (itemId && !/^[0-9a-f-]{36}$/i.test(itemId)) return json({ error: "Item inválido" }, 400);
   const items = await db.get<AutoItem[]>(
-    `/rest/v1/grocery_items?select=id,name,price_query,quantity,unit,preferred_brand,variety,accepted_brands,auto_checked_at,monitored&household_id=eq.${householdId}&auto_price=is.true${itemId ? `&id=eq.${itemId}` : ""}&order=on_list.desc,auto_checked_at.asc.nullsfirst&limit=${itemId ? 1 : 200}`,
+    `/rest/v1/grocery_items?select=id,name,price_query,quantity,unit,preferred_brand,variety,pack_qty,pack_unit,brand_trusted,accepted_brands,auto_checked_at,monitored&household_id=eq.${householdId}&auto_price=is.true${itemId ? `&id=eq.${itemId}` : ""}&order=on_list.desc,auto_checked_at.asc.nullsfirst&limit=${itemId ? 1 : 200}`,
   );
   const now = Date.now();
   const gap = itemId ? AUTO_GAP_ITEM_MS : AUTO_GAP_MS;
@@ -376,26 +383,29 @@ async function auto(db: Rest, householdId: string, itemId: string | null, force:
 
   const results: { itemId: string; storeId: string; status: "picked" | "same" | "none" | "error"; name?: string; error?: string }[] = [];
   const nowIso = new Date().toISOString();
-  type Saved = { id: string; store_id: string; external_id: string; name: string; brand: string | null; pack_qty: number | null; pack_unit: Pack["unit"] | null; last_price: number | null; last_available: boolean | null; auto: boolean };
+  type Saved = { id: string; store_id: string; external_id: string; name: string; brand: string | null; pack_qty: number | null; pack_unit: Pack["unit"] | null; last_price: number | null; last_available: boolean | null; auto: boolean; is_similar: boolean };
   for (const item of due) {
     const base = (item.price_query?.trim() || item.name).slice(0, 80);
     // Marca e tipo (em geral, os do cupom) são a referência: buscam primeiro e escolhem a base; onde faltam, entra um similar
     const product = searchTerms(base, null);
     const typed = searchTerms(product, item.variety);
-    const brand = item.preferred_brand;
+    // Marca sem confiança não vem na frente: vale o produto, de qualquer marca
+    const brand = item.brand_trusted === false ? null : item.preferred_brand;
     const saved = await db.get<Saved[]>(
-      `/rest/v1/store_products?select=id,store_id,external_id,name,brand,pack_qty,pack_unit,last_price,last_available,auto&item_id=eq.${item.id}&order=created_at`,
+      `/rest/v1/store_products?select=id,store_id,external_id,name,brand,pack_qty,pack_unit,last_price,last_available,auto,is_similar&item_id=eq.${item.id}&order=created_at`,
     );
     const current = saved.filter((p) => p.auto);
     // Sem tamanho no item, vale o da última compra: sem isso, o pacote de 5 kg ganha pelo preço do quilo
-    const size = wantedPack(item.quantity, item.unit);
+    const size: Pack | null = item.pack_qty && item.pack_unit ? { qty: Number(item.pack_qty), unit: item.pack_unit } : wantedPack(item.quantity, item.unit);
     const [last] = size ? [] : await db.get<Parameters<typeof boughtPack>[0][]>(
       `/rest/v1/purchases?select=quantity,unit,pack_qty,pack_unit&household_id=eq.${householdId}&item_id=eq.${item.id}&order=purchased_at.desc,created_at.desc&limit=1`,
     );
     // Loja onde a pessoa vinculou um produto à mão: a escolha dela fica e vira a base da comparação
+    // Similar escolhido à mão também fica, mas não puxa os outros mercados para perto dele: a marca da casa vem primeiro
+    const chosen = new Set(saved.filter((p) => !p.auto).map((p) => p.store_id));
     const pinned = new Map<string, FoundOption[]>();
     for (const p of saved) {
-      if (p.auto) continue;
+      if (p.auto || p.is_similar) continue;
       const option: FoundOption = {
         externalId: p.external_id, name: p.name, brand: p.brand, url: null, imageUrl: null, listPrice: null, onSale: false,
         price: p.last_price == null ? null : Number(p.last_price), available: p.last_available !== false,
@@ -403,7 +413,7 @@ async function auto(db: Rest, householdId: string, itemId: string | null, force:
       };
       pinned.set(p.store_id, [...(pinned.get(p.store_id) ?? []), option]);
     }
-    const searched = stores.filter((s) => !pinned.has(s.store_id));
+    const searched = stores.filter((s) => !chosen.has(s.store_id));
     const { lineup, failed } = await gather(
       searched.map((s) => ({ id: s.store_id, location: s.location!, adapter: ads[s.store_id] })),
       {
