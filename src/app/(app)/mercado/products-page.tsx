@@ -14,7 +14,8 @@ import type { GroceryItem, GrocerySection } from "@/lib/types";
 import { useHousehold } from "@/components/household-provider";
 import { Sheet } from "@/components/sheet";
 import { Stepper } from "@/components/stepper";
-import { useToast } from "@/components/toast";
+import { SwipeRow } from "@/components/swipe-row";
+import { TOAST_ACTION_MS, useToast } from "@/components/toast";
 import { count, describe, Photo, Pills, qtyText, STATUS_BORDER } from "./market-ui";
 import { PricePanel } from "./price-panel";
 import { ProductDetail, type Shown } from "./product-detail";
@@ -48,6 +49,9 @@ export function ProductsPage({ market, lists, form, setForm, onOpenLists }: { ma
   const [syncing, setSyncing] = useState(false);
   const [syncError, setSyncError] = useState(false);
   const round = useRef(0);
+  // Último item que saiu do carrinho deslizando, enquanto dá para desfazer
+  const [removed, setRemoved] = useState<{ id: string; name: string; qty: Qty } | null>(null);
+  const removedTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   // Mercado escolhido e carrinho ainda sem lista: guardados neste aparelho
   const storeKey = `referencia:${household.id}`;
@@ -57,7 +61,7 @@ export function ProductsPage({ market, lists, form, setForm, onOpenLists }: { ma
     setWanted(readScreen<string>(storeKey));
     setCart(new Map(readScreen<[string, Qty][]>(cartKey) ?? []));
     const r = round;
-    return () => { r.current++; };
+    return () => { r.current++; clearTimeout(removedTimer.current); };
   }, [storeKey, cartKey]);
   const storeId = stores.some((s) => s.id === wanted) ? wanted : null;
 
@@ -66,6 +70,20 @@ export function ProductsPage({ market, lists, form, setForm, onOpenLists }: { ma
     writeScreen(cartKey, [...next]);
     setCreated("");
   }
+  /** Deslizar para excluir: sai com qualquer quantidade, e dá para desfazer por alguns segundos. */
+  function remove(item: GroceryItem) {
+    const qty = cart.get(item.id);
+    if (!qty) return;
+    saveCart(new Map([...cart].filter(([id]) => id !== item.id)));
+    setRemoved({ id: item.id, name: item.name, qty });
+    clearTimeout(removedTimer.current);
+    removedTimer.current = setTimeout(() => setRemoved(null), TOAST_ACTION_MS);
+  }
+  function undoRemove() {
+    if (removed) saveCart(new Map(cart).set(removed.id, removed.qty));
+    setRemoved(null);
+  }
+
   /** Do zero, entra a quantidade de sempre do produto. */
   function step(item: GroceryItem, dir: 1 | -1) {
     const cur = cart.get(item.id);
@@ -178,6 +196,7 @@ export function ProductsPage({ market, lists, form, setForm, onOpenLists }: { ma
     if (error) return `${target ? "" : "A lista foi criada, mas os itens não entraram. "}${ptError(error)}`;
     lists.setActive(id);
     lists.reload();
+    setRemoved(null);
     saveCart(new Map());
     setCreated(`${label}: ${count(rows.length, "item guardado", "itens guardados")}.`);
     return null;
@@ -189,7 +208,10 @@ export function ProductsPage({ market, lists, form, setForm, onOpenLists }: { ma
       lists={lists.lists}
       created={created}
       total={storeId && inCart.length ? { label: `Total no ${storeName(storeId)}${unpriced ? `, ${unpriced} sem preço` : ""}`, value: total } : null}
+      removed={removed?.name ?? ""}
       onStep={step}
+      onRemove={remove}
+      onUndo={undoRemove}
       onSave={saveList}
       onOpenLists={onOpenLists}
     />
@@ -362,10 +384,12 @@ function defaultName(used: string[]) {
 }
 
 /** O que está no carrinho e em que lista ele será guardado. */
-function CartPanel({ items, lists, total, created, onStep, onSave, onOpenLists }: { items: GroceryItem[]; lists: Lists["lists"]; total: { label: string; value: number } | null; created: string; onStep: (item: GroceryItem, dir: 1 | -1) => void; onSave: (target: string, name: string, day: string) => Promise<string | null>; onOpenLists: () => void }) {
+function CartPanel({ items, lists, total, created, removed, onStep, onRemove, onUndo, onSave, onOpenLists }: { items: GroceryItem[]; lists: Lists["lists"]; total: { label: string; value: number } | null; created: string; removed: string; onStep: (item: GroceryItem, dir: 1 | -1) => void; onRemove: (item: GroceryItem) => void; onUndo: () => void; onSave: (target: string, name: string, day: string) => Promise<string | null>; onOpenLists: () => void }) {
   // O carrinho aparece na lateral e no painel do celular: cada um com os seus campos
   const uid = useId();
   const [target, setTarget] = useState("");
+  // Só uma linha fica aberta por vez
+  const [opened, setOpened] = useState("");
   const [typed, setTyped] = useState<string | null>(null);
   const [day, setDay] = useState(today);
   const [error, setError] = useState("");
@@ -385,12 +409,16 @@ function CartPanel({ items, lists, total, created, onStep, onSave, onOpenLists }
         <>
           <ul aria-label="Produtos no carrinho">
             {items.map((i) => (
-              <li key={i.id} className="flex min-h-14 items-center gap-1.5">
-                <span className="min-w-0 flex-1">
-                  <span className="block font-medium break-words">{i.name}</span>
-                  <span className="block text-sm break-words text-muted">{describe(i)}</span>
-                </span>
-                <Stepper name={i.name} value={i.quantity ?? 1} text={qtyText(i.quantity ?? 1, i.unit)} onStep={(dir) => onStep(i, dir)} />
+              <li key={i.id}>
+                <SwipeRow label={`Excluir ${i.name} do carrinho`} open={opened === i.id} onOpenChange={(o) => setOpened(o ? i.id : "")} onDelete={() => onRemove(i)}>
+                  <div className="flex min-h-14 items-center gap-1.5">
+                    <span className="min-w-0 flex-1">
+                      <span className="block font-medium break-words">{i.name}</span>
+                      <span className="block text-sm break-words text-muted">{describe(i)}</span>
+                    </span>
+                    <Stepper name={i.name} value={i.quantity ?? 1} text={qtyText(i.quantity ?? 1, i.unit)} onStep={(dir) => onStep(i, dir)} />
+                  </div>
+                </SwipeRow>
               </li>
             ))}
           </ul>
@@ -433,6 +461,15 @@ function CartPanel({ items, lists, total, created, onStep, onSave, onOpenLists }
           </form>
         </>
       )}
+      {/* Fica dentro do carrinho: no celular ele cobre o aviso comum do app */}
+      <div role="status" className="sticky bottom-0 z-10">
+        {removed && (
+          <div className="flex min-h-13 items-center gap-3 rounded-[20px] bg-foreground py-1 pr-2 pl-4 text-[0.9375rem] text-background shadow-lg">
+            <span className="min-w-0 flex-1 py-2 break-words">{removed} saiu do carrinho.</span>
+            <button type="button" onClick={onUndo} className="min-h-11 shrink-0 rounded-full px-3 font-semibold text-lime">Desfazer</button>
+          </div>
+        )}
+      </div>
     </div>
   );
 }
