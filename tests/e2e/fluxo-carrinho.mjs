@@ -74,8 +74,9 @@ try {
   const row = (name) => p.getByTestId("product-row").filter({ has: p.getByRole("button", { name: `Ver preços de ${name}`, exact: true }) });
   await row("Salsicha").getByText("R$ 6,48").waitFor();
   await refBar.getByRole("button", { name: /^Tauste/ }).click();
-  await row("Salsicha").getByText(/R\$\s12,87 no Tauste.*49,7% mais barato no Confiança/).waitFor();
-  await row("Palmito").getByText(/R\$\s19,39 no Tauste, o menor de 2 mercados/).waitFor();
+  await row("Salsicha").getByText(/^Tauste · 49,7% mais barato no Confiança/).waitFor();
+  await row("Salsicha").getByTestId("row-price").getByText("R$ 12,87").waitFor();
+  await row("Palmito").getByText(/^Tauste, o menor de 2 mercados/).waitFor();
   await p.getByTestId("filter-outro").click();
   must((await row("Palmito").count()) === 0 && (await row("Salsicha").count()) === 1, "“Mais barato em outro” mostrou o produto errado");
   await p.getByTestId("filter-todos").click();
@@ -88,7 +89,8 @@ try {
   await p.reload();
   await refBar.getByRole("button", { name: /^Tauste/ }).and(p.locator("[aria-pressed=true]")).waitFor();
   await refBar.getByRole("button", { name: /^Atacadão/ }).click();
-  await row("Palmito").getByText(/Sem preço no Atacadão · R\$\s19,39 no Tauste/).waitFor();
+  await row("Palmito").getByText("Sem preço no Atacadão · preço do Tauste").waitFor();
+  await row("Palmito").getByTestId("row-price").getByText("R$ 19,39").waitFor();
   await refBar.getByRole("button", { name: /^Tauste/ }).click();
   log("mercado de referência: preço do Tauste em tudo, filtros, lembrado ao reabrir");
   for (const [name] of PRODUCTS) await p.getByRole("button", { name: `Adicionar ${name}`, exact: true }).click();

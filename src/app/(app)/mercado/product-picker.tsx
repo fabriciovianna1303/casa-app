@@ -6,6 +6,7 @@ import { formatBRL, formatQty } from "@/lib/format";
 import { groupBySection } from "@/lib/grocery";
 import { estimateItem } from "@/lib/projection";
 import type { GroceryItem, GrocerySection } from "@/lib/types";
+import { RowPrice } from "./row-price";
 import type { ItemPrices } from "./use-prices";
 
 /** Montar a lista tocando nos produtos que a casa já comprou, com a soma prevista do que foi escolhido. */
@@ -74,7 +75,7 @@ export function ProductPicker({
                       {i.quantity != null && <span className="block text-xs text-muted">{formatQty(i.quantity, i.unit)}</span>}
                     </span>
                     <span className="shrink-0 text-right text-sm tabular-nums">
-                      {e ? formatBRL(e.total) : <span className="text-xs text-muted">sem preço</span>}
+                      {e ? <RowPrice value={e.total} /> : <span className="text-xs text-muted">sem preço</span>}
                       {e?.source === "pago" && <span className="block text-[11px] text-muted">último pago</span>}
                     </span>
                   </label>

@@ -39,6 +39,7 @@ import { CartTiles, CartVerdict } from "./store-cart-summary";
 import { ItemEditor } from "./item-editor";
 import { StaplesPicker } from "./staples-picker";
 import { ProductPicker } from "./product-picker";
+import { RowPrice } from "./row-price";
 import { SectionsEditor } from "./sections-editor";
 
 import { useAutoLink, usePrices } from "./use-prices";
@@ -836,7 +837,7 @@ function GroceryListInner({ list, bar }: { list: GroceryList; bar: React.ReactNo
                             const c = compareWithPaid(p, pr?.paid ?? null);
                             return (
                               <span className="flex flex-col items-end text-xs leading-tight" data-testid="item-price">
-                                <span className="font-medium">{formatBRL(Number(p.last_price))}</span>
+                                <RowPrice value={Number(p.last_price)} />
                                 <span className="flex items-center gap-0.5 text-muted">
                                   {c && c.direction !== "same" && (
                                     <span className={`flex items-center ${c.direction === "down" ? "text-down" : "text-up"}`}>

@@ -8,6 +8,7 @@ import { FAVORITE_STORES, favoriteHref, favoriteListUrl } from "@/lib/cart-favor
 import { productLabel } from "@/lib/prices";
 import { vtexCartUrl, vtexStoreOf } from "../../../../supabase/functions/_shared/prices/cart-link";
 import type { GroceryItem, Store } from "@/lib/types";
+import { RowPrice } from "./row-price";
 import type { ItemPrices } from "./use-prices";
 
 /**
@@ -122,6 +123,11 @@ export function OnlineOrder({
           const done = opened.has(item.id);
           return (
             <li key={item.id} className="flex items-center gap-3 rounded-2xl bg-surface-2 px-3 py-2">
+              {!cartUrl && !favUrl && (
+                <button type="button" onClick={() => onMarkBought(item)} className={`btn-ghost size-11 shrink-0 px-0 ${done ? "text-foreground" : "text-muted"}`} aria-label={`Já pus ${item.name} no carrinho`}>
+                  <Check className="size-4" />
+                </button>
+              )}
               {product.image_url ? (
                 // eslint-disable-next-line @next/next/no-img-element -- imagem da loja
                 <img src={product.image_url} alt="" className="size-10 shrink-0 rounded-lg bg-white object-contain" loading="lazy" />
@@ -129,19 +135,15 @@ export function OnlineOrder({
               <span className="min-w-0 flex-1">
                 <span className="block truncate">{item.name} {quantity > 1 && <span className="text-muted">× {quantity}</span>}</span>
                 <span className="block truncate text-xs text-muted">
-                  {[productLabel(product), item.quantity != null && item.unit && quantity === 1 ? formatQty(item.quantity, item.unit) : null, product.last_price != null ? formatBRL(Number(product.last_price)) : null].filter(Boolean).join(" · ")}
+                  {[productLabel(product), item.quantity != null && item.unit && quantity === 1 ? formatQty(item.quantity, item.unit) : null].filter(Boolean).join(" · ")}
                 </span>
               </span>
+              {product.last_price != null && <RowPrice value={Number(product.last_price)} />}
               {!cartUrl && !favUrl && product.url && (
                 <a href={product.url} target="_blank" rel="noopener noreferrer" onClick={() => setOpened((s) => new Set(s).add(item.id))}
                   className="btn-ghost size-11 shrink-0 px-0" aria-label={`Abrir ${item.name} no ${current.store.name}`}>
                   <ExternalLink className="size-4" />
                 </a>
-              )}
-              {!cartUrl && !favUrl && (
-                <button type="button" onClick={() => onMarkBought(item)} className={`btn-ghost size-11 shrink-0 px-0 ${done ? "text-foreground" : "text-muted"}`} aria-label={`Já pus ${item.name} no carrinho`}>
-                  <Check className="size-4" />
-                </button>
               )}
             </li>
           );

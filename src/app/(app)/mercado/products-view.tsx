@@ -17,6 +17,7 @@ import { Sheet } from "@/components/sheet";
 import { NewList } from "./lists-bar";
 import type { ListCounts } from "./use-lists";
 import { PricePanel } from "./price-panel";
+import { RowPrice } from "./row-price";
 import { usePrices, type ItemPrices } from "./use-prices";
 
 type Line = { quantity: number | null; unit: string | null; store_id?: string | null };
@@ -570,7 +571,7 @@ type Reference = { storeId: string; at: StoreReference | undefined };
 /** Última compra contra o preço mostrado: o do mercado de referência, ou o menor. */
 const comparisonOf = (info: ItemPrices | undefined, at: StoreReference | undefined) => (at ? compareWithPaid(at.offer?.product ?? null, info?.paid ?? null) : (info?.comparison ?? null));
 
-/** Um produto: foto, o que é, o preço (menor ou do mercado de referência) e como isso se compara com a última compra. */
+/** Um produto: o +, a foto, o que é, como o preço se compara e, em destaque no fim, o preço (menor ou do mercado de referência). */
 function ProductRow({ item, line, info, reference, storeName, tone, onStep, onOpen }: { item: GroceryItem; line: Line | undefined; info: ItemPrices | undefined; reference: Reference | null; storeName: (id: string) => string; tone: string; onStep: (dir: 1 | -1) => void; onOpen: () => void }) {
   const best = info?.best;
   const at = reference?.at;
@@ -581,6 +582,24 @@ function ProductRow({ item, line, info, reference, storeName, tone, onStep, onOp
   const others = new Set(info?.products.filter((p) => p.last_price != null && p.last_available !== false).map((p) => p.store_id)).size;
   return (
     <li className={`flex min-h-18 items-center gap-3 px-4 py-2.5 ${line ? "bg-surface-2" : ""}`} data-testid="product-row">
+      {/* O + fica sempre no mesmo lugar; ao escolher, a quantidade e o − aparecem abaixo dele */}
+      {line ? (
+        <div className="flex w-11 shrink-0 flex-col items-center rounded-full bg-foreground text-background">
+          <button type="button" onClick={() => onStep(1)} className="flex size-11 items-center justify-center" aria-label={`Aumentar ${item.name}`}>
+            <Plus className="size-5" aria-hidden />
+          </button>
+          <span className="w-full px-0.5 text-center text-xs leading-tight font-medium tabular-nums" aria-live="polite">
+            {formatQty(line.quantity ?? 1, line.unit)}
+          </span>
+          <button type="button" onClick={() => onStep(-1)} className="flex size-11 items-center justify-center" aria-label={`Diminuir ${item.name}`}>
+            <Minus className="size-4" aria-hidden />
+          </button>
+        </div>
+      ) : (
+        <button type="button" onClick={() => onStep(1)} className="btn-ghost size-11 shrink-0 rounded-full border border-foreground/15 px-0" aria-label={`Adicionar ${item.name}`}>
+          <Plus className="size-5" aria-hidden />
+        </button>
+      )}
       <button type="button" onClick={onOpen} className="flex min-w-0 flex-1 items-center gap-3 text-left" aria-label={`Ver preços de ${item.name}`}>
         <span className="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-xl text-lg font-medium text-[#141414]" style={{ background: tone }} aria-hidden>
           {shown?.image_url ? (
@@ -595,21 +614,16 @@ function ProductRow({ item, line, info, reference, storeName, tone, onStep, onOp
           {detail && <span className="block text-xs break-words text-muted">{detail}</span>}
           {reference && best?.last_price != null ? (
             at?.offer ? (
-              <span className="block text-xs">
-                <span className="font-medium tabular-nums">{formatBRL(Number(at.offer.product.last_price))}</span>
-                <span className="text-muted"> no {storeName(reference.storeId)}
-                  {at.isLowest && `, o menor de ${at.compared} mercados`}
-                  {at.cheaper && ` · ${formatPct(at.cheaper.pct)} mais barato no ${storeName(at.cheaper.storeId)}`}
-                </span>
+              <span className="block text-xs text-muted">
+                {storeName(reference.storeId)}
+                {at.isLowest && `, o menor de ${at.compared} mercados`}
+                {at.cheaper && ` · ${formatPct(at.cheaper.pct)} mais barato no ${storeName(at.cheaper.storeId)}`}
               </span>
             ) : (
-              <span className="block text-xs text-muted">Sem preço no {storeName(reference.storeId)} · {formatBRL(Number(best.last_price))} no {storeName(best.store_id)}</span>
+              <span className="block text-xs text-muted">Sem preço no {storeName(reference.storeId)} · preço do {storeName(best.store_id)}</span>
             )
           ) : best?.last_price != null ? (
-            <span className="block text-xs">
-              <span className="font-medium tabular-nums">{formatBRL(Number(best.last_price))}</span>
-              <span className="text-muted"> no {storeName(best.store_id)}{others > 1 ? `, o menor de ${others} mercados` : ""}</span>
-            </span>
+            <span className="block text-xs text-muted">{storeName(best.store_id)}{others > 1 ? `, o menor de ${others} mercados` : ""}</span>
           ) : (
             <span className="block text-xs text-muted">{info?.paid ? `Último pago: ${formatBRL(info.paid.price)}` : "Sem preço ainda"}</span>
           )}
@@ -620,24 +634,9 @@ function ProductRow({ item, line, info, reference, storeName, tone, onStep, onOp
             </span>
           )}
         </span>
+        {/* Apagado quando o preço não é do mercado de referência */}
+        {shown?.last_price != null && <RowPrice value={Number(shown.last_price)} muted={!!reference && !at?.offer} />}
       </button>
-      {line ? (
-        <div className="flex shrink-0 items-center rounded-full bg-foreground text-background">
-          <button onClick={() => onStep(-1)} className="flex size-11 items-center justify-center" aria-label={`Diminuir ${item.name}`}>
-            <Minus className="size-4" aria-hidden />
-          </button>
-          <span className="min-w-10 text-center text-sm font-medium tabular-nums" aria-live="polite">
-            {formatQty(line.quantity ?? 1, line.unit)}
-          </span>
-          <button onClick={() => onStep(1)} className="flex size-11 items-center justify-center" aria-label={`Aumentar ${item.name}`}>
-            <Plus className="size-4" aria-hidden />
-          </button>
-        </div>
-      ) : (
-        <button onClick={() => onStep(1)} className="btn-ghost size-11 shrink-0 rounded-full border border-foreground/15 px-0" aria-label={`Adicionar ${item.name}`}>
-          <Plus className="size-5" aria-hidden />
-        </button>
-      )}
     </li>
   );
 }
