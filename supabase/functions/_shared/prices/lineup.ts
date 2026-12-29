@@ -24,6 +24,8 @@ export type Want = {
   /** Outras marcas que a pessoa listou: aí só valem estas e a de referência. */
   accepted?: string[];
   size?: Pack | null;
+  /** Tamanho da última compra, quando o item não diz o tamanho: prefere um parecido, mas não exclui os outros. */
+  usual?: Pack | null;
 };
 
 export type Entry<T> = {
@@ -65,8 +67,10 @@ export function lineUp<T extends Option>(byStore: Map<string, T[]>, want: Want):
   const kinds = terms(want.variety ?? "").filter((w) => !terms(want.product).includes(w));
   const hasVariety = (o: Described) => kinds.every((w) => terms(o.name).some((n) => n.startsWith(w) || (n.length >= 4 && w.startsWith(n))));
   const hasSize = (pack: Pack | null) => !want.size || compatiblePack(want.size, pack);
+  const usual = want.size || isFresh(want.product) ? null : want.usual;
+  const hasUsual = (o: T) => !usual || soldByKg(o.name) || nearSize(usual, packOf(o));
   /** O quanto o produto é a referência da casa: a marca pesa mais que o tipo, e o tipo mais que o tamanho. */
-  const wishes = (o: T) => (hasBrand(o, want) ? 4 : 0) + (hasVariety(o) ? 2 : 0) + (hasSize(packOf(o)) ? 1 : 0);
+  const wishes = (o: T) => (hasBrand(o, want) ? 4 : 0) + (hasVariety(o) ? 2 : 0) + (hasSize(packOf(o)) && hasUsual(o) ? 1 : 0);
   const pools = new Map<string, T[]>();
   for (const [store, options] of byStore) {
     const live = options.filter((o) => o.available && o.price != null && o.price > 0);
