@@ -9,7 +9,7 @@ import { searchTerms, wantedPack } from "../../supabase/functions/_shared/prices
 import type { GroceryItem, StoreProduct } from "./types";
 
 /** Um item num mercado: quanto custa a quantidade da lista e o que muda em relação à base (vazio = idêntico). */
-export type Offer = { cost: number; differences: string[]; product?: string; shelfPrice?: number; unit?: UnitPrice | null; checkedAt?: string | null };
+export type Offer = { cost: number; differences: string[]; product?: string; productId?: string; shelfPrice?: number; unit?: UnitPrice | null; checkedAt?: string | null };
 export type BasketLine = { id: string; name: string; base?: string; offers: Map<string, Offer> };
 
 export type BasketStore = {
@@ -118,13 +118,14 @@ export function basketLines(items: ListItem[], productsOf: (item: ListItem) => S
       };
       byStore.set(p.store_id, [...(byStore.get(p.store_id) ?? []), option]);
     }
-    const found = lineUp(byStore, { product: searchTerms(item.name, null) });
+    const found = lineUp(byStore, { product: searchTerms(item.name, null), variety: item.variety });
     const offers = new Map<string, Offer>();
     for (const [storeId, e] of found?.stores ?? []) {
       offers.set(storeId, {
         cost: costFor(item, e, found!.basePack),
         differences: differenceTexts(e.match.differences),
         product: e.option.name,
+        productId: e.option.source.id,
         shelfPrice: e.option.price!,
         unit: unitPrice(e.option.price, e.pack),
         checkedAt: e.option.source.last_checked_at,

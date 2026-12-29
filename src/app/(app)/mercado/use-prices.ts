@@ -10,10 +10,12 @@ export type ItemPrices = {
   best: StoreProduct | null;
   paid: { price: number; at: string; store: string | null; brand: string | null; pack: Pack | null } | null;
   comparison: Comparison | null;
+  /** Quantas vezes aparece nas compras registradas. */
+  bought: number;
 };
 
 /** Compara por kg/L quando os dois lados têm o tamanho da embalagem na mesma medida; senão, preço da embalagem. */
-function compareToPaid(best: StoreProduct | null, pd: ItemPrices["paid"]) {
+export function compareToPaid(best: StoreProduct | null, pd: ItemPrices["paid"]) {
   if (best?.last_price == null || !pd) return null;
   const bp = best.pack_qty && best.pack_unit ? { qty: Number(best.pack_qty), unit: best.pack_unit } : parsePack(best.name);
   if (bp && pd.pack && bp.unit === pd.pack.unit) return comparePaid(Number(best.last_price) / bp.qty, pd.price / pd.pack.qty);
@@ -41,7 +43,9 @@ export function usePrices(householdId: string) {
     ]);
     if (sp.error) return; // sem internet: a lista segue sem preços
     const paid = new Map<string, ItemPrices["paid"]>();
+    const bought = new Map<string, number>();
     for (const p of pu.data ?? []) {
+      bought.set(p.item_id, (bought.get(p.item_id) ?? 0) + 1);
       if (!paid.has(p.item_id))
         paid.set(p.item_id, {
           price: Number(p.price_paid),
@@ -57,10 +61,10 @@ export function usePrices(householdId: string) {
     for (const [itemId, products] of grouped) {
       const best = lowest(products);
       const pd = paid.get(itemId) ?? null;
-      next.set(itemId, { products, best, paid: pd, comparison: compareToPaid(best, pd) });
+      next.set(itemId, { products, best, paid: pd, comparison: compareToPaid(best, pd), bought: bought.get(itemId) ?? 0 });
     }
     // itens só com preço pago também aparecem no painel
-    for (const [itemId, pd] of paid) if (!next.has(itemId)) next.set(itemId, { products: [], best: null, paid: pd, comparison: null });
+    for (const [itemId, pd] of paid) if (!next.has(itemId)) next.set(itemId, { products: [], best: null, paid: pd, comparison: null, bought: bought.get(itemId) ?? 0 });
     setByItem(next);
     setStores(new Map(((st.data ?? []) as Store[]).map((s) => [s.id, s])));
   }, [householdId]);

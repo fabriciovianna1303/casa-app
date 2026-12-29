@@ -110,6 +110,8 @@ export type GroceryItem = {
   auto_price?: boolean;
   price_query?: string | null;
   auto_checked_at?: string | null;
+  /** Mercado escolhido na lista aberta (vem de grocery_list_items). */
+  store_id?: string | null;
 };
 
 export type Invite = {
@@ -289,6 +291,8 @@ export type GroceryList = {
   is_default: boolean;
   position: number;
   created_at: string;
+  /** Mercado onde todos os itens começam; nulo = o que tem mais itens com preço. */
+  base_store_id?: string | null;
 };
 
 /** Quem está em cada lista, com quantidade, unidade e marcação daquela lista. */
@@ -301,4 +305,6 @@ export type GroceryListItem = {
   checked_at: string | null;
   quantity: number | null;
   unit: string | null;
+  /** Mercado escolhido para este item; nulo = o mercado base da lista. */
+  store_id?: string | null;
 };

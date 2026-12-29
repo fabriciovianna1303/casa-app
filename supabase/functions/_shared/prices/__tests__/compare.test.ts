@@ -8,6 +8,11 @@ const c = (name: string, price: number | null, brand: string | null = null, avai
 });
 
 describe("comparativo: o mesmo produto hoje", () => {
+  it("o tipo comprado vale: batata-doce só com batata-doce", () => {
+    const list = [c("Batata Asterix Quilo", 9.5), c("Batata Doce Rosada Quilo", 5.95)];
+    expect(pickSame(list, { product: "Batata", variety: "doce", byWeight: true })?.price).toBe(5.95);
+    expect(pickSame(list, { product: "Batata", byWeight: true })?.price).toBe(9.5);
+  });
   it("a granel: preço do kg da loja, do pacote convertido ou estimado pela unidade", () => {
     const banana = [c("Banana Prata Quilo", 9.9, "Atacadão"), c("Banana Prata Unidade", 1.48, "FLV"), c("Banana Prata 1kg - Aproximadamente 8 Unidades", 9.95)];
     const r = pickSame(banana, { product: "Banana prata", byWeight: true });

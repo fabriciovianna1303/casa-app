@@ -28,7 +28,7 @@ export function ListsBar({ api }: { api: Api }) {
   return (
     <>
       <nav className="-mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:px-0" aria-label="Listas de compras">
-        <div role="tablist" aria-label="Escolher lista" className="flex gap-2">
+        <div role="tablist" aria-label="Escolher lista" className="flex shrink-0 gap-2">
           {lists.map((l) => {
             const on = l.id === active.id;
             const n = counts.get(l.id)?.total ?? 0;

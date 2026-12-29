@@ -128,15 +128,15 @@ log("abrir o item atualiza o preço do Tauste (sem robô)");
 // Painel de preços
 await p.goto(`${BASE}/mercado/precos`);
 await p.getByTestId("price-row").first().waitFor();
-await p.getByText("1 item").waitFor();
-await p.getByText(/1 abaixo e 0 acima do preço pago/).waitFor();
-await p.getByText(/Menor preço atual: Confiança · R\$\s4,79\/L/).waitFor();
+await p.getByTestId("cart-total").waitFor();
+await p.getByText(/abaixo do que vocês pagaram/).first().waitFor();
+await p.getByTestId("store-option").filter({ hasText: "Confiança" }).getByText(/4,79/).first().waitFor();
 const overflow = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
 if (overflow > 0) throw new Error(`painel mais largo que a tela (${overflow}px)`);
 await p.screenshot({ path: `${OUT}/precos-05-painel.png`, fullPage: true });
-await p.getByRole("button", { name: "Atualizar tudo" }).click();
+await p.getByRole("button", { name: "Atualizar preços" }).click();
 await p.getByText(/Os preços já estavam atualizados|preços? consultados?/).waitFor();
-log("painel de preços com filtro, ordem e atualizar tudo");
+log("painel de preços com filtro, mercado de cada produto e atualizar preços");
 
 // Nenhuma tela recomenda comprar
 const body = (await p.locator("body").innerText()).toLowerCase();

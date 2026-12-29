@@ -16,6 +16,8 @@ export type Option = Described & {
 export type Want = {
   /** O item com o tipo: "Arroz parboilizado". */
   product: string;
+  /** Tipo do item quando `product` é só o nome: libera as palavras dele ("doce" em "Batata"). */
+  variety?: string | null;
   /** Marcas pedidas; vazio aceita qualquer uma. */
   brands?: string[];
   /** Tamanho pedido na lista. */
@@ -51,7 +53,7 @@ export function lineUp<T extends Option>(byStore: Map<string, T[]>, want: Want):
     const pool = pinned.length
       ? pinned
       : live.filter((o) => {
-          if (!fits(o.name, want.product)) return false;
+          if (!fits(o.name, want.product, want.variety)) return false;
           if (brands.length && !brands.some((b) => isBrand(o, b))) return false;
           const pack = packOf(o);
           return !want.size || (!!pack && (soldByKg(o.name) || compatiblePack(want.size, pack)));

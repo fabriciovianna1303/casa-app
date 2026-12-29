@@ -1,53 +1,74 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ChevronRight, Minus, Plus, Search, X } from "lucide-react";
+import Link from "next/link";
+import { ArrowDown, ArrowUp, ChevronRight, Minus, Plus, Search, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { ptError } from "@/lib/errors";
 import { formatBRL, formatQty } from "@/lib/format";
 import { guessSection, parseQuickAdd, sectionTone } from "@/lib/grocery";
-import { filterCatalog, listTotal, startQty, stepQty } from "@/lib/catalog";
+import { filterCatalog, startQty, stepQty } from "@/lib/catalog";
+import { formatPct, productLabel } from "@/lib/prices";
+import { cartLines, splitCart, storeTotals, type CartSplit, type StoreTotal } from "@/lib/store-cart";
 import { readScreen, writeScreen } from "@/lib/screen-cache";
 import type { GroceryItem, GroceryList, GrocerySection } from "@/lib/types";
 import { useHousehold } from "@/components/household-provider";
 import { Sheet } from "@/components/sheet";
 import { NewList } from "./lists-bar";
 import type { ListCounts } from "./use-lists";
-import { usePrices } from "./use-prices";
+import { PricePanel } from "./price-panel";
+import { usePrices, type ItemPrices } from "./use-prices";
 
-type Line = { quantity: number | null; unit: string | null };
+type Line = { quantity: number | null; unit: string | null; store_id?: string | null };
+type Filter = "todos" | "sempre" | "queda" | "fora";
+const FILTERS: { id: Filter; label: string }[] = [
+  { id: "todos", label: "Todos" },
+  { id: "sempre", label: "Comprados sempre" },
+  { id: "queda", label: "Preço caiu" },
+  { id: "fora", label: "Ainda não escolhidos" },
+];
 type ListsApi = {
   lists: GroceryList[];
   counts: ListCounts;
   active: GroceryList | null;
   setActive: (id: string) => void;
   create: (name: string) => Promise<string | null>;
+  createList: (name: string) => Promise<{ list: GroceryList | null; error: string | null }>;
 };
 
 const tag = () => Math.random().toString(36).slice(2, 8);
 
 /**
- * Tela inicial do Mercado: todos os produtos da casa, com − / + para pôr na lista escolhida.
+ * Tela inicial do Mercado: todos os produtos da casa, abertos sem lista nenhuma. O − / + monta uma seleção
+ * (guardada neste aparelho) que vira lista no fim, ou muda direto a lista escolhida no topo.
  * Cada toque aparece na hora; a gravação vai por trás (a última quantidade de cada produto, depois de uma pausa curta).
  */
-export function ProductsView({ api, onOpenList }: { api: ListsApi; onOpenList: (id: string) => void }) {
+export function ProductsView({ api, targetId, onTarget, onOpenList }: { api: ListsApi; targetId: string | null; onTarget: (id: string | null) => void; onOpenList: (id: string) => void }) {
   const { household } = useHousehold();
-  const target = api.active;
+  const target = useMemo(() => api.lists.find((l) => l.id === targetId) ?? null, [api.lists, targetId]);
+  const listId = target?.id ?? null;
   const [sections, setSections] = useState<GrocerySection[]>([]);
   const [items, setItems] = useState<GroceryItem[]>([]);
-  const [lines, setLines] = useState<Map<string, Line>>(new Map());
+  const [listLines, setLines] = useState<Map<string, Line>>(new Map());
+  const [draft, setDraft] = useState<Map<string, Line>>(new Map());
+  const lines = listId ? listLines : draft;
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
   const [sectionId, setSectionId] = useState<string | null>(null);
-  const [newList, setNewList] = useState(false);
+  const [filter, setFilter] = useState<Filter>("todos");
+  const [saving, setSaving] = useState(false);
+  const [summary, setSummary] = useState(false);
+  const [open, setOpen] = useState<GroceryItem | null>(null);
   const [adding, setAdding] = useState(false);
-  const { byItem: prices, stores } = usePrices(household.id);
+  const { byItem: prices, stores, reload } = usePrices(household.id);
 
   // O que já está gravado na lista (para saber se é inclusão ou só troca de quantidade)
   const onServer = useRef<Set<string>>(new Set());
   // Quantidades tocadas e ainda não gravadas: valem por cima do que chega do servidor
   const pending = useRef<Map<string, Line | null>>(new Map());
+  // Resposta atrasada de uma lista não pode cair na outra
+  const current = useRef<string | null>(null);
   const timers = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
   const loadLinesRef = useRef<(() => void) | null>(null);
   const commitRef = useRef<((id: string) => void) | null>(null);
@@ -72,17 +93,17 @@ export function ProductsView({ api, onOpenList }: { api: ListsApi; onOpenList: (
   }, [household.id, catalogKey]);
 
   const loadLines = useCallback(async () => {
-    if (!target) return;
+    if (!listId) return;
     const { data, error: e } = await createClient()
       .from("grocery_list_items")
-      .select("item_id, quantity, unit")
-      .eq("list_id", target.id)
+      .select("item_id, quantity, unit, store_id")
+      .eq("list_id", listId)
       .eq("on_list", true);
-    if (e) return;
+    if (e || current.current !== listId) return;
     const next = new Map<string, Line>();
     onServer.current = new Set();
     for (const r of (data ?? []) as ({ item_id: string } & Line)[]) {
-      next.set(r.item_id, { quantity: r.quantity, unit: r.unit });
+      next.set(r.item_id, { quantity: r.quantity, unit: r.unit, store_id: r.store_id });
       onServer.current.add(r.item_id);
     }
     for (const [id, want] of pending.current) {
@@ -90,8 +111,8 @@ export function ProductsView({ api, onOpenList }: { api: ListsApi; onOpenList: (
       else next.delete(id);
     }
     setLines(next);
-    writeScreen(`linhas:${target.id}`, [...next]);
-  }, [target]);
+    writeScreen(`linhas:${listId}`, [...next]);
+  }, [listId]);
 
   // Abre na hora com a cópia do aparelho
   useEffect(() => {
@@ -104,13 +125,25 @@ export function ProductsView({ api, onOpenList }: { api: ListsApi; onOpenList: (
   }, [catalogKey]);
 
   useEffect(() => {
-    if (!target) return;
-    const snap = readScreen<[string, Line][]>(`linhas:${target.id}`);
+    current.current = listId;
+    if (!listId) return;
+    const snap = readScreen<[string, Line][]>(`linhas:${listId}`);
     // eslint-disable-next-line react-hooks/set-state-in-effect -- leitura do localStorage antes da rede
     setLines(new Map(snap ?? []));
     pending.current = new Map();
     loadLines();
-  }, [target, loadLines]);
+  }, [listId, loadLines]);
+
+  // Seleção ainda sem lista, guardada neste aparelho
+  const draftKey = `selecao:${household.id}`;
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- leitura do localStorage ao abrir
+    setDraft(new Map(readScreen<[string, Line][]>(draftKey) ?? []));
+  }, [draftKey]);
+  function saveDraft(next: Map<string, Line>) {
+    setDraft(next);
+    writeScreen(draftKey, [...next]);
+  }
 
   // Carga + tempo real (outro celular mexendo na mesma lista ou no catálogo)
   useEffect(() => {
@@ -154,38 +187,40 @@ export function ProductsView({ api, onOpenList }: { api: ListsApi; onOpenList: (
   const commit = useCallback(
     async (itemId: string) => {
       timers.current.delete(itemId);
-      if (!target || !pending.current.has(itemId)) return;
+      if (!listId || !pending.current.has(itemId)) return;
       const want = pending.current.get(itemId) ?? null;
+      const waiting = pending.current;
+      const saved = onServer.current;
       const supabase = createClient();
       let err;
       if (!want) {
         ({ error: err } = await supabase
           .from("grocery_list_items")
           .update({ on_list: false, checked: false, checked_at: null })
-          .eq("list_id", target.id)
+          .eq("list_id", listId)
           .eq("item_id", itemId));
-        if (!err) onServer.current.delete(itemId);
-      } else if (onServer.current.has(itemId)) {
+        if (!err) saved.delete(itemId);
+      } else if (saved.has(itemId)) {
         // Já está na lista: muda só a quantidade (não tira do carrinho quem já pegou)
-        ({ error: err } = await supabase.from("grocery_list_items").update({ quantity: want.quantity, unit: want.unit }).eq("list_id", target.id).eq("item_id", itemId));
+        ({ error: err } = await supabase.from("grocery_list_items").update({ quantity: want.quantity, unit: want.unit }).eq("list_id", listId).eq("item_id", itemId));
       } else {
         ({ error: err } = await supabase
           .from("grocery_list_items")
           .upsert(
-            { list_id: target.id, item_id: itemId, household_id: household.id, on_list: true, checked: false, checked_at: null, quantity: want.quantity, unit: want.unit },
+            { list_id: listId, item_id: itemId, household_id: household.id, on_list: true, checked: false, checked_at: null, quantity: want.quantity, unit: want.unit },
             { onConflict: "list_id,item_id" },
           ));
-        if (!err) onServer.current.add(itemId);
+        if (!err) saved.add(itemId);
       }
       // Só limpa se ninguém tocou de novo enquanto gravava
-      if (pending.current.get(itemId) === want) pending.current.delete(itemId);
+      if (waiting.get(itemId) === want) waiting.delete(itemId);
       if (err) {
-        pending.current.delete(itemId);
+        waiting.delete(itemId);
         setError(ptError(err));
         loadLines();
       }
     },
-    [target, household.id, loadLines],
+    [listId, household.id, loadLines],
   );
   useEffect(() => {
     commitRef.current = commit;
@@ -199,26 +234,77 @@ export function ProductsView({ api, onOpenList }: { api: ListsApi; onOpenList: (
       next = startQty(item);
     } else {
       const q = stepQty(cur.quantity ?? 1, cur.unit, dir);
-      next = q > 0 ? { quantity: q, unit: cur.unit } : null;
+      next = q > 0 ? { ...cur, quantity: q } : null;
     }
-    setLines((prev) => {
-      const m = new Map(prev);
-      if (next) m.set(item.id, next);
-      else m.delete(item.id);
-      return m;
-    });
+    put(item, next);
+  }
+
+  function put(item: GroceryItem, next: Line | null) {
+    const m = new Map(lines);
+    if (next) m.set(item.id, next);
+    else m.delete(item.id);
+    if (!listId) return saveDraft(m);
+    setLines(m);
     pending.current.set(item.id, next);
     const old = timers.current.get(item.id);
     if (old) clearTimeout(old);
     timers.current.set(item.id, setTimeout(() => commit(item.id), 450));
   }
 
+  /** Grava já o que esperava a pausa entre toques (antes de trocar de lista ou de tela). */
+  function flushAll() {
+    for (const [id, timer] of [...timers.current]) {
+      clearTimeout(timer);
+      commit(id);
+    }
+  }
+
+  function choose(id: string | null) {
+    flushAll();
+    if (id) api.setActive(id);
+    onTarget(id);
+  }
+
+  async function addDraftTo(id: string): Promise<string | null> {
+    if (draft.size) {
+      const rows = [...draft].filter(([id]) => items.some((i) => i.id === id)).map(([item_id, l]) => ({ list_id: id, item_id, household_id: household.id, on_list: true, checked: false, checked_at: null, quantity: l.quantity, unit: l.unit }));
+      const { error: e } = await createClient().from("grocery_list_items").upsert(rows, { onConflict: "list_id,item_id" });
+      if (e) return ptError(e);
+      saveDraft(new Map());
+    }
+    setSaving(false);
+    setSummary(false);
+    choose(id);
+    return null;
+  }
+
+  async function createFromDraft(name: string): Promise<string | null> {
+    const { list, error: e } = await api.createList(name);
+    if (!list) return e;
+    const failed = await addDraftTo(list.id);
+    return failed ? `A lista foi criada, mas os produtos não entraram: ${failed} Toque nela abaixo para tentar de novo.` : null;
+  }
+
   /** Produto que a casa ainda não tem: entra no catálogo e na lista de uma vez. */
   async function addNew() {
-    if (!target) return;
     const p = parseQuickAdd(query);
-    if (!p.name) return;
+    if (!p.name || adding) return;
     setAdding(true);
+    if (!target) {
+      // Sem lista: entra só no catálogo e na seleção
+      const { data, error: e } = await createClient()
+        .from("grocery_items")
+        .insert({ household_id: household.id, name: p.name, section_id: guessSection(p.name, sections), quantity: p.quantity, unit: p.unit, on_list: false })
+        .select()
+        .single();
+      setAdding(false);
+      if (e) return setError(ptError(e));
+      const row = data as GroceryItem;
+      setItems((prev) => (prev.some((x) => x.id === row.id) ? prev : [...prev, row]));
+      saveDraft(new Map(draft).set(row.id, { quantity: p.quantity ?? 1, unit: p.unit }));
+      setQuery("");
+      return;
+    }
     const { data, error: e } = await createClient().rpc("add_grocery_item_to_list", {
       p_list: target.id,
       p_name: p.name,
@@ -235,7 +321,19 @@ export function ProductsView({ api, onOpenList }: { api: ListsApi; onOpenList: (
     setQuery("");
   }
 
-  const visible = useMemo(() => filterCatalog(items, query, sectionId), [items, query, sectionId]);
+  const storeName = (id: string) => stores.get(id)?.name ?? "Loja";
+  const matches = useMemo(() => {
+    const often = (i: GroceryItem) => i.is_staple || (prices.get(i.id)?.bought ?? 0) >= 2 || i.times_added >= 3;
+    return {
+      todos: () => true,
+      sempre: often,
+      queda: (i: GroceryItem) => prices.get(i.id)?.comparison?.direction === "down",
+      fora: (i: GroceryItem) => !lines.has(i.id),
+    } satisfies Record<Filter, (i: GroceryItem) => boolean>;
+  }, [prices, lines]);
+  const found = useMemo(() => filterCatalog(items, query, sectionId), [items, query, sectionId]);
+  const counts = useMemo(() => Object.fromEntries(FILTERS.map((f) => [f.id, found.filter(matches[f.id]).length])) as Record<Filter, number>, [found, matches]);
+  const visible = useMemo(() => found.filter(matches[filter]), [found, matches, filter]);
   const groups = useMemo(() => {
     const bySection = new Map<string | null, GroceryItem[]>();
     for (const i of visible) {
@@ -247,176 +345,310 @@ export function ProductsView({ api, onOpenList }: { api: ListsApi; onOpenList: (
     return out;
   }, [visible, sections]);
 
-  const total = useMemo(
-    () =>
-      listTotal(
-        [...lines].map(([item_id, l]) => ({ item_id, ...l })),
-        (id) => {
-          const p = prices.get(id);
-          return p ? { best: p.best, paid: p.paid } : undefined;
-        },
-      ),
-    [lines, prices],
+  const chosenItems = useMemo(
+    () => items.filter((i) => lines.has(i.id)).map((i) => ({ ...i, quantity: lines.get(i.id)!.quantity ?? 1, unit: lines.get(i.id)!.unit })),
+    [items, lines],
   );
+  const base = target?.base_store_id;
+  const selection = useMemo<Selection>(() => {
+    const cart = cartLines(chosenItems, (id) => prices.get(id)?.products ?? []);
+    const choices = new Map([...lines].flatMap(([id, l]) => (l.store_id ? [[id, l.store_id] as const] : [])));
+    return { split: splitCart(cart, { base, choices }), totals: storeTotals(cart) };
+  }, [chosenItems, prices, lines, base]);
   const parsed = parseQuickAdd(query);
   const exact = parsed.name && items.some((i) => i.name.toLowerCase() === parsed.name.toLowerCase());
 
-  return (
-    <div className="space-y-4 pb-24 md:pb-0">
-      {/* Para qual lista vão os produtos */}
-      <div className="card flex flex-wrap items-center gap-2 bg-surface p-3">
-        <label htmlFor="alvo" className="text-sm text-muted">
-          Adicionar em
-        </label>
-        <select
-          id="alvo"
-          value={target?.id ?? ""}
-          onChange={(e) => (e.target.value === "__nova" ? setNewList(true) : api.setActive(e.target.value))}
-          className="input min-h-11 min-w-0 flex-1 font-medium"
-          data-testid="target-list"
-        >
-          {api.lists.map((l) => (
-            <option key={l.id} value={l.id}>
-              {l.name}
-            </option>
-          ))}
-          <option value="__nova">+ Nova lista…</option>
-        </select>
-      </div>
+  const shown = (
+    <SelectionPanel
+      title={target?.name ?? "Seleção sem lista"}
+      items={chosenItems}
+      lines={lines}
+      total={selection}
+      storeName={storeName}
+      onRemove={(item) => put(item, null)}
+    >
+      {target ? (
+        <>
+          <Link href={`/mercado/precos?lista=${target.id}`} onClick={flushAll} className="btn-primary w-full" data-testid="compare-list">Escolher os mercados</Link>
+          <button type="button" onClick={() => onOpenList(target.id)} className="btn-secondary w-full" data-testid="open-target-list">Abrir a lista</button>
+        </>
+      ) : (
+        <>
+          <button type="button" onClick={() => { setSummary(false); setSaving(true); }} className="btn-primary w-full" data-testid="save-selection">Criar lista com {plural(lines.size)}</button>
+          <button type="button" onClick={() => saveDraft(new Map())} className="btn-ghost w-full">Limpar seleção</button>
+        </>
+      )}
+    </SelectionPanel>
+  );
 
-      {/* Busca */}
-      <div className="relative">
-        <Search className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted" aria-hidden />
-        <input
-          type="search"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && !exact && parsed.name && addNew()}
-          placeholder="Buscar ou adicionar produto"
-          aria-label="Buscar produto"
-          className="input min-h-12 w-full pl-11"
-          data-testid="product-search"
-        />
-        {query && (
-          <button onClick={() => setQuery("")} className="btn-ghost absolute top-1/2 right-1 size-10 -translate-y-1/2 px-0" aria-label="Limpar busca">
-            <X className="size-4" aria-hidden />
+  return (
+    <div className="grid grid-cols-1 items-start gap-6 pb-40 md:pb-8 lg:grid-cols-[minmax(0,1fr)_20rem]">
+      <div className="min-w-0 space-y-4">
+        {/* Em qual lista os produtos entram; "Sem lista" só mostra e guarda a seleção neste aparelho */}
+        <nav className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:flex-wrap md:px-0" aria-label="Lista em montagem" data-testid="target-list">
+          {[{ id: null as string | null, name: "Sem lista", n: draft.size }, ...api.lists.map((l) => ({ id: l.id as string | null, name: l.name, n: api.counts.get(l.id)?.total ?? 0 }))].map((t) => {
+            const on = (target?.id ?? null) === t.id;
+            return (
+              <button key={t.id ?? "sem"} type="button" onClick={() => choose(t.id)} aria-pressed={on} className={`chip min-h-11 shrink-0 ${on ? "border-transparent bg-foreground text-background" : "bg-surface"}`}>
+                {t.name}
+                {t.n > 0 && <span className="text-xs opacity-70 tabular-nums">{on ? lines.size : t.n}</span>}
+              </button>
+            );
+          })}
+          <button type="button" onClick={() => setSaving(true)} className="chip min-h-11 shrink-0 bg-surface" data-testid="new-list-from-products">
+            <Plus className="size-4" aria-hidden /> Nova lista
           </button>
+        </nav>
+        <p className="text-sm text-muted">
+          {target ? `O que você adicionar ou tirar muda a lista ${target.name}.` : "Escolha os produtos à vontade e crie a lista no fim."}
+        </p>
+
+        <div className="relative">
+          <Search className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted" aria-hidden />
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && !exact && parsed.name && addNew()}
+            placeholder="Buscar ou adicionar produto"
+            aria-label="Buscar produto"
+            className="input min-h-12 w-full pl-11"
+            data-testid="product-search"
+          />
+          {query && (
+            <button onClick={() => setQuery("")} className="btn-ghost absolute top-1/2 right-1 size-10 -translate-y-1/2 px-0" aria-label="Limpar busca">
+              <X className="size-4" aria-hidden />
+            </button>
+          )}
+        </div>
+
+        <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:flex-wrap md:px-0" role="group" aria-label="Mostrar">
+          {FILTERS.filter((f) => f.id === "todos" || f.id === filter || counts[f.id] > 0).map((f) => (
+            <button key={f.id} type="button" onClick={() => setFilter(f.id)} aria-pressed={filter === f.id} className={`chip min-h-11 shrink-0 ${filter === f.id ? "border-transparent bg-foreground text-background" : ""}`} data-testid={`filter-${f.id}`}>
+              {f.label} <span className="text-xs opacity-70 tabular-nums">{counts[f.id]}</span>
+            </button>
+          ))}
+          {sections.length > 0 && (
+            <select className="chip min-h-11 shrink-0 bg-transparent" value={sectionId ?? ""} onChange={(e) => setSectionId(e.target.value || null)} aria-label="Filtrar por setor">
+              <option value="">Todos os setores</option>
+              {sections.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+            </select>
+          )}
+        </div>
+
+        {error && (
+          <p role="alert" className="rounded-2xl bg-peach px-4 py-3 text-sm">
+            {error}{" "}
+            <button onClick={() => setError("")} className="underline">
+              Fechar
+            </button>
+          </p>
+        )}
+
+        {parsed.name && !exact && (
+          <button onClick={addNew} disabled={adding} className="card flex min-h-14 w-full items-center gap-3 bg-surface px-4 text-left" data-testid="add-new-product">
+            <Plus className="size-5 shrink-0" aria-hidden />
+            <span className="min-w-0 flex-1">
+              {adding ? "Adicionando…" : <>Adicionar “{parsed.name}”{parsed.quantity ? ` (${formatQty(parsed.quantity, parsed.unit)})` : ""} {target ? `em ${target.name}` : "aos produtos"}</>}
+            </span>
+          </button>
+        )}
+
+        {loading ? (
+          <div className="h-60 animate-pulse rounded-[28px] bg-surface" />
+        ) : items.length === 0 ? (
+          <p className="card bg-surface p-6 text-sm text-muted">Ainda não há produtos. Escreva o nome de um produto na busca para adicionar o primeiro.</p>
+        ) : visible.length === 0 && !parsed.name ? (
+          <p className="p-4 text-sm text-muted">
+            Nenhum produto com estes filtros.{" "}
+            <button type="button" className="underline" onClick={() => { setFilter("todos"); setSectionId(null); }}>Ver todos</button>
+          </p>
+        ) : (
+          groups.map(({ section, items: rows }) => (
+            <section key={section?.id ?? "sem"} className="card overflow-hidden bg-surface" aria-label={section?.name ?? "Sem setor"}>
+              <h2 className="flex items-center gap-2 px-4 pt-4 pb-1 font-medium">
+                <span className="size-2 rounded-full" style={{ background: sectionTone(section?.position).dot }} aria-hidden />
+                {section?.name ?? "Sem setor"}
+              </h2>
+              <ul className="divide-y divide-foreground/5">
+                {rows.map((item) => (
+                  <ProductRow key={item.id} item={item} line={lines.get(item.id)} info={prices.get(item.id)} storeName={storeName} tone={sectionTone(section?.position).fill} onStep={(dir) => setQty(item, dir)} onOpen={() => setOpen(item)} />
+                ))}
+              </ul>
+            </section>
+          ))
         )}
       </div>
 
-      {/* Setores */}
-      {sections.length > 0 && (
-        <nav className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:px-0" aria-label="Filtrar por setor">
-          <button onClick={() => setSectionId(null)} aria-pressed={!sectionId} className={`chip min-h-10 shrink-0 ${!sectionId ? "border-transparent bg-foreground text-background" : "bg-surface"}`}>
-            Todos
-          </button>
-          {sections.map((s) => (
-            <button
-              key={s.id}
-              onClick={() => setSectionId(sectionId === s.id ? null : s.id)}
-              aria-pressed={sectionId === s.id}
-              className={`chip min-h-10 shrink-0 gap-2 ${sectionId === s.id ? "border-transparent bg-foreground text-background" : "bg-surface"}`}
-            >
-              <span className="size-2 rounded-full" style={{ background: sectionTone(s.position).dot }} aria-hidden />
-              {s.name}
-            </button>
-          ))}
-        </nav>
-      )}
+      <aside className="sticky top-4 hidden lg:block" aria-label="Produtos escolhidos">
+        {lines.size > 0 ? shown : (
+          <div className="card space-y-2 p-5 text-sm">
+            <p className="text-lg font-medium tracking-[-0.02em]">{target ? target.name : "Nada escolhido ainda"}</p>
+            <p className="text-muted">Toque no + de um produto. Aqui aparece quanto a compra custa em cada mercado.</p>
+          </div>
+        )}
+      </aside>
 
-      {error && (
-        <p role="alert" className="rounded-2xl bg-peach px-4 py-3 text-sm">
-          {error}{" "}
-          <button onClick={() => setError("")} className="underline">
-            Fechar
-          </button>
-        </p>
-      )}
-
-      {parsed.name && !exact && (
-        <button onClick={addNew} disabled={adding || !target} className="card flex min-h-14 w-full items-center gap-3 bg-surface px-4 text-left" data-testid="add-new-product">
-          <Plus className="size-5 shrink-0" aria-hidden />
-          <span className="min-w-0 flex-1">
-            {adding ? "Adicionando…" : <>Adicionar “{parsed.name}”{parsed.quantity ? ` (${formatQty(parsed.quantity, parsed.unit)})` : ""} em {target?.name}</>}
-          </span>
-        </button>
-      )}
-
-      {loading ? (
-        <div className="h-60 animate-pulse rounded-[28px] bg-surface" />
-      ) : items.length === 0 ? (
-        <p className="card bg-surface p-6 text-sm text-muted">Ainda não há produtos. Escreva o nome de um produto na busca para adicionar o primeiro.</p>
-      ) : visible.length === 0 && !parsed.name ? (
-        <p className="p-4 text-sm text-muted">Nenhum produto neste setor.</p>
-      ) : (
-        groups.map(({ section, items: rows }) => (
-          <section key={section?.id ?? "sem"} className="card overflow-hidden bg-surface" aria-label={section?.name ?? "Sem setor"}>
-            <h2 className="flex items-center gap-2 px-4 pt-3 pb-1 text-sm font-medium">
-              <span className="size-2 rounded-full" style={{ background: sectionTone(section?.position).dot }} aria-hidden />
-              {section?.name ?? "Sem setor"}
-            </h2>
-            <ul className="divide-y divide-foreground/5">
-              {rows.map((item) => {
-                const line = lines.get(item.id);
-                const best = prices.get(item.id)?.best;
-                const detail = [item.preferred_brand, item.variety].filter(Boolean).join(" · ");
-                return (
-                  <li key={item.id} className="flex min-h-16 items-center gap-3 px-4 py-2" data-testid="product-row">
-                    <div className="min-w-0 flex-1">
-                      <p className="font-medium break-words">{item.name}</p>
-                      <p className="text-xs break-words text-muted">
-                        {detail}
-                        {detail && best?.last_price != null ? " · " : ""}
-                        {best?.last_price != null ? `${formatBRL(Number(best.last_price))} · ${stores.get(best.store_id)?.name ?? "loja"}` : ""}
-                      </p>
-                    </div>
-                    {line ? (
-                      <div className="flex shrink-0 items-center rounded-full bg-foreground text-background">
-                        <button onClick={() => setQty(item, -1)} className="flex size-11 items-center justify-center" aria-label={`Diminuir ${item.name}`}>
-                          <Minus className="size-4" aria-hidden />
-                        </button>
-                        <span className="min-w-12 text-center text-sm font-medium tabular-nums" aria-live="polite">
-                          {formatQty(line.quantity ?? 1, line.unit)}
-                        </span>
-                        <button onClick={() => setQty(item, 1)} className="flex size-11 items-center justify-center" aria-label={`Aumentar ${item.name}`}>
-                          <Plus className="size-4" aria-hidden />
-                        </button>
-                      </div>
-                    ) : (
-                      <button onClick={() => setQty(item, 1)} disabled={!target} className="btn-ghost size-11 shrink-0 rounded-full bg-surface-2 px-0" aria-label={`Pôr ${item.name} na lista`}>
-                        <Plus className="size-5" aria-hidden />
-                      </button>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
-        ))
-      )}
-
-      {/* Resumo da lista escolhida */}
-      {target && lines.size > 0 && (
-        <div className="fixed inset-x-0 bottom-0 z-20 bg-background px-4 pt-3 pb-[calc(env(safe-area-inset-bottom)+5.75rem)] md:sticky md:px-0 md:pb-4">
-          <button
-            onClick={() => onOpenList(target.id)}
-            className="flex min-h-14 w-full items-center gap-3 rounded-full bg-accent px-5 text-left text-accent-fg shadow-[0_8px_30px_rgba(0,0,0,0.18)]"
-            data-testid="open-target-list"
-          >
+      {/* No celular, o resumo fica à mão e abre com um toque */}
+      {lines.size > 0 && (
+        <div className="fixed inset-x-0 bottom-0 z-20 bg-background px-4 pt-3 pb-[calc(env(safe-area-inset-bottom)+5.75rem)] md:sticky md:px-0 md:pb-4 lg:hidden">
+          <button type="button" onClick={() => setSummary(true)} className="flex min-h-14 w-full items-center gap-3 rounded-full bg-accent px-5 text-left text-accent-fg" data-testid="open-summary">
             <span className="min-w-0 flex-1 truncate text-sm">
-              <span className="font-medium">{target.name}</span> · {lines.size} {lines.size === 1 ? "item" : "itens"}
-              {total.priced > 0 ? ` · ~${formatBRL(total.total)}` : ""}
+              <span className="font-medium">{plural(lines.size)}</span>
+              {selection.split.base ? ` · ${formatBRL(selection.split.total)}` : ""}
             </span>
             <span className="flex shrink-0 items-center gap-1 text-sm font-medium">
-              Ver lista <ChevronRight className="size-4" aria-hidden />
+              {target ? "Ver resumo" : "Criar lista"} <ChevronRight className="size-4" aria-hidden />
             </span>
           </button>
         </div>
       )}
 
-      <Sheet open={newList} title="Nova lista" onClose={() => setNewList(false)}>
-        <NewList onCreate={api.create} onDone={() => setNewList(false)} />
+      <Sheet open={summary} title="Produtos escolhidos" onClose={() => setSummary(false)}>
+        {shown}
       </Sheet>
+      <Sheet open={saving} title="Nova lista" onClose={() => setSaving(false)}>
+        <SaveSelection count={draft.size} lists={api.lists} onCreate={createFromDraft} onAddTo={addDraftTo} />
+      </Sheet>
+      <Sheet open={!!open} title={open?.name ?? "Produto"} onClose={() => { setOpen(null); loadCatalog(); reload(); }}>
+        {open && <PricePanel item={open} last={lastPaid(prices.get(open.id))} />}
+      </Sheet>
+    </div>
+  );
+}
+
+const plural = (n: number) => `${n} ${n === 1 ? "produto" : "produtos"}`;
+const lastPaid = (i: ItemPrices | undefined) => (i?.paid ? { price_paid: i.paid.price, purchased_at: i.paid.at, store_name: i.paid.store, quantity: null, unit: null } : null);
+
+/** Um produto: foto, o que é, menor preço e onde, e como isso se compara com a última compra. */
+function ProductRow({ item, line, info, storeName, tone, onStep, onOpen }: { item: GroceryItem; line: Line | undefined; info: ItemPrices | undefined; storeName: (id: string) => string; tone: string; onStep: (dir: 1 | -1) => void; onOpen: () => void }) {
+  const best = info?.best;
+  const cmp = info?.comparison;
+  const detail = (best ? productLabel(best) : "") || [item.preferred_brand, item.variety].filter(Boolean).join(" · ");
+  const others = new Set(info?.products.filter((p) => p.last_price != null && p.last_available !== false).map((p) => p.store_id)).size;
+  return (
+    <li className={`flex min-h-18 items-center gap-3 px-4 py-2.5 ${line ? "bg-surface-2" : ""}`} data-testid="product-row">
+      <button type="button" onClick={onOpen} className="flex min-w-0 flex-1 items-center gap-3 text-left" aria-label={`Ver preços de ${item.name}`}>
+        <span className="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-xl text-lg font-medium text-[#141414]" style={{ background: tone }} aria-hidden>
+          {best?.image_url ? (
+            // eslint-disable-next-line @next/next/no-img-element -- imagem da loja
+            <img src={best.image_url} alt="" className="size-full bg-white object-contain" loading="lazy" onError={(e) => (e.currentTarget.style.display = "none")} />
+          ) : (
+            item.name.slice(0, 1).toUpperCase()
+          )}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block font-medium break-words">{item.name}</span>
+          {detail && <span className="block text-xs break-words text-muted">{detail}</span>}
+          {best?.last_price != null ? (
+            <span className="block text-xs">
+              <span className="font-medium tabular-nums">{formatBRL(Number(best.last_price))}</span>
+              <span className="text-muted"> no {storeName(best.store_id)}{others > 1 ? `, o menor de ${others} mercados` : ""}</span>
+            </span>
+          ) : (
+            <span className="block text-xs text-muted">{info?.paid ? `Último pago: ${formatBRL(info.paid.price)}` : "Sem preço ainda"}</span>
+          )}
+          {cmp && cmp.direction !== "same" && (
+            <span className={`flex items-center gap-1 text-xs ${cmp.direction === "down" ? "text-down" : "text-up"}`}>
+              {cmp.direction === "down" ? <ArrowDown className="size-3" aria-hidden /> : <ArrowUp className="size-3" aria-hidden />}
+              {formatPct(cmp.pct)} {cmp.direction === "down" ? "abaixo" : "acima"} da última compra
+            </span>
+          )}
+        </span>
+      </button>
+      {line ? (
+        <div className="flex shrink-0 items-center rounded-full bg-foreground text-background">
+          <button onClick={() => onStep(-1)} className="flex size-11 items-center justify-center" aria-label={`Diminuir ${item.name}`}>
+            <Minus className="size-4" aria-hidden />
+          </button>
+          <span className="min-w-10 text-center text-sm font-medium tabular-nums" aria-live="polite">
+            {formatQty(line.quantity ?? 1, line.unit)}
+          </span>
+          <button onClick={() => onStep(1)} className="flex size-11 items-center justify-center" aria-label={`Aumentar ${item.name}`}>
+            <Plus className="size-4" aria-hidden />
+          </button>
+        </div>
+      ) : (
+        <button onClick={() => onStep(1)} className="btn-ghost size-11 shrink-0 rounded-full border border-foreground/15 px-0" aria-label={`Adicionar ${item.name}`}>
+          <Plus className="size-5" aria-hidden />
+        </button>
+      )}
+    </li>
+  );
+}
+
+type Selection = { split: CartSplit; totals: StoreTotal[] };
+
+/** O que já foi escolhido e quanto custaria em cada mercado. */
+function SelectionPanel({ title, items, lines, total, storeName, onRemove, children }: { title: string; items: GroceryItem[]; lines: Map<string, Line>; total: Selection; storeName: (id: string) => string; onRemove: (item: GroceryItem) => void; children: React.ReactNode }) {
+  const { split, totals } = total;
+  return (
+    <div className="card space-y-4 lg:p-5" data-testid="selection">
+      <div>
+        <p className="text-sm text-muted">{title}</p>
+        <p className="headline mt-1 text-3xl tabular-nums" data-testid="selection-total">{split.base ? formatBRL(split.total) : plural(items.length)}</p>
+        {split.base && (
+          <p className="mt-1.5 text-xs text-muted">
+            {plural(items.length)}
+            {split.carts.length > 1 ? ` em ${split.carts.length} mercados` : ` no ${storeName(split.base)}`}
+            {split.unpriced.length > 0 && ` · ${split.unpriced.length} sem preço`}
+          </p>
+        )}
+      </div>
+      {totals.length > 1 && (
+        <div>
+          <p className="mb-1 text-sm font-medium">Comprando tudo no mesmo mercado</p>
+          <ul className="text-sm">
+            {totals.map((t) => (
+              <li key={t.storeId} className="flex items-baseline justify-between gap-3 py-1" data-testid="selection-store">
+                <span className="min-w-0">{storeName(t.storeId)} <span className="text-xs text-muted">{t.covered === items.length ? "todos" : `${t.covered} de ${items.length}`}</span></span>
+                <span className="font-medium tabular-nums">{formatBRL(t.total)}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <div className="space-y-2">{children}</div>
+      <ul className="divide-y divide-border text-sm lg:max-h-60 lg:overflow-y-auto" aria-label="Produtos escolhidos">
+        {items.map((i) => (
+          <li key={i.id} className="flex items-center gap-2">
+            <span className="min-w-0 flex-1 truncate">{i.name}</span>
+            <span className="text-xs text-muted">{formatQty(lines.get(i.id)?.quantity ?? 1, lines.get(i.id)?.unit ?? null)}</span>
+            <button type="button" onClick={() => onRemove(i)} className="btn-ghost size-11 shrink-0 px-0" aria-label={`Tirar ${i.name}`}><X className="size-4 text-muted" aria-hidden /></button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** Dá nome à seleção ou adiciona os produtos a uma lista que já existe. */
+function SaveSelection({ count, lists, onCreate, onAddTo }: { count: number; lists: GroceryList[]; onCreate: (name: string) => Promise<string | null>; onAddTo: (id: string) => Promise<string | null> }) {
+  const [name, setName] = useState("");
+  const [msg, setMsg] = useState("");
+  const [busy, setBusy] = useState(false);
+  async function run(job: () => Promise<string | null>) {
+    if (busy) return;
+    setBusy(true);
+    setMsg((await job()) ?? "");
+    setBusy(false);
+  }
+  return (
+    <div className="space-y-5">
+      <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); run(() => onCreate(name)); }}>
+        <label htmlFor="nova-lista" className="label">Nome da lista</label>
+        <input id="nova-lista" className="input" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} placeholder="Ex.: Compra do mês" autoFocus />
+        <button type="submit" className="btn-primary w-full" disabled={busy || !name.trim()}>{busy ? "Salvando…" : count ? `Criar lista com ${plural(count)}` : "Criar lista vazia"}</button>
+      </form>
+      {msg && <p role="alert" className="text-sm text-danger">{msg}</p>}
+      {count > 0 && lists.length > 0 && (
+        <div className="space-y-2">
+          <p className="text-sm text-muted">Ou adicionar a uma lista que já existe</p>
+          <div className="flex flex-wrap gap-2">
+            {lists.map((l) => <button key={l.id} type="button" disabled={busy} onClick={() => run(() => onAddTo(l.id))} className="chip min-h-11">{l.name}</button>)}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
