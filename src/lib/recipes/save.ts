@@ -1,7 +1,8 @@
 import { createClient } from "../supabase/client";
 import type { Recipe, RecipeIngredient } from "../types";
+import { remapSteps } from "./parts";
 
-export type IngredientDraft = { quantity: number | null; unit: string | null; item: string; note: string | null; uncertain?: boolean };
+export type IngredientDraft = { quantity: number | null; unit: string | null; item: string; note: string | null; section: string | null; used_in: number[]; uncertain?: boolean };
 export type RecipeForm = Pick<Recipe, "title" | "source_url" | "source_platform" | "source_author" | "source_text" | "photo_path" | "servings" | "total_minutes" | "steps" | "tips" | "tags" | "category" | "video_url"> & {
   ingredients: IngredientDraft[];
 };
@@ -17,6 +18,9 @@ export async function saveRecipe(householdId: string, form: RecipeForm, id?: str
     tips: fields.tips.map((s) => s.trim()).filter(Boolean),
     tags: [...new Set(fields.tags.map((s) => s.trim().toLowerCase()).filter(Boolean))].slice(0, 10),
   };
+  // Passo em branco não é salvo: os números guardados nos ingredientes acompanham
+  let kept = 0;
+  const stepNumber = fields.steps.map((s) => (s.trim() ? ++kept : null));
   let recipeId = id;
   if (id) {
     const { error } = await supabase.from("recipes").update(row).eq("id", id);
@@ -30,7 +34,7 @@ export async function saveRecipe(householdId: string, form: RecipeForm, id?: str
   }
   const list = ingredients
     .filter((i) => i.item.trim())
-    .map((i, position) => ({ recipe_id: recipeId, household_id: householdId, position, quantity: i.quantity, unit: i.unit?.trim() || null, item: i.item.trim(), note: i.note?.trim() || null }));
+    .map((i, position) => ({ recipe_id: recipeId, household_id: householdId, position, quantity: i.quantity, unit: i.unit?.trim() || null, item: i.item.trim(), note: i.note?.trim() || null, section: i.section?.trim().slice(0, 60) || null, used_in: remapSteps(i.used_in, (n) => stepNumber[n - 1] ?? null) }));
   if (list.length) {
     const { error } = await supabase.from("recipe_ingredients").insert(list);
     if (error) throw error;
@@ -53,6 +57,6 @@ export function toForm(recipe: Recipe, ingredients: RecipeIngredient[]): RecipeF
     tags: recipe.tags,
     category: recipe.category ?? null,
     video_url: recipe.video_url ?? null,
-    ingredients: ingredients.map((i) => ({ quantity: i.quantity, unit: i.unit, item: i.item, note: i.note })),
+    ingredients: ingredients.map((i) => ({ quantity: i.quantity, unit: i.unit, item: i.item, note: i.note, section: i.section ?? null, used_in: i.used_in ?? [] })),
   };
 }

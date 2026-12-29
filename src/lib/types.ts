@@ -252,6 +252,10 @@ export type RecipeIngredient = {
   unit: string | null;
   item: string;
   note: string | null;
+  /** Parte da receita ("Massa"); nula = a receita não separa */
+  section: string | null;
+  /** Passos em que esta linha entra, a partir de 1; vazio = a receita não diz */
+  used_in: number[];
 };
 
 export type Meal = "cafe" | "almoco" | "lanche" | "jantar";

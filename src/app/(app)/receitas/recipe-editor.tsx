@@ -1,11 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, Plus, Trash2 } from "lucide-react";
 import { AttachmentField } from "@/components/attachment-field";
 import { parseDecimal } from "@/lib/format";
 import { formatAmount } from "@/lib/recipes/scale";
 import { RECIPE_CATEGORIES, guessCategory } from "@/lib/recipes/categories";
+import { remapSteps } from "@/lib/recipes/parts";
+import { itemKey } from "@/lib/recipes/shopping";
 import { videoPlayer } from "@/lib/recipes/video";
 import type { IngredientDraft, RecipeForm } from "@/lib/recipes/save";
 
@@ -31,6 +33,8 @@ export function RecipeEditor({
   const [ingText, setIngText] = useState(() =>
     initial.ingredients.map((i) => ({ ...i, qtyText: i.quantity != null ? formatAmount(i.quantity, i.unit).replace(" e ", " ") : "" })),
   );
+  // Linhas com "Parte e passos" aberto
+  const [parts, setParts] = useState<Set<number>>(new Set());
   const [msg, setMsg] = useState("");
   const set = <K extends keyof RecipeForm>(k: K, v: RecipeForm[K]) => setF((x) => ({ ...x, [k]: v }));
   const flag = (k: Field) => (uncertain.includes(k) ? "ring-2 ring-peach" : "");
@@ -47,6 +51,15 @@ export function RecipeEditor({
     if (frac) return Number(frac[1]) / Number(frac[2]);
     return parseDecimal(s);
   }
+
+  /** Muda os passos e leva junto os números guardados nos ingredientes */
+  function setSteps(steps: string[], to: (n: number) => number | null) {
+    set("steps", steps);
+    setIngText((list) => list.map((i) => ({ ...i, used_in: remapSteps(i.used_in, to) })));
+  }
+  const swapSteps = (a: number, b: number) => setSteps(move(f.steps, a, b > a ? 1 : -1), (n) => (n === a + 1 ? b + 1 : n === b + 1 ? a + 1 : n));
+  const sections = [...new Set(ingText.map((i) => i.section?.trim()).filter((s): s is string => !!s))];
+  const twice = (idx: number) => !!ingText[idx].item.trim() && ingText.some((x, i) => i !== idx && itemKey(x.item) === itemKey(ingText[idx].item));
 
   function move<T>(list: T[], idx: number, dir: -1 | 1) {
     const j = idx + dir;
@@ -67,7 +80,7 @@ export function RecipeEditor({
         if (link && !video) return setMsg("Esse link de vídeo não abre no app. Use um vídeo do YouTube, Instagram, TikTok, Vimeo ou Dailymotion.");
         const ingredients: IngredientDraft[] = ingText
           .filter((i) => i.item.trim())
-          .map((i) => ({ quantity: parseQty(i.qtyText), unit: i.unit, item: i.item, note: i.note }));
+          .map((i) => ({ quantity: parseQty(i.qtyText), unit: i.unit, item: i.item, note: i.note, section: i.section, used_in: i.used_in }));
         onSave({ ...f, video_url: video?.url ?? null, category: f.category ?? guessCategory(f.title, f.tags, ingredients.map((i) => i.item)), ingredients });
       }}
     >
@@ -102,16 +115,49 @@ export function RecipeEditor({
               <input className="input min-h-11 bg-surface px-3 text-sm" aria-label={`Unidade do ingrediente ${idx + 1}`} placeholder="Unidade" list="recipe-units" value={ing.unit ?? ""} onChange={(e) => updateIng(idx, { unit: e.target.value || null })} />
               <input className="input col-span-3 min-h-11 bg-surface px-3 text-sm order-4 @2xl:order-none @2xl:col-span-1" aria-label={`Ingrediente ${idx + 1}`} placeholder="Ingrediente" value={ing.item} onChange={(e) => updateIng(idx, { item: e.target.value })} />
               <input className="input col-span-3 min-h-11 bg-surface px-3 text-sm order-5 @2xl:order-none @2xl:col-span-1" aria-label={`Observação do ingrediente ${idx + 1}`} placeholder="Observação (opcional)" value={ing.note ?? ""} onChange={(e) => updateIng(idx, { note: e.target.value || null })} />
-              <button type="button" className="btn-ghost size-11 px-0 text-danger order-3 @2xl:order-none" aria-label={`Remover ingrediente ${idx + 1}`} onClick={() => setIngText((l) => l.filter((_, i) => i !== idx))}>
+              <button type="button" className="btn-ghost size-11 px-0 text-danger order-3 @2xl:order-none" aria-label={`Remover ingrediente ${idx + 1}`} onClick={() => { setIngText((l) => l.filter((_, i) => i !== idx)); setParts((p) => new Set([...p].filter((n) => n !== idx).map((n) => (n > idx ? n - 1 : n)))); }}>
                 <Trash2 className="size-4" aria-hidden />
               </button>
+              <div className="order-6 col-span-3 space-y-2 @2xl:order-none @2xl:col-span-5">
+                <button
+                  type="button"
+                  className="flex min-h-11 items-center gap-1.5 px-2 text-left text-sm underline-offset-2 hover:underline"
+                  aria-expanded={parts.has(idx)}
+                  aria-label={`Parte e passos do ingrediente ${idx + 1}`}
+                  onClick={() => setParts((p) => { const n = new Set(p); if (!n.delete(idx)) n.add(idx); return n; })}
+                >
+                  {ing.section || ing.used_in.length
+                    ? [ing.section, ing.used_in.length ? `${ing.used_in.length === 1 ? "passo" : "passos"} ${ing.used_in.join(", ")}` : ""].filter(Boolean).join(" · ")
+                    : twice(idx) ? "Está em mais de uma linha: diga a parte e o passo" : "Parte e passos"}
+                  <ChevronDown className={`size-4 shrink-0 ${parts.has(idx) ? "rotate-180" : ""}`} aria-hidden />
+                </button>
+                {parts.has(idx) && (
+                  <div className="space-y-2">
+                    <input className="input min-h-11 bg-surface px-3 text-sm" aria-label={`Parte da receita do ingrediente ${idx + 1}`} placeholder="Parte (ex.: Massa, Recheio)" maxLength={60} list="recipe-sections" value={ing.section ?? ""} onChange={(e) => updateIng(idx, { section: e.target.value || null })} />
+                    {f.steps.some((s) => s.trim()) && (
+                      <div role="group" aria-label={`Passos do ingrediente ${idx + 1}`} className="flex flex-wrap items-center gap-1.5">
+                        <span className="px-1 text-sm">Usado no passo</span>
+                        {f.steps.map((_, n) => {
+                          const on = ing.used_in.includes(n + 1);
+                          return (
+                            <button key={n} type="button" aria-pressed={on} aria-label={`Passo ${n + 1}`} className={`flex size-11 items-center justify-center rounded-full text-sm ${on ? "bg-accent text-accent-fg" : "bg-surface"}`} onClick={() => updateIng(idx, { used_in: on ? ing.used_in.filter((x) => x !== n + 1) : [...ing.used_in, n + 1].sort((a, b) => a - b) })}>
+                              {n + 1}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
             </li>
           ))}
         </ul>
+        <datalist id="recipe-sections">{sections.map((s) => <option key={s} value={s} />)}</datalist>
         <datalist id="recipe-units">
           {["g", "kg", "ml", "l", "xícara", "colher de sopa", "colher de chá", "un", "dente", "pitada", "lata", "pacote", "maço", "fatia"].map((u) => <option key={u} value={u} />)}
         </datalist>
-        <button type="button" className="chip min-h-11" onClick={() => setIngText((l) => [...l, { quantity: null, unit: null, item: "", note: null, qtyText: "" }])}>
+        <button type="button" className="chip min-h-11" onClick={() => setIngText((l) => [...l, { quantity: null, unit: null, item: "", note: null, section: null, used_in: [], qtyText: "" }])}>
           <Plus className="size-4" aria-hidden /> Ingrediente
         </button>
       </section>
@@ -130,9 +176,9 @@ export function RecipeEditor({
                 <textarea className="input min-h-20 flex-1 bg-surface py-2.5 text-sm" aria-label={`Passo ${idx + 1}`} placeholder="Descreva o passo" value={s} onChange={(e) => set("steps", f.steps.map((x, i) => (i === idx ? e.target.value : x)))} />
               </div>
               <div className="flex justify-end gap-1">
-                <button type="button" className="btn-ghost size-10 px-0" disabled={idx === 0} aria-label={`Subir passo ${idx + 1}`} onClick={() => set("steps", move(f.steps, idx, -1))}><ArrowUp className="size-4" aria-hidden /></button>
-                <button type="button" className="btn-ghost size-10 px-0" disabled={idx === f.steps.length - 1} aria-label={`Descer passo ${idx + 1}`} onClick={() => set("steps", move(f.steps, idx, 1))}><ArrowDown className="size-4" aria-hidden /></button>
-                <button type="button" className="btn-ghost size-10 px-0 text-danger" aria-label={`Remover passo ${idx + 1}`} onClick={() => set("steps", f.steps.filter((_, i) => i !== idx))}><Trash2 className="size-4" aria-hidden /></button>
+                <button type="button" className="btn-ghost size-10 px-0" disabled={idx === 0} aria-label={`Subir passo ${idx + 1}`} onClick={() => swapSteps(idx, idx - 1)}><ArrowUp className="size-4" aria-hidden /></button>
+                <button type="button" className="btn-ghost size-10 px-0" disabled={idx === f.steps.length - 1} aria-label={`Descer passo ${idx + 1}`} onClick={() => swapSteps(idx, idx + 1)}><ArrowDown className="size-4" aria-hidden /></button>
+                <button type="button" className="btn-ghost size-10 px-0 text-danger" aria-label={`Remover passo ${idx + 1}`} onClick={() => setSteps(f.steps.filter((_, i) => i !== idx), (n) => (n === idx + 1 ? null : n > idx + 1 ? n - 1 : n))}><Trash2 className="size-4" aria-hidden /></button>
               </div>
             </li>
           ))}

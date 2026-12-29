@@ -5,6 +5,7 @@ import { MoreHorizontal, Plus } from "lucide-react";
 import { Sheet } from "@/components/sheet";
 import type { GroceryList } from "@/lib/types";
 import type { ListCounts } from "./use-lists";
+import { RecipeSends } from "./recipe-sends";
 
 type Api = {
   lists: GroceryList[];
@@ -45,6 +46,7 @@ export function ListsBar({ api }: { api: Api }) {
             );
           })}
         </div>
+        <RecipeSends listId={active.id} version={counts} />
         <button onClick={() => setPanel("new")} className="chip min-h-11 shrink-0 bg-surface" aria-label="Nova lista">
           <Plus className="size-4" aria-hidden /> Nova lista
         </button>
