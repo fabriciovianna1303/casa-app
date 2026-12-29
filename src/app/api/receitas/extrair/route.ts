@@ -213,7 +213,7 @@ export async function POST(request: Request) {
   // Legenda de rede social que só apresenta o prato: um rascunho sem ingredientes não ajuda ninguém
   const social = !!source && !linkedText && source.platform !== "outro" && !video && !pastedText && !photos.length;
   if (social && !draft?.ingredients.length) {
-    const r: ExtractResponse = { status: "not_recipe", source, photoPath: await cover(), message: "A legenda não traz a receita e não a encontramos no site do autor. Envie o vídeo salvo no celular ou cole a receita abaixo." };
+    const r: ExtractResponse = { status: "not_recipe", source, photoPath: await cover(), message: "A legenda não traz a receita e não a encontramos no site nem no YouTube do autor. Envie o vídeo salvo no celular ou cole a receita abaixo." };
     return NextResponse.json(r);
   }
   if (!draft || !draft.is_recipe) {

@@ -197,7 +197,7 @@ describe("rota de leitura de receitas", () => {
 
     it("não achou em lugar nenhum: pede o vídeo", async () => {
       reel("Bolo de fubá cremoso! Quem quer?");
-      expect(await read(REEL)).toMatchObject({ status: "not_recipe", message: expect.stringContaining("Envie o vídeo") });
+      expect(await read(REEL)).toMatchObject({ status: "not_recipe", message: expect.stringMatching(/YouTube do autor.*Envie o vídeo/) });
     });
 
     it("com a chave do YouTube, assiste ao vídeo do canal do autor", async () => {
