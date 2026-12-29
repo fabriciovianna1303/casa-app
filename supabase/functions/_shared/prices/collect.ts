@@ -23,8 +23,8 @@ export async function refreshPrices(
   products: Linked[],
   adapters: Record<string, StoreAdapter>,
   fetchFn: FetchLike,
-  opts: { delayMs?: number; maxPerStore?: number; sleep?: (ms: number) => Promise<void> } = {},
-): Promise<{ outcomes: Outcome[]; stores: StoreSummary[] }> {
+  opts: { delayMs?: number; maxPerStore?: number; parallel?: number; sleep?: (ms: number) => Promise<void> } = {},
+): Promise<{ outcomes: Outcome[]; stores: StoreSummary[]; refused: boolean }> {
   const delay = opts.delayMs ?? 400;
   const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   const groups = new Map<string, Linked[]>();
@@ -35,24 +35,26 @@ export async function refreshPrices(
   const outcomes: Outcome[] = [];
   const stores = new Map<string, StoreSummary>();
   const perStore = new Map<string, number>();
-  let first = true;
-  for (const [, group] of groups) {
+  const queue = [...groups.values()];
+  // A loja recusou (403) ou pediu para esperar (429): ninguém pega mais produtos desta rodada
+  let refused = false;
+  const one = async (group: Linked[], wait: () => Promise<void>) => {
     const p = group[0];
     const adapter = adapters[p.store_id];
     const summary = stores.get(p.store_id) ?? { store_id: p.store_id, checked: 0, failed: 0, error: null };
     stores.set(p.store_id, summary);
     if (!adapter) {
       for (const g of group) outcomes.push({ id: g.id, ok: false, error: "Loja sem adaptador" });
-      continue;
+      return;
     }
     const n = (perStore.get(p.store_id) ?? 0) + 1;
     perStore.set(p.store_id, n);
     if (opts.maxPerStore && n > opts.maxPerStore) {
       for (const g of group) outcomes.push({ id: g.id, ok: false, error: "Limite de consultas desta rodada" });
-      continue;
+      return;
     }
-    if (!first) await sleep(delay);
-    first = false;
+    await wait();
+    if (refused) return;
     summary.checked++;
     try {
       const result = await adapter.getPrice({ externalId: p.external_id, url: p.url, location: p.location }, fetchFn);
@@ -62,10 +64,22 @@ export async function refreshPrices(
       }
     } catch (e) {
       summary.failed++;
+      if (opts.parallel && e instanceof AdapterError && (e.status === 403 || e.status === 429)) refused = true;
       const msg = e instanceof AdapterError ? e.message : "Falha ao consultar a loja";
       summary.error = msg;
       for (const g of group) outcomes.push({ id: g.id, ok: false, error: msg });
     }
-  }
-  return { outcomes, stores: [...stores.values()] };
+  };
+  // Cada fila consulta um produto por vez, com pausa entre os seus pedidos
+  await Promise.all(
+    Array.from({ length: opts.parallel ?? 1 }, async () => {
+      let first = true;
+      const wait = async () => {
+        if (!first) await sleep(delay);
+        first = false;
+      };
+      while (queue.length && !refused) await one(queue.shift()!, wait);
+    }),
+  );
+  return { outcomes, stores: [...stores.values()], refused };
 }

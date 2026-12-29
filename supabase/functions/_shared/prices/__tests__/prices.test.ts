@@ -111,4 +111,35 @@ describe("coleta", () => {
     expect(outcomes.find((o) => o.id === "d")).toMatchObject({ ok: false });
     expect(stores.find((s) => s.store_id === "confianca")).toMatchObject({ checked: 2, failed: 1 });
   });
+  it("consulta dois por vez quando pedido, sem repetir nem passar do limite", async () => {
+    let now = 0, most = 0;
+    const calls: string[] = [];
+    const fetchFn: FetchLike = async (url) => {
+      calls.push(url);
+      most = Math.max(most, ++now);
+      await new Promise((r) => setTimeout(r, 5));
+      now--;
+      return { ok: true, status: 200, text: async () => fx("confianca-preco.json") };
+    };
+    const list = ["1", "2", "3", "4", "5"].map((n) => p(n, n));
+    const run = (parallel?: number) => refreshPrices(list, { confianca: confiancaAdapter() }, fetchFn, { parallel, sleep: async () => {} });
+    const { outcomes, stores } = await run(2);
+    expect(most).toBe(2);
+    expect(new Set(calls).size).toBe(5);
+    expect(calls).toHaveLength(5);
+    expect(outcomes).toHaveLength(5);
+    expect(stores).toMatchObject([{ checked: 5, failed: 0 }]);
+    most = 0;
+    await run();
+    expect(most).toBe(1);
+  });
+  it("para quando a loja pede para esperar", async () => {
+    let calls = 0;
+    const fetchFn: FetchLike = async () => ({ ok: false, status: ++calls && 429, text: async () => "" });
+    const list = Array.from({ length: 10 }, (_, n) => p(`${n}`, `${n}`));
+    const r = await refreshPrices(list, { confianca: confiancaAdapter() }, fetchFn, { parallel: 2, sleep: async () => {} });
+    expect(r.refused).toBe(true);
+    expect(calls).toBeLessThanOrEqual(2);
+    expect(r.outcomes.length).toBe(calls);
+  });
 });
