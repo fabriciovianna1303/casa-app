@@ -11,6 +11,8 @@ import { formatDate } from "@/lib/format";
 import { useHousehold } from "@/components/household-provider";
 import { useToast } from "@/components/toast";
 import { PageHeader } from "@/components/page-header";
+import { IfoodStores, useIfoodStores } from "@/components/ifood-stores";
+import { Sheet } from "@/components/sheet";
 import { StorePicker } from "@/components/store-picker";
 import { InstallHelp } from "@/components/install-help";
 import type { Invite, Role } from "@/lib/types";
@@ -31,12 +33,17 @@ export function SettingsView() {
   return <Settings key={household.id} />;
 }
 
+function IfoodSettings({ householdId }: { householdId: string }) {
+  return <IfoodStores ifood={useIfoodStores(householdId)} />;
+}
+
 function Settings() {
   const router = useRouter();
   const { user, household, role, memberships, switchHousehold, reload } = useHousehold();
   const isOwner = role === "owner";
   const [members, setMembers] = useState<MemberRow[]>([]);
   const [invites, setInvites] = useState<Invite[]>([]);
+  const [ifoodOpen, setIfoodOpen] = useState(false);
   const [name, setName] = useState(household.name);
   const [city, setCity] = useState(household.city ?? "");
   const [cep, setCep] = useState(household.cep ?? "");
@@ -202,6 +209,7 @@ function Settings() {
           <div className="card p-4">
             <StorePicker householdId={household.id} city={household.city} cep={household.cep} canEdit={isOwner} />
           </div>
+          <button type="button" onClick={() => setIfoodOpen(true)} className="btn-secondary min-h-12 w-full" data-testid="ifood-settings">Mercados do iFood</button>
         </Section>
 
         <Section title="Dados da casa">
@@ -252,6 +260,9 @@ function Settings() {
           </p>
         </Section>
       </div>
+      <Sheet open={ifoodOpen} title="Mercados do iFood" onClose={() => setIfoodOpen(false)}>
+        {ifoodOpen && <IfoodSettings householdId={household.id} />}
+      </Sheet>
     </>
   );
 }

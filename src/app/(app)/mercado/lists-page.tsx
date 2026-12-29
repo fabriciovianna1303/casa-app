@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Check, Info, ListChecks, Plus, ShoppingBasket, Trash2 } from "lucide-react";
+import { Check, ExternalLink, Info, ListChecks, Plus, ShoppingBasket, Trash2 } from "lucide-react";
 import { formatBRL } from "@/lib/format";
 import { assignStores, cheapestStore, comparePair, statusOf, storeGap, type StoreGap } from "@/lib/market-pages";
 import { formatPct } from "@/lib/prices";
@@ -13,6 +13,7 @@ import { useHousehold } from "@/components/household-provider";
 import { Sheet } from "@/components/sheet";
 import { useToast } from "@/components/toast";
 import { CloseCart, type CartEntry } from "./close-cart";
+import { IfoodCart } from "./ifood-cart";
 import { count, describe, ListStepper, STATUS_BORDER } from "./market-ui";
 import { ProductDetail } from "./product-detail";
 import { ProductPicker } from "./product-picker";
@@ -36,6 +37,7 @@ export function ListsPage({ market, lists, onNew, onEdit, onShop }: { market: Ma
   // Item aberto em "Escolher produto", no mercado em que ele falta ou em que vai ser trocado
   const [picking, setPicking] = useState<{ itemId: string; storeId: string } | null>(null);
   const [closing, setClosing] = useState<string | null>(null);
+  const [ifood, setIfood] = useState(false);
   const [dateError, setDateError] = useState("");
   const listId = list?.id;
   useEffect(() => {
@@ -94,8 +96,10 @@ export function ListsPage({ market, lists, onNew, onEdit, onShop }: { market: Ma
 
   const cart = carts.find((c) => c.store.id === closing);
   const entries: CartEntry[] = cart ? cart.items.filter((i) => !i.checked).map((item) => ({ item, offer: offers.get(item.id)!.get(cart.store.id)! })) : [];
+  const toBuy = items.filter((i) => !i.checked);
   function bought(ids: string[]) {
     setClosing(null);
+    setIfood(false);
     setBought(ids, true);
     toast({ text: "Compra marcada como feita.", action: { label: "Desfazer", run: () => setBought(ids, false) } });
   }
@@ -281,6 +285,7 @@ export function ListsPage({ market, lists, onNew, onEdit, onShop }: { market: Ma
             {!carts.length && (
               <button type="button" onClick={() => onShop(list!.id, null, target)} className="btn-primary w-full" data-testid="go-shopping"><ShoppingBasket className="size-4" aria-hidden /> Ir ao mercado</button>
             )}
+            {toBuy.length > 0 && <button type="button" onClick={() => setIfood(true)} className="btn-secondary w-full" data-testid="open-ifood"><ExternalLink className="size-4" aria-hidden /> Comprar no iFood</button>}
           </div>
         </div>
       )}
@@ -298,6 +303,9 @@ export function ListsPage({ market, lists, onNew, onEdit, onShop }: { market: Ma
       </Sheet>
       <Sheet open={!!cart} title={cart ? `Fechar compra no ${cart.store.name}` : "Fechar compra"} onClose={() => setClosing(null)}>
         {cart && allStores.get(cart.store.id) && <CloseCart key={cart.store.id} store={allStores.get(cart.store.id)!} entries={entries} onBought={() => bought(entries.map((e) => e.item.id))} />}
+      </Sheet>
+      <Sheet open={ifood} title="Comprar no iFood" onClose={() => setIfood(false)}>
+        {ifood && <IfoodCart householdId={household.id} items={toBuy} onBought={() => bought(toBuy.map((i) => i.id))} />}
       </Sheet>
     </div>
   );
