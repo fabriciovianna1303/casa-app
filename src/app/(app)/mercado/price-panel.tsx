@@ -10,7 +10,9 @@ import { formatBRL, formatDate } from "@/lib/format";
 import {
   brandMatch,
   checkedText,
-  comparePaid,
+  compareWithPaid,
+  paidPack,
+  type Comparison,
   formatUnitPrice,
   paidText,
   productLabel,
@@ -22,7 +24,7 @@ import { LineChart, SERIES } from "@/components/charts";
 import type { GroceryItem, PriceCandidate, PriceSnapshot, Store, StoreProduct } from "@/lib/types";
 
 type HouseholdStore = { store_id: string; location: string | null; store: Store };
-export type LastPurchase = { price_paid: number; store_name: string | null; purchased_at: string; quantity: number | null; unit: string | null };
+export type LastPurchase = { price_paid: number; store_name: string | null; purchased_at: string; quantity: number | null; unit: string | null; pack_qty?: number | null; pack_unit?: string | null };
 
 async function callPrices(body: Record<string, unknown>) {
   const { data, error } = await createClient().functions.invoke("precos", { body });
@@ -362,7 +364,7 @@ export function PricePanel({ item, last }: { item: GroceryItem; last: LastPurcha
 function LinkedRow({ p, last, onUnlink }: { p: StoreProduct; last: LastPurchase | null; onUnlink: () => void }) {
   const price = p.last_price == null ? null : Number(p.last_price);
   const list = p.last_list_price == null ? null : Number(p.last_list_price);
-  const cmp = comparePaid(price, last ? Number(last.price_paid) : null);
+  const cmp = compareWithPaid(p, last ? { price: Number(last.price_paid), pack: paidPack(last) } : null);
   const unit = formatUnitPrice(p);
   const failing = p.last_error && (!p.last_checked_at || Date.parse(p.last_error_at ?? "") > Date.parse(p.last_checked_at));
   return (
@@ -418,7 +420,7 @@ function LinkedRow({ p, last, onUnlink }: { p: StoreProduct; last: LastPurchase 
   );
 }
 
-export function ChangeText({ cmp, paidAt, compact = false }: { cmp: NonNullable<ReturnType<typeof comparePaid>>; paidAt: string | null; compact?: boolean }) {
+export function ChangeText({ cmp, paidAt, compact = false }: { cmp: Comparison; paidAt: string | null; compact?: boolean }) {
   const Icon = cmp.direction === "down" ? ArrowDown : cmp.direction === "up" ? ArrowUp : Minus;
   const tone = cmp.direction === "down" ? "text-down" : cmp.direction === "up" ? "text-up" : "text-muted";
   const text = paidText(cmp, compact ? null : paidAt);

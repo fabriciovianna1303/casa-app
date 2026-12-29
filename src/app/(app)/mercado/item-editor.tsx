@@ -31,7 +31,7 @@ export function ItemEditor({
   useEffect(() => {
     createClient()
       .from("purchases")
-      .select("price_paid, store_name, purchased_at, quantity, unit")
+      .select("price_paid, store_name, purchased_at, quantity, unit, pack_qty, pack_unit")
       .eq("item_id", item.id)
       .order("purchased_at", { ascending: false })
       .limit(1)
