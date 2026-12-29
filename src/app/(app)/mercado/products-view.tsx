@@ -11,7 +11,7 @@ import { filterCatalog, startQty, stepQty } from "@/lib/catalog";
 import { compareWithPaid, formatPct, productLabel } from "@/lib/prices";
 import { effectivePack, soldByKg, soldByUnit } from "../../../../supabase/functions/_shared/prices/match";
 import { hasBrand } from "../../../../supabase/functions/_shared/prices/lineup";
-import { cartLines, splitCart, storeReference, storeTotals, type CartSplit, type StoreReference, type StoreTotal } from "@/lib/store-cart";
+import { cartLines, splitCart, storeReference, storeSpread, storeTotals, type CartSplit, type Spread, type StoreReference, type StoreTotal } from "@/lib/store-cart";
 import { readScreen, writeScreen } from "@/lib/screen-cache";
 import type { GroceryItem, GroceryList, GrocerySection, StoreProduct } from "@/lib/types";
 import { useHousehold } from "@/components/household-provider";
@@ -24,7 +24,7 @@ import { ScrollRow } from "./scroll-row";
 import { usePrices, type ItemPrices } from "./use-prices";
 
 type Line = { quantity: number | null; unit: string | null; store_id?: string | null };
-type Filter = "todos" | "sempre" | "queda" | "fora" | "melhor" | "outro" | "sem";
+type Filter = "todos" | "sempre" | "queda" | "fora" | "melhor" | "outro" | "sem" | "diferenca";
 /** Os filtros de preço falam do mercado de referência; sem ele, vale o menor preço da casa. */
 const filtersFor = (store: string | null): { id: Filter; label: string }[] => [
   { id: "todos", label: "Todos" },
@@ -34,6 +34,7 @@ const filtersFor = (store: string | null): { id: Filter; label: string }[] => [
         { id: "outro" as const, label: "Mais barato em outro" },
       ]
     : []),
+  { id: "diferenca", label: "Maior diferença" },
   { id: "queda", label: "Preço caiu" },
   { id: "sempre", label: "Comprados sempre" },
   { id: "fora", label: "Ainda não escolhidos" },
@@ -174,6 +175,7 @@ export function ProductsView({ api, targetId, onTarget, onOpenList }: { api: Lis
   const refStores = useMemo(() => storeTotals(allLines), [allLines]);
   const ref = refStores.some((s) => s.storeId === wantedRef) ? wantedRef : null;
   const low = useMemo(() => new Map(allLines.map((l) => [l.id, storeReference(l, null)])), [allLines]);
+  const spreads = useMemo(() => new Map(allLines.map((l) => [l.id, storeSpread(l)])), [allLines]);
   const refs = useMemo(() => (ref ? new Map(allLines.map((l) => [l.id, storeReference(l, ref)])) : low), [allLines, ref, low]);
 
   // Carga + tempo real (outro celular mexendo na mesma lista ou no catálogo)
@@ -365,13 +367,17 @@ export function ProductsView({ api, targetId, onTarget, onOpenList }: { api: Lis
       outro: (i: GroceryItem) => !!refs.get(i.id)?.cheaper,
       sem: (i: GroceryItem) => (ref ? !refs.get(i.id)?.offer : !prices.get(i.id)?.best),
       fora: (i: GroceryItem) => !lines.has(i.id),
+      diferenca: (i: GroceryItem) => !!spreads.get(i.id),
     } satisfies Record<Filter, (i: GroceryItem) => boolean>;
-  }, [prices, lines, refs, ref]);
+  }, [prices, lines, refs, ref, spreads]);
+  const ranked = filter === "diferenca";
   const filters = filtersFor(ref ? storeName(ref) : null);
   const found = useMemo(() => filterCatalog(items, query, sectionId), [items, query, sectionId]);
   const counts = useMemo(() => Object.fromEntries((Object.keys(matches) as Filter[]).map((id) => [id, found.filter(matches[id]).length])) as Record<Filter, number>, [found, matches]);
   const visible = useMemo(() => found.filter(matches[filter]), [found, matches, filter]);
   const groups = useMemo(() => {
+    // Maior diferença é um ranking: uma lista só, sem separar por setor
+    if (filter === "diferenca") return [{ section: null as GrocerySection | null, items: [...visible].sort((a, b) => spreads.get(b.id)!.diff - spreads.get(a.id)!.diff) }];
     const bySection = new Map<string | null, GroceryItem[]>();
     for (const i of visible) {
       const key = sections.some((s) => s.id === i.section_id) ? i.section_id : null;
@@ -380,7 +386,7 @@ export function ProductsView({ api, targetId, onTarget, onOpenList }: { api: Lis
     const out = sections.filter((s) => bySection.has(s.id)).map((s) => ({ section: s as GrocerySection | null, items: bySection.get(s.id)! }));
     if (bySection.has(null)) out.push({ section: null, items: bySection.get(null)! });
     return out;
-  }, [visible, sections]);
+  }, [visible, sections, filter, spreads]);
 
   const chosenItems = useMemo(
     () => items.filter((i) => lines.has(i.id)).map((i) => ({ ...i, quantity: lines.get(i.id)!.quantity ?? 1, unit: lines.get(i.id)!.unit })),
@@ -515,14 +521,15 @@ export function ProductsView({ api, targetId, onTarget, onOpenList }: { api: Lis
           </p>
         ) : (
           groups.map(({ section, items: rows }) => (
-            <section key={section?.id ?? "sem"} className="card overflow-hidden bg-surface" aria-label={section?.name ?? "Sem setor"}>
+            <section key={section?.id ?? "sem"} className="card overflow-hidden bg-surface" aria-label={ranked ? "Maior diferença entre mercados" : (section?.name ?? "Sem setor")}>
               <h2 className="flex items-center gap-2 px-4 pt-4 pb-1 font-medium">
-                <span className="size-2 rounded-full" style={{ background: sectionTone(section?.position).dot }} aria-hidden />
-                {section?.name ?? "Sem setor"}
+                {!ranked && <span className="size-2 rounded-full" style={{ background: sectionTone(section?.position).dot }} aria-hidden />}
+                {ranked ? "Maior diferença entre mercados" : (section?.name ?? "Sem setor")}
               </h2>
+              {ranked && <p className="px-4 pb-2 text-xs text-muted">Quanto muda entre o mercado mais barato e o mais caro, na mesma quantidade.</p>}
               <ul className="divide-y divide-foreground/5">
                 {rows.map((item) => (
-                  <ProductRow key={item.id} item={item} line={lines.get(item.id)} info={prices.get(item.id)} reference={ref} at={refs.get(item.id)} low={low.get(item.id)} storeName={storeName} tone={sectionTone(section?.position).fill} onStep={(dir) => setQty(item, dir)} onOpen={() => setOpen(item)} />
+                  <ProductRow key={item.id} item={item} line={lines.get(item.id)} info={prices.get(item.id)} reference={ref} at={refs.get(item.id)} low={low.get(item.id)} storeName={storeName} spread={ranked ? spreads.get(item.id) : null} tone={sectionTone(ranked ? sections.find((s) => s.id === item.section_id)?.position : section?.position).fill} onStep={(dir) => setQty(item, dir)} onOpen={() => setOpen(item)} />
                 ))}
               </ul>
             </section>
@@ -580,7 +587,7 @@ function comparisonOf(item: GroceryItem, info: ItemPrices | undefined, at: Store
 const perOf = (p: StoreProduct) => (soldByKg(p.name) ? "kg" : soldByUnit(p.name) ? "un" : undefined);
 
 /** Um produto: o +, a foto, o que é, como o preço se compara e, em destaque no fim, o preço (menor ou do mercado de referência). */
-function ProductRow({ item, line, info, reference, at, low, storeName, tone, onStep, onOpen }: { item: GroceryItem; line: Line | undefined; info: ItemPrices | undefined; reference: string | null; at: StoreReference | undefined; low: StoreReference | undefined; storeName: (id: string) => string; tone: string; onStep: (dir: 1 | -1) => void; onOpen: () => void }) {
+function ProductRow({ item, line, info, reference, at, low, spread, storeName, tone, onStep, onOpen }: { item: GroceryItem; line: Line | undefined; info: ItemPrices | undefined; reference: string | null; at: StoreReference | undefined; low: StoreReference | undefined; spread?: Spread | null; storeName: (id: string) => string; tone: string; onStep: (dir: 1 | -1) => void; onOpen: () => void }) {
   // Sem preço no mercado de referência, a foto e o nome vêm do menor preço
   const lowest = low?.offer?.product ?? info?.best;
   const shown = at?.offer?.product ?? lowest;
@@ -628,13 +635,20 @@ function ProductRow({ item, line, info, reference, at, low, storeName, tone, onS
             <span className="block text-xs">
               <span className="text-muted">
                 {storeName(shown!.store_id)}
-                {at?.isLowest && `, o menor de ${at.compared} mercados`}
-                {at?.cheaper && ` · ${formatPct(at.cheaper.pct)} mais barato no ${storeName(at.cheaper.storeId)}`}
+                {!spread && at?.isLowest && `, o menor de ${at.compared} mercados`}
+                {!spread && at?.cheaper && ` · ${formatPct(at.cheaper.pct)} mais barato no ${storeName(at.cheaper.storeId)}`}
               </span>
-              {at?.cheaper?.otherBrand && <span className="text-up"> (outra marca: {at.cheaper.otherBrand})</span>}
+              {!spread && at?.cheaper?.otherBrand && <span className="text-up"> (outra marca: {at.cheaper.otherBrand})</span>}
             </span>
           )}
-          {cmp && cmp.direction !== "same" && (
+          {spread && (
+            <span className="block text-xs" data-testid="spread">
+              <span className="block font-medium tabular-nums">{formatBRL(spread.diff)} de diferença</span>
+              <span className="block text-muted">Menor no {storeName(spread.low)}, maior no {storeName(spread.high)}</span>
+              {spread.otherBrand && <span className="block text-up">Outra marca: {spread.otherBrand}</span>}
+            </span>
+          )}
+          {!spread && cmp && cmp.direction !== "same" && (
             <span className={`flex items-center gap-1 text-xs ${cmp.direction === "down" ? "text-down" : "text-up"}`}>
               {cmp.direction === "down" ? <ArrowDown className="size-3" aria-hidden /> : <ArrowUp className="size-3" aria-hidden />}
               {formatPct(cmp.pct)} {cmp.direction === "down" ? "abaixo" : "acima"} da última compra

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cartLines, otherBrand, splitCart, storeReference, storeTotals } from "../store-cart";
+import { cartLines, otherBrand, splitCart, storeReference, storeSpread, storeTotals } from "../store-cart";
 import type { GroceryItem, StoreProduct } from "../types";
 
 let n = 0;
@@ -51,6 +51,20 @@ describe("mercado de referência", () => {
   it("embalagem maior mais cara no caixa não vira “mais barato em outro”", () => {
     const [l] = cartLines([item("x", "Palmito", 540, "g")], () => [sp("tauste", "Palmito Lapap 540g", 30, "Lapap"), sp("confianca", "Palmito Lapap 270g", 20, "Lapap")]);
     expect(storeReference(l, "tauste").cheaper).toBeNull();
+  });
+});
+
+describe("maior diferença entre mercados", () => {
+  it("do mais barato ao mais caro, na mesma quantidade", () => {
+    expect(storeSpread(lines[0])).toEqual({ diff: 12.78, low: "confianca", high: "tauste", otherBrand: null });
+    const [alho] = cartLines([item("a", "Alho", 200, "g")], () => [sp("atacadao", "Alho a granel Quilo", 19.9, ""), sp("tauste", "Alho Selecionado Roxito Pacote 200g", 11.98, "Roxito")]);
+    expect(storeSpread(alho)).toMatchObject({ diff: 8, low: "atacadao", high: "tauste" });
+  });
+  it("precisa de dois mercados e de preços diferentes", () => {
+    expect(storeSpread(lines[3])).toBeNull();
+    expect(storeSpread(undefined)).toBeNull();
+    const [igual] = cartLines([item("x", "Palmito")], () => [sp("tauste", "Palmito Lapap 270g", 19, "Lapap"), sp("confianca", "Palmito Lapap 270g", 19, "Lapap")]);
+    expect(storeSpread(igual)).toBeNull();
   });
 });
 
