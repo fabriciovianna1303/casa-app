@@ -46,7 +46,7 @@ export function SectionsEditor({
   }
 
   async function remove(s: GrocerySection) {
-    if (!confirm(`Apagar o setor “${s.name}”? Os itens dele ficam sem setor.`)) return;
+    if (!confirm(`Excluir o setor “${s.name}”? Os itens dele ficam sem setor.`)) return;
     const { error } = await createClient().from("grocery_sections").delete().eq("id", s.id);
     if (error) return setMsg(ptError(error));
     setList((l) => l.filter((x) => x.id !== s.id));
@@ -77,20 +77,21 @@ export function SectionsEditor({
             <input
               defaultValue={s.name}
               onBlur={(e) => rename(s, e.target.value)}
-              className="input min-h-10 flex-1 text-sm"
+              className="input flex-1"
               aria-label={`Nome do setor ${idx + 1}`}
             />
-            <button onClick={() => move(idx, -1)} disabled={idx === 0} className="btn-ghost size-10 px-0" aria-label={`Subir ${s.name}`}><ArrowUp className="size-4" /></button>
-            <button onClick={() => move(idx, 1)} disabled={idx === list.length - 1} className="btn-ghost size-10 px-0" aria-label={`Descer ${s.name}`}><ArrowDown className="size-4" /></button>
-            <button onClick={() => remove(s)} className="btn-ghost size-10 px-0 text-danger" aria-label={`Apagar ${s.name}`}><Trash2 className="size-4" /></button>
+            <button onClick={() => move(idx, -1)} disabled={idx === 0} className="btn-icon" aria-label={`Subir ${s.name}`}><ArrowUp className="size-4" /></button>
+            <button onClick={() => move(idx, 1)} disabled={idx === list.length - 1} className="btn-icon" aria-label={`Descer ${s.name}`}><ArrowDown className="size-4" /></button>
+            <button onClick={() => remove(s)} className="btn-icon text-danger" aria-label={`Excluir ${s.name}`}><Trash2 className="size-4" /></button>
           </li>
         ))}
       </ol>
+      <p className="label" aria-hidden>Novo setor</p>
       <form onSubmit={addSection} className="flex gap-2">
-        <input className="input" placeholder="Novo setor" value={newName} onChange={(e) => setNewName(e.target.value)} aria-label="Nome do novo setor" />
+        <input className="input" value={newName} onChange={(e) => setNewName(e.target.value)} aria-label="Nome do novo setor" />
         <button className="btn-secondary shrink-0">Adicionar</button>
       </form>
-      {msg && <p role="alert" className="text-sm text-danger">{msg}</p>}
+      {msg && <p role="alert" className="alert-error">{msg}</p>}
     </div>
   );
 }

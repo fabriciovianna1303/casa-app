@@ -52,7 +52,7 @@ export function Assistant({ open, onClose, recipeId, servings, messages, setMess
       <div className="space-y-4" data-sheet-own>
         {messages.length === 0 && (
           <div className="flex flex-wrap gap-2">
-            {IDEAS.map((i) => <button key={i} type="button" className="chip min-h-11" disabled={busy} onClick={() => ask(i)}>{i}</button>)}
+            {IDEAS.map((i) => <button key={i} type="button" className="pill pill-soft" disabled={busy} onClick={() => ask(i)}>{i}</button>)}
           </div>
         )}
         <ul className="space-y-3" aria-live="polite">
@@ -63,9 +63,10 @@ export function Assistant({ open, onClose, recipeId, servings, messages, setMess
           ))}
           {busy && <li className="text-sm text-muted">Pensando…</li>}
         </ul>
-        {error && <p role="alert" className="text-sm text-danger">{error}</p>}
+        {error && <p role="alert" className="alert-error">{error}</p>}
+        <p className="label" aria-hidden>Pergunte sobre a receita</p>
         <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); ask(text); }}>
-          <input className="input" maxLength={500} value={text} onChange={(e) => setText(e.target.value)} placeholder="Pergunte sobre a receita" aria-label="Pergunta" />
+          <input className="input" maxLength={500} value={text} onChange={(e) => setText(e.target.value)} aria-label="Pergunta" />
           <button className="btn-primary size-12 shrink-0 px-0" disabled={!text.trim() || busy} aria-label="Perguntar"><Send className="size-5" /></button>
         </form>
         <p ref={end} className="text-xs text-muted">Respostas de IA podem errar. Em caso de alergia, confira os rótulos.</p>

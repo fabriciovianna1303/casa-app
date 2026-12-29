@@ -53,7 +53,7 @@ export function PetForm({
       <div className="grid grid-cols-2 gap-3">
         <div>
           <label htmlFor="pname" className="label">Nome</label>
-          <input id="pname" className="input" value={d.name} onChange={(e) => set("name", e.target.value)} required placeholder="Salem" />
+          <input id="pname" className="input" value={d.name} onChange={(e) => set("name", e.target.value)} required />
         </div>
         <div>
           <label htmlFor="pspecies" className="label">Espécie</label>
@@ -71,7 +71,7 @@ export function PetForm({
         </div>
         <div>
           <label htmlFor="pbreed" className="label">Raça</label>
-          <input id="pbreed" className="input" value={d.breed ?? ""} onChange={(e) => set("breed", e.target.value)} placeholder="SRD" />
+          <input id="pbreed" className="input" value={d.breed ?? ""} onChange={(e) => set("breed", e.target.value)} />
         </div>
       </div>
       <div className="grid grid-cols-2 gap-3">
@@ -97,7 +97,7 @@ export function PetForm({
         <input id="pchip" className="input" inputMode="numeric" value={d.microchip ?? ""} onChange={(e) => set("microchip", e.target.value)} />
       </div>
       <AttachmentField householdId={householdId} folder="pets" value={d.photo_path} onChange={(v) => set("photo_path", v)} label="Foto" accept="image/*" />
-      <p className="pt-2 text-lg font-medium tracking-[-0.02em]">Veterinário</p>
+      <p className="pt-2 card-title">Veterinário</p>
       <div className="grid grid-cols-2 gap-3">
         <div>
           <label htmlFor="pvet" className="label">Nome ou clínica</label>
@@ -105,7 +105,7 @@ export function PetForm({
         </div>
         <div>
           <label htmlFor="pvetphone" className="label">Telefone</label>
-          <input id="pvetphone" type="tel" className="input" value={d.vet_phone ?? ""} onChange={(e) => set("vet_phone", e.target.value)} placeholder="(15) 9…" />
+          <input id="pvetphone" type="tel" className="input" value={d.vet_phone ?? ""} onChange={(e) => set("vet_phone", e.target.value)} />
         </div>
       </div>
       <div>
@@ -113,7 +113,7 @@ export function PetForm({
         <input id="pvetnotes" className="input" value={d.vet_notes ?? ""} onChange={(e) => set("vet_notes", e.target.value)} />
       </div>
       <div className="flex gap-2">
-        {onDelete && <button type="button" onClick={onDelete} className="btn-secondary flex-1 text-danger">Apagar pet</button>}
+        {onDelete && <button type="button" onClick={onDelete} className="btn-danger min-h-12">Excluir pet</button>}
         <button type="submit" className="btn-primary flex-1">Salvar</button>
       </div>
     </form>

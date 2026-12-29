@@ -68,10 +68,10 @@ export function OnlineOrder({
 
   return (
     <div className="space-y-4">
-      <div role="group" aria-label="Supermercado" className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
+      <div role="group" aria-label="Supermercado" className="flex flex-wrap gap-2">
         {options.map((o) => (
           <button key={o.id} type="button" onClick={() => setStoreId(o.id)} aria-pressed={o.id === current.id}
-            className={`chip min-h-11 shrink-0 ${o.id === current.id ? "border-transparent bg-accent text-accent-fg" : "bg-surface-2"}`}>
+            className={`pill pill-soft ${o.id === current.id ? "pill-on" : ""}`}>
             {o.store.name} <span className="opacity-70">{o.lines.length}</span>
           </button>
         ))}
@@ -124,7 +124,7 @@ export function OnlineOrder({
           return (
             <li key={item.id} className="flex items-center gap-3 rounded-2xl bg-surface-2 px-3 py-2">
               {!cartUrl && !favUrl && (
-                <button type="button" onClick={() => onMarkBought(item)} className={`btn-ghost size-11 shrink-0 px-0 ${done ? "text-foreground" : "text-muted"}`} aria-label={`Já pus ${item.name} no carrinho`}>
+                <button type="button" onClick={() => onMarkBought(item)} className={`btn-icon ${done ? "text-foreground" : "text-muted"}`} aria-label={`Já pus ${item.name} no carrinho`}>
                   <Check className="size-4" />
                 </button>
               )}
@@ -141,7 +141,7 @@ export function OnlineOrder({
               {product.last_price != null && <RowPrice value={Number(product.last_price)} />}
               {!cartUrl && !favUrl && product.url && (
                 <a href={product.url} target="_blank" rel="noopener noreferrer" onClick={() => setOpened((s) => new Set(s).add(item.id))}
-                  className="btn-ghost size-11 shrink-0 px-0" aria-label={`Abrir ${item.name} no ${current.store.name}`}>
+                  className="btn-icon" aria-label={`Abrir ${item.name} no ${current.store.name}`}>
                   <ExternalLink className="size-4" />
                 </a>
               )}

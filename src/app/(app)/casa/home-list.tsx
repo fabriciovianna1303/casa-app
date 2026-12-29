@@ -10,6 +10,8 @@ import { groupByRoom, priorityLabel, totalsByPriority } from "@/lib/home";
 import { formatDay, todaySP } from "@/lib/dates";
 import type { HomeItem, Room } from "@/lib/types";
 import { useHousehold } from "@/components/household-provider";
+import { onChange } from "@/lib/changes";
+import { useToast } from "@/components/toast";
 import { PageHeader } from "@/components/page-header";
 import { Sheet } from "@/components/sheet";
 import { Masonry } from "@/components/masonry";
@@ -40,7 +42,7 @@ function HomeListInner() {
   const [filter, setFilter] = useState<string>("todos");
   const [panel, setPanel] = useState<Panel>(null);
   const [checking, setChecking] = useState(false);
-  const [checkMsg, setCheckMsg] = useState("");
+  const { show } = useToast();
 
   const load = useCallback(async () => {
     const supabase = createClient();
@@ -88,7 +90,9 @@ function HomeListInner() {
         });
       })
       .subscribe();
+    const off = onChange("casa", load);
     return () => {
+      off();
       supabase.removeChannel(channel);
     };
   }, [household.id, load]);
@@ -125,6 +129,7 @@ function HomeListInner() {
             load();
             return;
           }
+          show("Item salvo");
           if (item.photo_path && item.photo_path !== draft.photo_path) removeAttachment(item.photo_path);
         });
     } else {
@@ -137,7 +142,7 @@ function HomeListInner() {
         .from("home_items")
         .insert(row)
         .then(({ error }) => {
-          if (!error) return;
+          if (!error) return show("Item adicionado em Casa");
           setItems((prev) => prev.filter((x) => x.id !== id));
           setError(`Não salvou “${draft.name}”: ${ptError(error)}`);
         });
@@ -147,13 +152,12 @@ function HomeListInner() {
   /** Confere agora, na página de cada loja, o preço dos itens com link (os conferidos há menos de 30 min ficam). */
   async function checkPrices() {
     setChecking(true);
-    setCheckMsg("");
     const { data, error } = await createClient().functions.invoke("precos", { body: { action: "home_check", householdId: household.id } });
     setChecking(false);
-    if (error || !data || data.error) return setCheckMsg("Não deu para conferir agora. Tente mais tarde.");
+    if (error || !data || data.error) return show({ tone: "erro", text: "Não deu para conferir agora. Tente mais tarde." });
     await load();
     const n = data.checked as number;
-    setCheckMsg(
+    show(
       !n
         ? "Todos os preços já foram conferidos há pouco."
         : `${n} ${n === 1 ? "item conferido" : "itens conferidos"}${data.changed ? `, ${data.changed} com preço novo` : ", sem mudança de preço"}${data.failed ? `; ${data.failed} sem leitura` : ""}.`,
@@ -171,12 +175,13 @@ function HomeListInner() {
   }
 
   async function remove(item: HomeItem) {
-    if (!confirm(`Apagar “${item.name}”?`)) return;
+    if (!confirm(`Excluir “${item.name}”?`)) return;
     setItems((prev) => prev.filter((x) => x.id !== item.id));
     setPanel(null);
     const { error } = await createClient().from("home_items").delete().eq("id", item.id);
     if (error) return setError(ptError(error));
     if (item.photo_path) removeAttachment(item.photo_path);
+    show(`“${item.name}” excluído`);
   }
 
   const defaultRoom = filter !== "todos" && filter !== "none" ? filter : null;
@@ -184,24 +189,19 @@ function HomeListInner() {
   return (
     <>
       <PageHeader title="Casa">
-        <button onClick={() => setPanel("rooms")} className="btn-ghost size-11 px-0" aria-label="Organizar cômodos">
+        <button onClick={() => setPanel("rooms")} className="btn-icon" aria-label="Organizar cômodos">
           <Rows3 className="size-5" />
         </button>
-        <button onClick={checkPrices} disabled={checking} className="btn-ghost size-11 px-0" aria-label="Conferir preços dos links">
+        <button onClick={checkPrices} disabled={checking} className="btn-icon" aria-label="Conferir preços dos links">
           <RefreshCw className={`size-5 ${checking ? "animate-spin" : ""}`} />
         </button>
-        <button onClick={() => setPanel({ edit: null })} className="btn-primary size-11 px-0" aria-label="Novo item da casa">
-          <Plus className="size-5" />
+        <button onClick={() => setPanel({ edit: null })} className="btn-primary max-md:hidden" aria-label="Novo item da casa">
+          <Plus className="size-4.5" aria-hidden /> Novo item
         </button>
       </PageHeader>
 
       <div className="mx-auto max-w-5xl space-y-4 px-4 pt-1 pb-6 md:px-6">
-        {error && <p role="alert" className="rounded-2xl bg-peach p-3 text-sm" onClick={() => setError("")}>{error}</p>}
-        {(checking || checkMsg) && (
-          <p role="status" className="rounded-2xl bg-surface p-3 text-sm text-muted" onClick={() => setCheckMsg("")}>
-            {checking ? "Conferindo os preços nas lojas…" : checkMsg}
-          </p>
-        )}
+        {error && <p role="alert" className="alert-error" onClick={() => setError("")}>{error}</p>}
 
         {loading ? (
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
@@ -221,7 +221,7 @@ function HomeListInner() {
           <>
             <section className="card flex flex-col gap-5 bg-sage p-5 md:p-6" aria-label="Resumo das compras da casa">
               <p className="flex items-center gap-2 text-sm"><span className="size-1.5 rounded-full bg-foreground" aria-hidden /> Total estimado</p>
-              <p className="headline text-5xl md:text-6xl">
+              <p className="headline text-4xl min-[375px]:text-5xl md:text-6xl">
                 {formatBRL(total)} <span className="text-foreground/55">em {open.length} {open.length === 1 ? "item" : "itens"}</span>
               </p>
               <div className="flex flex-wrap gap-2 text-sm">
@@ -236,13 +236,13 @@ function HomeListInner() {
               </div>
             </section>
 
-            <nav className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:px-0" aria-label="Filtrar por cômodo">
+            <nav className="flex flex-wrap gap-2" aria-label="Filtrar por cômodo">
               {[{ id: "todos", label: "Todos" }, ...groups.map((g) => ({ id: g.room?.id ?? "none", label: `${g.room?.icon ?? ""} ${g.room?.name ?? "Sem cômodo"}`.trim() }))].map((f) => (
                 <button
                   key={f.id}
                   onClick={() => setFilter(f.id)}
                   aria-pressed={filter === f.id}
-                  className={`chip min-h-10 shrink-0 ${filter === f.id ? "border-transparent bg-accent text-accent-fg" : "bg-surface"}`}
+                  className={`pill ${filter === f.id ? "pill-on" : ""}`}
                 >
                   {f.label}
                 </button>
@@ -250,10 +250,10 @@ function HomeListInner() {
             </nav>
 
             {visible.some((g) => g.items.length === 0) && (
-              <div className="flex flex-wrap items-center gap-2 px-1 text-sm" aria-label="Cômodos sem itens">
+              <div className="flex flex-wrap items-center gap-2 px-1 text-sm max-md:hidden" role="group" aria-label="Cômodos sem itens">
                 <span className="text-muted">Sem itens:</span>
                 {visible.filter((g) => g.items.length === 0).map((g) => (
-                  <button key={g.room?.id ?? "none"} onClick={() => { setFilter(g.room?.id ?? "todos"); setPanel({ edit: null }); }} className="chip min-h-10 bg-surface" aria-label={`Adicionar item em ${g.room?.name ?? "Sem cômodo"}`}>
+                  <button key={g.room?.id ?? "none"} onClick={() => { setFilter(g.room?.id ?? "todos"); setPanel({ edit: null }); }} className="pill" aria-label={`Adicionar item em ${g.room?.name ?? "Sem cômodo"}`}>
                     <Plus className="size-3.5" aria-hidden /> {g.room?.icon} {g.room?.name ?? "Sem cômodo"}
                   </button>
                 ))}
@@ -267,7 +267,7 @@ function HomeListInner() {
                 <section key={g.room?.id ?? "none"} className="card p-2" aria-label={g.room?.name ?? "Sem cômodo"}>
                   <h2 className="flex items-center gap-2 px-3 pt-3 pb-2">
                     <span aria-hidden>{g.room?.icon ?? "📦"}</span>
-                    <span className="flex-1 text-lg font-medium tracking-[-0.02em]">{g.room?.name ?? "Sem cômodo"}</span>
+                    <span className="flex-1 card-title">{g.room?.name ?? "Sem cômodo"}</span>
                     <span className="text-sm text-muted">{g.total > 0 ? formatBRL(g.total) : ""}</span>
                   </h2>
                   {g.items.length === 0 ? (
@@ -309,7 +309,7 @@ function HomeListInner() {
                             </span>
                           </button>
                           {item.store_url ? (
-                            <a href={item.store_url} target="_blank" rel="noreferrer" className="btn-ghost size-11 shrink-0 px-0 text-muted" aria-label={`Abrir loja de ${item.name}`}>
+                            <a href={item.store_url} target="_blank" rel="noreferrer" className="btn-icon text-muted" aria-label={`Abrir loja de ${item.name}`}>
                               <ExternalLink className="size-4" />
                             </a>
                           ) : (
@@ -325,7 +325,7 @@ function HomeListInner() {
 
             {bought.length > 0 && (
               <details className="card p-2">
-                <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 px-3 text-lg font-medium tracking-[-0.02em]">
+                <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 px-3 card-title">
                   <Check className="size-4" aria-hidden /> <span className="flex-1">Comprados</span>
                   <span className="text-sm font-normal text-muted">{bought.length}</span>
                 </summary>

@@ -106,8 +106,8 @@ if (prefs.price !== false || prefs.pet !== true || Number(th) !== 10) throw new 
 await d.screenshot({ path: `${OUT}/alertas-02-computador.png` });
 log("preferência de preço desligada e limite da casa em 10%");
 
-// Apagar um alerta
-await d.getByRole("button", { name: "Apagar alerta Salem: Milbemax" }).click();
+// Excluir um alerta
+await d.getByRole("button", { name: "Excluir alerta Salem: Milbemax" }).click();
 await d.getByText("Salem: Milbemax").waitFor({ state: "detached" });
 log("alerta apagado");
 

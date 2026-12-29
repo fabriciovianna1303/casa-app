@@ -84,7 +84,7 @@ export function PurchasesView() {
           <span className="block text-sm text-foreground/70">QR Code, PDF da nota ou foto do cupom. Marca, tamanho e preço de cada item entram sozinhos.</span>
         </span>
       </button>
-      {msg && <p role="alert" className="rounded-2xl bg-peach px-4 py-3 text-sm">{msg}</p>}
+      {msg && <p role="alert" className="alert-error">{msg}</p>}
       {receipts === null ? (
         <p role="status" className="px-1 text-sm text-muted">Carregando compras…</p>
       ) : receipts.length === 0 ? (

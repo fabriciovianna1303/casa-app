@@ -96,7 +96,7 @@ log("compra com marca, peso e quantidade: Arroz Camil 5 kg a R$ 26,50 (R$ 5,30/k
 
 // Casa: colar o link do produto lê nome, preço e foto
 await p.goto(`${BASE}/casa`);
-await p.getByRole("button", { name: "Novo item da casa" }).click();
+await p.getByRole("button", { name: "Adicionar", exact: true }).click();
 await p.getByLabel("Link do produto").fill("https://loja.teste/p/luminaria");
 // Colar o link já lê (sem tocar em "Ler")
 await p.getByText("Lido em Loja Teste · marca Tok.").waitFor();
@@ -113,7 +113,7 @@ await p.screenshot({ path: `${OUT}/compras-05-casa.png` });
 log("casa: link lido (nome, preço R$ 349,90, foto e loja) com a data da leitura e a data em que entrou");
 
 // Loja que não deixa ler a página (403): o nome sai do link, sem parâmetros de anúncio
-await p.getByRole("button", { name: "Novo item da casa" }).click();
+await p.getByRole("button", { name: "Adicionar", exact: true }).click();
 await p.getByLabel("Link do produto").fill("https://loja.teste/aspirador-robo-xiaomi-s10/p/123/?utm_source=google&gclid=abc");
 await p.getByText("loja.teste não deixa o app ler a página. O nome veio do link; digite o preço e, se quiser, a foto.").waitFor();
 if ((await p.getByLabel("O que comprar").inputValue()) !== "Aspirador Robo Xiaomi S10") throw new Error("nome do link não usado");

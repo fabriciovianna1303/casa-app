@@ -70,6 +70,23 @@ export function dueLabel(due: string, today: string): string {
   return n < 7 ? weekdayName(due) : formatShortDay(due);
 }
 
+/** Hora da tarefa; dentro de uma rotina, a hora é a da rotina */
+export const taskTime = (t: Pick<Task, "routine_id" | "start_time">, routines: Pick<Routine, "id" | "start_time">[]) =>
+  hhmm(t.routine_id ? (routines.find((r) => r.id === t.routine_id)?.start_time ?? null) : t.start_time);
+
+export type DueGroup = { id: "atrasadas" | "hoje" | "proximos"; label: string; tasks: Task[] };
+/** Abertas por urgência, sem grupos vazios. Dentro do grupo: dia, depois hora (sem hora no fim), depois nome. */
+export function groupByDue(tasks: Task[], routines: Pick<Routine, "id" | "start_time">[], today: string): DueGroup[] {
+  const key = (t: Task) => `${t.due_on} ${taskTime(t, routines) || "99:99"}`;
+  const sorted = [...tasks].sort((a, b) => key(a).localeCompare(key(b)) || a.name.localeCompare(b.name, "pt-BR"));
+  const groups: DueGroup[] = [
+    { id: "atrasadas", label: "Atrasadas", tasks: sorted.filter((t) => t.due_on < today) },
+    { id: "hoje", label: "Hoje", tasks: sorted.filter((t) => t.due_on === today) },
+    { id: "proximos", label: "Próximos dias", tasks: sorted.filter((t) => t.due_on > today) },
+  ];
+  return groups.filter((g) => g.tasks.length);
+}
+
 const clock = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 /** "17:40" no horário de Brasília */
 export const timeSP = (now = new Date()) => clock.format(now);

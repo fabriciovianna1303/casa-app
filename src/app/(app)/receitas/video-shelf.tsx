@@ -36,11 +36,11 @@ export function VideoShelf({ recipes, ingredients }: { recipes: Recipe[]; ingred
     <div className="space-y-6">
       {groups.map((g) => (
         <section key={g.id} aria-label={g.label} className="space-y-3">
-          <h2 className="flex items-center gap-2 px-1 text-lg font-medium tracking-[-0.02em]">
+          <h2 className="flex items-center gap-2 px-1 card-title">
             <span aria-hidden>{g.icon}</span> {g.label}
             <span className="text-sm font-normal text-muted">{g.items.length}</span>
           </h2>
-          <ul className="-mx-4 flex snap-x gap-4 overflow-x-auto px-4 pb-1 md:mx-0 md:grid md:grid-cols-3 md:overflow-visible md:px-0 lg:grid-cols-4 xl:grid-cols-5">
+          <ul className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
             {g.items.map((r) => (
               <VideoCard key={r.id} recipe={r} icon={g.icon} />
             ))}
@@ -63,7 +63,7 @@ function VideoCard({ recipe, icon }: { recipe: Recipe; icon: string }) {
   const video = recipeVideo(recipe);
   const p = video && recipe.source_platform === "outro" ? { name: video.kind === "file" ? "Vídeo" : video.name, tone: "bg-sage" } : PLATFORM[recipe.source_platform ?? "outro"] ?? PLATFORM.outro;
   return (
-    <li className="w-36 shrink-0 snap-start md:w-auto" data-testid="video-card">
+    <li className="min-w-0" data-testid="video-card">
       {/* Link normal (sem JS): no iPhone/Android o sistema abre direto no app do Instagram, TikTok ou YouTube */}
       <a
         href={video?.url ?? recipe.source_url!}

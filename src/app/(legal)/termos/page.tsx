@@ -1,4 +1,4 @@
-export const metadata = { title: "Termos de uso" };
+export const metadata = { title: "Termos de uso", description: "Condições de uso do Hestia." };
 
 export default function Terms() {
   return (

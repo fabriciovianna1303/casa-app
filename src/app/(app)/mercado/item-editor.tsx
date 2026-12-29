@@ -76,16 +76,16 @@ export function ItemEditor({
     >
       <div>
         <label htmlFor="iname" className="label">Nome</label>
-        <input id="iname" className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="Ex.: Arroz" required />
+        <input id="iname" className="input" value={name} onChange={(e) => setName(e.target.value)} required />
       </div>
       <div className="grid grid-cols-2 gap-3">
         <div>
           <label htmlFor="ibrand" className="label">Marca</label>
-          <input id="ibrand" className="input" value={brand} maxLength={60} onChange={(e) => setBrand(e.target.value)} placeholder="Ex.: Camil" autoComplete="off" />
+          <input id="ibrand" className="input" value={brand} maxLength={60} onChange={(e) => setBrand(e.target.value)} autoComplete="off" />
         </div>
         <div>
           <label htmlFor="ivar" className="label">Tipo</label>
-          <input id="ivar" className="input" value={variety} maxLength={40} onChange={(e) => setVariety(e.target.value)} placeholder="Ex.: parboilizado" autoComplete="off" />
+          <input id="ivar" className="input" value={variety} maxLength={40} onChange={(e) => setVariety(e.target.value)} autoComplete="off" />
         </div>
       </div>
       <div className="grid grid-cols-2 gap-3">
@@ -95,7 +95,7 @@ export function ItemEditor({
         </div>
         <div>
           <label htmlFor="iu" className="label">Unidade</label>
-          <input id="iu" className="input" list="units" placeholder="un, kg, L…" value={unit} onChange={(e) => setUnit(e.target.value)} />
+          <input id="iu" className="input" list="units" value={unit} onChange={(e) => setUnit(e.target.value)} />
           <datalist id="units">
             {["un", "kg", "g", "L", "ml", "pct", "cx", "dz", "lata", "maço", "bandeja"].map((u) => <option key={u} value={u} />)}
           </datalist>
@@ -114,7 +114,7 @@ export function ItemEditor({
       </div>
       <div>
         <label htmlFor="in" className="label">Observação</label>
-        <input id="in" className="input" placeholder="Ex.: marca X, sem lactose" value={note} onChange={(e) => setNote(e.target.value)} />
+        <input id="in" className="input" value={note} onChange={(e) => setNote(e.target.value)} />
       </div>
       <label className="flex min-h-11 items-center gap-3">
         <input type="checkbox" className="size-5 accent-[var(--foreground)]" checked={staple} onChange={(e) => setStaple(e.target.checked)} />
@@ -127,7 +127,7 @@ export function ItemEditor({
         </p>
       )}
       <div className="flex gap-2">
-        <button type="button" onClick={onRemove} className="btn-secondary flex-1 text-danger">Tirar da lista</button>
+        <button type="button" onClick={onRemove} className="btn-danger min-h-12">Tirar da lista</button>
         <button type="submit" className="btn-primary flex-1">Salvar</button>
       </div>
     </form>

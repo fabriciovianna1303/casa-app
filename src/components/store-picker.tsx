@@ -178,9 +178,8 @@ export function StorePicker({
         <label htmlFor={`cep-${s.id}`} className="label">CEP de entrega no {s.name}</label>
         <input
           id={`cep-${s.id}`}
-          className="input bg-surface"
+          className="input"
           inputMode="numeric"
-          placeholder="00000-000"
           value={(locations[s.id] ?? "").replace(/^(\d{5})(\d)/, "$1-$2")}
           disabled={!canEdit}
           onChange={(e) => setLocations((prev) => ({ ...prev, [s.id]: onlyDigits(e.target.value) }))}
@@ -193,7 +192,7 @@ export function StorePicker({
         <label htmlFor={`loc-${s.id}`} className="label">Unidade do {s.name}</label>
         <select
           id={`loc-${s.id}`}
-          className="input bg-surface"
+          className="input"
           value={locations[s.id] ?? ""}
           disabled={!canEdit}
           onChange={(e) => setLocations((prev) => ({ ...prev, [s.id]: e.target.value }))}
@@ -218,7 +217,7 @@ export function StorePicker({
       {local.length > 0 ? (
         <div className="space-y-2">{local.map(row)}</div>
       ) : (
-        <p className="text-sm text-muted">Ainda não temos redes cadastradas em {city}. Peça a sua abaixo.</p>
+        <p className="text-sm text-muted">Ainda não temos redes cadastradas{city ? ` em ${city}` : ""}. Peça a sua abaixo.</p>
       )}
       {others.length > 0 && (
         <details className="text-sm">
@@ -239,9 +238,11 @@ export function StorePicker({
           <p className="text-xs text-muted">
             Cole o link do site da loja. Se o app já souber ler esse tipo de site, ela entra na hora, com o CEP da casa; se não, fica registrada como pedido.
           </p>
-          <input className="input" inputMode="url" placeholder="https://www.site-do-mercado.com.br" value={addUrl} onChange={(e) => setAddUrl(e.target.value)} aria-label="Link do site do supermercado" />
+          <p className="label" aria-hidden>Link do site</p>
+          <input className="input" inputMode="url" value={addUrl} onChange={(e) => setAddUrl(e.target.value)} aria-label="Link do site do supermercado" />
+          <p className="label" aria-hidden>Nome (opcional)</p>
           <div className="flex gap-2">
-            <input className="input" placeholder="Nome (opcional)" maxLength={40} value={addName} onChange={(e) => setAddName(e.target.value)} aria-label="Nome do supermercado" />
+            <input className="input" maxLength={40} value={addName} onChange={(e) => setAddName(e.target.value)} aria-label="Nome do supermercado" />
             <button type="button" onClick={addStore} disabled={adding || !addUrl.trim()} className="btn-primary shrink-0">
               {adding ? "Testando…" : "Adicionar"}
             </button>
@@ -249,10 +250,10 @@ export function StorePicker({
           {addMsg && <p role="status" className="text-sm text-muted">{addMsg}</p>}
         </div>
       )}
+      <p className="label" aria-hidden>Pedir outra rede</p>
       <div className="flex gap-2">
         <input
-          className="input bg-surface"
-          placeholder="Pedir outra rede (ex.: Pão de Açúcar)"
+          className="input"
           value={request}
           onChange={(e) => setRequest(e.target.value)}
           aria-label="Nome da rede que você quer no app"

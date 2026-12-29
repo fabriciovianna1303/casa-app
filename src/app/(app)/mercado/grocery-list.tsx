@@ -113,7 +113,7 @@ function GroceryListShell() {
         list={active}
         bar={
           <>
-            <button onClick={back} className="btn-ghost -ml-2 min-h-10 gap-1 px-2 text-sm" data-testid="back-to-lists">
+            <button onClick={back} className="btn-ghost -ml-2 gap-1 px-2 text-sm" data-testid="back-to-lists">
               <ChevronLeft className="size-4" aria-hidden /> Mercado
             </button>
             <ListsBar api={{ ...L, active }} />
@@ -125,10 +125,10 @@ function GroceryListShell() {
   return (
     <>
       <PageHeader title="Mercado">
-        <Link href="/mercado/precos" className="btn-ghost size-11 px-0" aria-label="Preços">
+        <Link href="/mercado/precos" className="btn-icon" aria-label="Preços">
           <LineChart className="size-5" aria-hidden />
         </Link>
-        <Link href="/mercado/gastos" className="btn-ghost size-11 px-0" aria-label="Gastos">
+        <Link href="/mercado/gastos" className="btn-icon" aria-label="Gastos">
           <Wallet className="size-5" aria-hidden />
         </Link>
       </PageHeader>
@@ -147,7 +147,7 @@ function GroceryListShell() {
             </button>
           ))}
         </div>
-        {L.error && <p role="alert" className="rounded-2xl bg-peach px-4 py-3 text-sm">{L.error}</p>}
+        {L.error && <p role="alert" className="alert-error">{L.error}</p>}
         {view === "produtos" ? (
           <ProductsView api={L} targetId={buildingId} onTarget={setBuildingId} onOpenList={openList} />
         ) : view === "compras" ? (
@@ -604,13 +604,13 @@ function GroceryListInner({ list, bar }: { list: GroceryList; bar: React.ReactNo
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  <button type="button" onClick={() => setPanel("pick")} className="btn min-h-10 bg-foreground px-4 text-sm text-background">
+                  <button type="button" onClick={() => setPanel("pick")} className="btn bg-foreground px-4 text-sm text-background">
                     <ListPlus className="size-4" aria-hidden /> Escolher produtos
                   </button>
-                  <button type="button" onClick={() => setShopping(true)} className="btn-primary min-h-10 px-4 text-sm" data-testid="open-shopping">
+                  <button type="button" onClick={() => setShopping(true)} className="btn-primary px-4 text-sm" data-testid="open-shopping">
                     <ShoppingBasket className="size-4" aria-hidden /> Ir ao mercado
                   </button>
-                  <button type="button" onClick={() => setPanel("online")} className="btn min-h-10 bg-surface px-4 text-sm" data-testid="open-online">
+                  <button type="button" onClick={() => setPanel("online")} className="btn bg-surface px-4 text-sm" data-testid="open-online">
                     <Globe className="size-4" aria-hidden /> Comprar online
                   </button>
                 </div>
@@ -634,12 +634,11 @@ function GroceryListInner({ list, bar }: { list: GroceryList; bar: React.ReactNo
           )}
 
           <form onSubmit={submit} className={`card space-y-3 p-4 md:p-5 ${onList.length > 0 ? "lg:col-span-2" : "lg:col-span-5"}`}>
-            <p className="text-lg font-medium tracking-[-0.02em]">Adicionar</p>
+            <p className="card-title">Adicionar</p>
             <div className="flex gap-2">
               <input
                 ref={inputRef}
                 className="input"
-                placeholder="Ex.: 2 kg arroz"
                 value={input}
                 onChange={(e) => {
                   setInput(e.target.value);
@@ -654,11 +653,12 @@ function GroceryListInner({ list, bar }: { list: GroceryList; bar: React.ReactNo
                 <Plus className="size-5" />
               </button>
             </div>
+            <p className="text-sm text-muted">Escreva a quantidade junto, como 2 kg de arroz.</p>
             {voiceMsg && <p role="status" className="text-sm text-muted">{voiceMsg}</p>}
             {parsed.name && (
               <div className="flex flex-wrap items-center gap-2 text-sm">
                 <select
-                  className="chip bg-transparent pr-2"
+                  className="pill pill-soft"
                   value={effectiveSection}
                   onChange={(e) => setSectionChoice(e.target.value)}
                   aria-label="Setor do item"
@@ -668,11 +668,11 @@ function GroceryListInner({ list, bar }: { list: GroceryList; bar: React.ReactNo
                 </select>
                 {!remembered && guessed && !sectionChoice && <span className="text-xs text-muted">sugerido</span>}
                 {(parsed.quantity != null || parsed.unit) && (
-                  <span className="chip border-transparent bg-[#141414] text-white">{formatQty(parsed.quantity, parsed.unit)}</span>
+                  <span className="chip border-transparent bg-foreground text-background">{formatQty(parsed.quantity, parsed.unit)}</span>
                 )}
+                <span className="ml-auto" aria-hidden>Marca</span>
                 <input
-                  className="input min-h-10 max-w-44 flex-1 py-1 text-sm"
-                  placeholder="Marca (opcional)"
+                  className="input max-w-44 flex-1"
                   value={brand}
                   maxLength={60}
                   onChange={(e) => setBrand(e.target.value)}
@@ -692,7 +692,7 @@ function GroceryListInner({ list, bar }: { list: GroceryList; bar: React.ReactNo
                         inputRef.current?.focus();
                         add(s.name, parsed.quantity ?? s.quantity, parsed.unit ?? s.unit, s.section_id);
                       }}
-                      className="chip"
+                      className="pill pill-soft"
                     >
                       <span className="size-1.5 rounded-full bg-foreground/60" aria-hidden /> {s.name}
                     </button>
@@ -718,7 +718,7 @@ function GroceryListInner({ list, bar }: { list: GroceryList; bar: React.ReactNo
             </span>
             {online && blocked && (
               <span className="flex shrink-0 gap-1">
-                <button type="button" onClick={() => { attempts.current = 0; flush(); }} className="btn-ghost min-h-9 px-3 text-xs">Tentar agora</button>
+                <button type="button" onClick={() => { attempts.current = 0; flush(); }} className="btn-ghost px-3 text-xs">Tentar agora</button>
                 <button
                   type="button"
                   onClick={() => {
@@ -729,7 +729,7 @@ function GroceryListInner({ list, bar }: { list: GroceryList; bar: React.ReactNo
                     attempts.current = 0;
                     load();
                   }}
-                  className="btn-ghost min-h-9 px-3 text-xs text-danger"
+                  className="btn-ghost px-3 text-xs text-danger"
                 >
                   Descartar
                 </button>
@@ -739,7 +739,7 @@ function GroceryListInner({ list, bar }: { list: GroceryList; bar: React.ReactNo
         )}
 
         {error && (
-          <p role="alert" className="rounded-2xl bg-peach p-3 text-sm" onClick={() => setError("")}>{error}</p>
+          <p role="alert" className="alert-error" onClick={() => setError("")}>{error}</p>
         )}
 
         {loading ? (
@@ -767,8 +767,8 @@ function GroceryListInner({ list, bar }: { list: GroceryList; bar: React.ReactNo
             {checkedCount > 0 && (
               <div className="card flex flex-wrap items-center gap-3 bg-lime p-4 text-foreground md:px-6">
                 <p className="flex-1 text-sm font-medium">{checkedCount} {checkedCount === 1 ? "item" : "itens"} no carrinho</p>
-                <button onClick={() => setPanel("purchase")} className="btn min-h-10 bg-[#141414] text-white">Registrar preços</button>
-                <button onClick={clearChecked} className="btn min-h-10 border border-[#141414]/20">Limpar comprados</button>
+                <button onClick={() => setPanel("purchase")} className="btn bg-[#141414] text-white">Registrar preços</button>
+                <button onClick={clearChecked} className="btn border border-[#141414]/20">Limpar comprados</button>
               </div>
             )}
             <Masonry
@@ -783,7 +783,7 @@ function GroceryListInner({ list, bar }: { list: GroceryList; bar: React.ReactNo
                       style={{ background: sectionTone(section?.position).dot }}
                       aria-hidden
                     />
-                    <span className="flex-1 text-lg font-medium tracking-[-0.02em]">{section?.name ?? "Sem setor"}</span>
+                    <span className="flex-1 card-title">{section?.name ?? "Sem setor"}</span>
                     <span className="text-sm text-muted">{list.filter((i) => !i.checked).length}</span>
                   </h2>
                   <ul>

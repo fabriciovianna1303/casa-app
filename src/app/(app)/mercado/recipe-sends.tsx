@@ -57,7 +57,7 @@ export function RecipeSends({ listId, version }: { listId: string; /** Muda quan
   return (
     <>
       {sends.length > 0 && (
-        <button onClick={() => { setMsg(null); setOpen(true); }} className="chip min-h-11 shrink-0 bg-surface" aria-label={`Receitas nesta lista: ${sends.length}`}>
+        <button onClick={() => { setMsg(null); setOpen(true); }} className="pill" aria-label={`Receitas nesta lista: ${sends.length}`}>
           <ChefHat className="size-4" aria-hidden /> Receitas <span className="text-xs text-muted">{sends.length}</span>
         </button>
       )}

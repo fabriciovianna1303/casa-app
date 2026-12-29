@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, ChevronRight, RefreshCw, TriangleAlert } from "lucide-react";
+import { ChevronRight, RefreshCw, TriangleAlert } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { formatBRL, formatDate, formatQty } from "@/lib/format";
 import { checkedText, compareWithPaid, formatUnitPrice, productLabel, sortByChange } from "@/lib/prices";
@@ -123,13 +123,11 @@ export function PricesBoard() {
 
   return (
     <>
-      <PageHeader title="Preços">
-        <Link href={list ? `/mercado?lista=${list.id}` : "/mercado"} className="btn-ghost min-h-11 gap-1.5 px-3 text-sm"><ArrowLeft className="size-4" aria-hidden /> {list ? "Lista" : "Mercado"}</Link>
-      </PageHeader>
+      <PageHeader title="Preços" back={{ href: list ? `/mercado?lista=${list.id}` : "/mercado", label: "Mercado" }} />
       <div className="mx-auto max-w-5xl space-y-3 px-4 pb-44 md:px-6 md:pb-8">
         <section className="card space-y-5 bg-lilac p-5 md:p-6" aria-label="Quanto custa a compra">
           <div className="flex items-center justify-between gap-2">
-            <select className="chip min-h-11 min-w-0 bg-transparent font-medium" value={scope ?? ""} onChange={(e) => { setPicked(e.target.value); setCart(""); setUndo(null); }} aria-label="O que comparar" data-testid="cart-scope">
+            <select className="pill pill-soft min-w-0" value={scope ?? ""} onChange={(e) => { setPicked(e.target.value); setCart(""); setUndo(null); }} aria-label="O que comparar" data-testid="cart-scope">
               {scope === null && <option value="">Carregando…</option>}
               {L.lists.map((l) => <option key={l.id} value={l.id}>{l.name} ({L.counts.get(l.id)?.total ?? 0})</option>)}
               <option value={ALL}>Todos os produtos</option>
@@ -159,21 +157,21 @@ export function PricesBoard() {
             <TriangleAlert className="size-4 shrink-0" aria-hidden /> O site do {s.name} não respondeu na última coleta. Mostrando o último preço conhecido.
           </p>
         ))}
-        {(C.error || L.error) && <p role="alert" className="rounded-2xl bg-peach p-3 text-sm">{C.error || L.error}</p>}
-        {msg && <p role="status" className="rounded-2xl bg-sky p-3 text-sm">{msg}</p>}
+        {(C.error || L.error) && <p role="alert" className="alert-error">{C.error || L.error}</p>}
+        {msg && <p role="status" className="alert-info">{msg}</p>}
 
         {n > 0 && (
           <div className="flex flex-wrap items-center gap-2 pt-2" role="group" aria-label="Ordenar e filtrar">
             {(["queda", "alta", "nome"] as Sort[]).map((s) => (
-              <button key={s} onClick={() => setSort(s)} aria-pressed={sort === s} className={`chip min-h-11 ${sort === s ? "border-transparent bg-foreground text-background" : ""}`}>
+              <button key={s} onClick={() => setSort(s)} aria-pressed={sort === s} className={`pill ${sort === s ? "pill-on" : ""}`}>
                 {s === "queda" ? "Maior queda" : s === "alta" ? "Maior alta" : "Nome"}
               </button>
             ))}
-            <select className="chip min-h-11 max-w-full bg-transparent" value={section} onChange={(e) => setSection(e.target.value)} aria-label="Filtrar por setor">
+            <select className="pill max-w-full" value={section} onChange={(e) => setSection(e.target.value)} aria-label="Filtrar por setor">
               <option value="">Todos os setores</option>
               {sections.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
             </select>
-            {activeCart && <button onClick={() => setCart("")} className="chip min-h-11">Só no {storeName(activeCart)} · ver todos</button>}
+            {activeCart && <button onClick={() => setCart("")} className="pill">Só no {storeName(activeCart)} · ver todos</button>}
           </div>
         )}
 
@@ -284,7 +282,7 @@ function PriceCard({ item, info, offers, order, chosen, showQty, storeName, onCh
     <li className="card min-w-0 space-y-3 p-4 md:p-5" data-testid="price-row">
       <button onClick={onOpen} className="flex min-h-11 w-full items-center gap-2 text-left" aria-label={`Ver detalhes de ${item.name}`} data-testid="price-details">
         <span className="min-w-0 flex-1">
-          <span className="block text-lg font-medium tracking-[-0.02em]">
+          <span className="block card-title">
             {item.name}
             {showQty && item.quantity != null && <span className="ml-2 text-sm font-normal text-muted">{formatQty(item.quantity, item.unit)}</span>}
           </span>

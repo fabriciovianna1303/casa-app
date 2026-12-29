@@ -15,8 +15,6 @@ export const maxDuration = 120;
 const VIDEO_BUCKET = "receitas-videos";
 const VIDEO_TYPES = /^video\/(mp4|quicktime|webm|x-m4v)$/;
 
-/** Extrações automáticas por casa a cada 24 h (controle de custo da IA). */
-const DAILY_LIMIT = 30;
 /** Capas que vão direto para a IA: só destes sites. Páginas e capas de outros sites passam pelo safeFetch. */
 const IMAGE_HOSTS = ["cdninstagram.com", "fbcdn.net", "tiktokcdn.com", "tiktokcdn-us.com", "ibyteimg.com", "ytimg.com", "ggpht.com"];
 
@@ -61,17 +59,6 @@ export async function POST(request: Request) {
   if (!auth.user) return NextResponse.json({ message: "Faça login." }, { status: 401 });
   const { data: house } = await supabase.from("households").select("id").eq("id", body.householdId).maybeSingle();
   if (!house) return NextResponse.json({ message: "Sem acesso a esta casa." }, { status: 403 });
-
-  const since = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
-  const { count } = await supabase
-    .from("recipe_extractions")
-    .select("id", { count: "exact", head: true })
-    .eq("household_id", house.id)
-    .eq("kind", "leitura")
-    .gte("created_at", since);
-  if ((count ?? 0) >= DAILY_LIMIT) {
-    return NextResponse.json({ message: `Limite de ${DAILY_LIMIT} receitas automáticas por dia atingido. Você ainda pode digitar a receita.` }, { status: 429 });
-  }
 
   const photos = await readPhotos(body.photos ?? []);
   if (!photos) return NextResponse.json({ message: `Envie até ${MAX_PHOTOS} imagens em JPG, PNG ou WebP.` }, { status: 400 });

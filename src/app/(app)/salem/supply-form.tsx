@@ -56,7 +56,7 @@ export function SupplyForm({
               role="radio"
               aria-checked={category === c.id}
               onClick={() => setCategory(c.id)}
-              className={`chip min-h-10 ${category === c.id ? "border-transparent bg-accent text-accent-fg" : ""}`}
+              className={`pill pill-soft ${category === c.id ? "pill-on" : ""}`}
             >
               {c.label}
             </button>
@@ -65,21 +65,21 @@ export function SupplyForm({
       </fieldset>
       <div>
         <label htmlFor="sname" className="label">Produto</label>
-        <input id="sname" className="input" list="pet-known" value={name} onChange={(e) => setName(e.target.value)} required placeholder="Ração Golden gatos castrados" />
+        <input id="sname" className="input" list="pet-known" value={name} onChange={(e) => setName(e.target.value)} required />
         <datalist id="pet-known">{known.map((k) => <option key={k} value={k} />)}</datalist>
       </div>
-      <div className="grid grid-cols-3 gap-3">
+      <div className="grid grid-cols-3 items-end gap-3">
         <div>
           <label htmlFor="sqty" className="label">Qtd.</label>
-          <input id="sqty" className="input" inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value)} placeholder="10" />
+          <input id="sqty" className="input" inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value)} />
         </div>
         <div>
           <label htmlFor="sunit" className="label">Unidade</label>
           <input id="sunit" className="input" value={unit} onChange={(e) => setUnit(e.target.value)} />
         </div>
         <div>
-          <label htmlFor="sprice" className="label">Preço pago</label>
-          <input id="sprice" className="input" inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} placeholder="R$" />
+          <label htmlFor="sprice" className="label">Preço (R$)</label>
+          <input id="sprice" className="input" inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} />
         </div>
       </div>
       <div className="grid grid-cols-2 gap-3">
@@ -89,7 +89,7 @@ export function SupplyForm({
         </div>
         <div>
           <label htmlFor="sstore" className="label">Loja</label>
-          <input id="sstore" className="input" value={store} onChange={(e) => setStore(e.target.value)} placeholder="Petz, Cobasi…" />
+          <input id="sstore" className="input" value={store} onChange={(e) => setStore(e.target.value)} />
         </div>
       </div>
       <div>
@@ -98,7 +98,7 @@ export function SupplyForm({
         <p className="mt-1 text-xs text-muted">Sem isso, o app calcula pela média entre as compras.</p>
       </div>
       <div className="flex gap-2">
-        {onDelete && <button type="button" onClick={onDelete} className="btn-secondary flex-1 text-danger">Apagar</button>}
+        {onDelete && <button type="button" onClick={onDelete} className="btn-danger min-h-12">Excluir</button>}
         <button type="submit" className="btn-primary flex-1">Salvar</button>
       </div>
     </form>

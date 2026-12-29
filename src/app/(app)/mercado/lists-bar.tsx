@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { MoreHorizontal, Plus } from "lucide-react";
+import { useToast } from "@/components/toast";
 import { Sheet } from "@/components/sheet";
 import type { GroceryList } from "@/lib/types";
 import type { ListCounts } from "./use-lists";
@@ -27,8 +28,8 @@ export function ListsBar({ api }: { api: Api }) {
 
   return (
     <>
-      <nav className="-mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:px-0" aria-label="Listas de compras">
-        <div role="tablist" aria-label="Escolher lista" className="flex shrink-0 gap-2">
+      <nav className="flex flex-wrap items-center gap-2" aria-label="Listas de compras">
+        <div role="tablist" aria-label="Escolher lista" className="contents">
           {lists.map((l) => {
             const on = l.id === active.id;
             const n = counts.get(l.id)?.total ?? 0;
@@ -38,7 +39,7 @@ export function ListsBar({ api }: { api: Api }) {
                 role="tab"
                 aria-selected={on}
                 onClick={() => api.setActive(l.id)}
-                className={`chip min-h-11 shrink-0 gap-2 ${on ? "border-transparent bg-accent text-accent-fg" : "bg-surface"}`}
+                className={`pill ${on ? "pill-on" : ""}`}
               >
                 <span>{l.name}</span>
                 <span className={`text-xs ${on ? "opacity-80" : "text-muted"}`} aria-label={`${n} ${n === 1 ? "item" : "itens"}`}>{n}</span>
@@ -47,10 +48,10 @@ export function ListsBar({ api }: { api: Api }) {
           })}
         </div>
         <RecipeSends listId={active.id} version={counts} />
-        <button onClick={() => setPanel("new")} className="chip min-h-11 shrink-0 bg-surface" aria-label="Nova lista">
+        <button onClick={() => setPanel("new")} className="pill" aria-label="Nova lista">
           <Plus className="size-4" aria-hidden /> Nova lista
         </button>
-        <button onClick={() => setPanel("options")} className="btn-ghost size-11 shrink-0 px-0" aria-label={`Opções de ${active.name}`}>
+        <button onClick={() => setPanel("options")} className="btn-icon" aria-label={`Opções de ${active.name}`}>
           <MoreHorizontal className="size-5" aria-hidden />
         </button>
       </nav>
@@ -66,6 +67,7 @@ export function ListsBar({ api }: { api: Api }) {
 }
 
 export function NewList({ onCreate, onDone }: { onCreate: (name: string) => Promise<string | null>; onDone: () => void }) {
+  const { show } = useToast();
   const [name, setName] = useState("");
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
@@ -79,21 +81,25 @@ export function NewList({ onCreate, onDone }: { onCreate: (name: string) => Prom
         const err = await onCreate(name);
         setBusy(false);
         if (err) setMsg(err);
-        else onDone();
+        else {
+          show(`Lista “${name.trim()}” criada`);
+          onDone();
+        }
       }}
     >
       <div>
         <label htmlFor="lname" className="label">Nome da lista</label>
-        <input id="lname" className="input" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} placeholder="Ex.: Compra do mês, Churrasco" autoFocus />
+        <input id="lname" className="input" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} autoFocus />
         <p className="mt-1.5 text-xs text-muted">Cada lista tem seus itens e seu total. O mesmo produto pode estar em mais de uma.</p>
       </div>
-      {msg && <p role="alert" className="text-sm text-danger">{msg}</p>}
-      <button type="submit" className="btn-primary w-full" disabled={busy}>{busy ? "Criando…" : "Criar lista"}</button>
+      {msg && <p role="alert" className="alert-error">{msg}</p>}
+      <button type="submit" className="btn-primary min-h-12 w-full" disabled={busy}>{busy ? "Criando…" : "Criar lista"}</button>
     </form>
   );
 }
 
 function ListOptions({ api, onDone }: { api: Api; onDone: () => void }) {
+  const { show } = useToast();
   const { active, lists } = api;
   const [name, setName] = useState(active.name);
   const [from, setFrom] = useState("");
@@ -111,7 +117,10 @@ function ListOptions({ api, onDone }: { api: Api; onDone: () => void }) {
           if (name.trim() === active.name) return onDone();
           const err = await api.rename(active.id, name);
           if (err) setMsg(err);
-          else onDone();
+          else {
+            show("Lista renomeada");
+            onDone();
+          }
         }}
       >
         <label htmlFor="lren" className="label">Nome</label>
@@ -147,22 +156,25 @@ function ListOptions({ api, onDone }: { api: Api; onDone: () => void }) {
       )}
 
       {info && <p role="status" className="text-sm">{info}</p>}
-      {msg && <p role="alert" className="text-sm text-danger">{msg}</p>}
+      {msg && <p role="alert" className="alert-error">{msg}</p>}
 
       {active.is_default ? (
         <p className="text-xs text-muted">Esta é a lista padrão: recebe os itens das receitas e das importações. Ela não pode ser apagada.</p>
       ) : (
         <button
           type="button"
-          className="btn-secondary w-full text-danger"
+          className="btn-danger min-h-12 w-full"
           onClick={async () => {
-            if (!confirm(`Apagar a lista “${active.name}”? Os produtos continuam no catálogo, só saem desta lista.`)) return;
+            if (!confirm(`Excluir a lista “${active.name}”? Os produtos continuam no catálogo, só saem desta lista.`)) return;
             const err = await api.remove(active.id);
             if (err) setMsg(err);
-            else onDone();
+            else {
+              show(`Lista “${active.name}” excluída`);
+              onDone();
+            }
           }}
         >
-          Apagar lista
+          Excluir lista
         </button>
       )}
     </div>

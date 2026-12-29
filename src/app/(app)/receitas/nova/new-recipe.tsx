@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Bookmark, Camera, ClipboardPaste, Film, Images, Link2, PenLine, Sparkles, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { useToast } from "@/components/toast";
 import { useHousehold } from "@/components/household-provider";
 import { PageHeader } from "@/components/page-header";
 import { ptError } from "@/lib/errors";
@@ -20,12 +21,19 @@ type Uncertain = Parameters<typeof RecipeEditor>[0]["uncertain"];
 
 const EMPTY: RecipeForm = {
   title: "", source_url: null, source_platform: "manual", source_author: null, source_text: null, photo_path: null,
-  servings: null, total_minutes: null, steps: [""], tips: [], tags: [], category: null, video_url: null, ingredients: [{ quantity: null, unit: null, item: "", note: null, section: null, used_in: [] }],
+  servings: null, total_minutes: null, steps: [""], tips: [], tags: [], category: null, periods: [], video_url: null, ingredients: [{ quantity: null, unit: null, item: "", note: null, section: null, used_in: [] }],
 };
 
+/** Vindo do botão "Adicionar": ?modo=digitar abre o formulário e ?modo=foto desce até as fotos */
 export function NewRecipe() {
+  const mode = useSearchParams().get("modo");
+  return <NewRecipeInner key={mode} mode={mode} />;
+}
+
+function NewRecipeInner({ mode }: { mode: string | null }) {
   const { household } = useHousehold();
   const router = useRouter();
+  const { show } = useToast();
   const params = useSearchParams();
   // Atalho do iPhone / compartilhar: /receitas/nova?url=...
   const shared = params.get("url") ?? params.get("text") ?? "";
@@ -35,7 +43,7 @@ export function NewRecipe() {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
-  const [draft, setDraft] = useState<{ form: RecipeForm; uncertain: Uncertain; auto: boolean } | null>(null);
+  const [draft, setDraft] = useState<{ form: RecipeForm; uncertain: Uncertain; auto: boolean } | null>(mode === "digitar" ? { auto: false, uncertain: [], form: EMPTY } : null);
   const [saving, setSaving] = useState(false);
   // Site ou canal do autor em que a receita foi achada, quando o post não a trazia
   const [foundAt, setFoundAt] = useState<string | null>(null);
@@ -89,6 +97,10 @@ export function NewRecipe() {
     document.addEventListener("paste", onPaste);
     return () => document.removeEventListener("paste", onPaste);
   });
+
+  useEffect(() => {
+    if (mode === "foto") document.getElementById("fotos")?.scrollIntoView({ block: "center" });
+  }, [mode]);
 
   // Veio do "Compartilhar" (Android) ou do Atalho do iPhone com o link: já começa a ler
   const autoRead = useRef(false);
@@ -233,6 +245,7 @@ export function NewRecipe() {
     setSaving(true);
     try {
       const id = await saveRecipe(household.id, form);
+      show("Receita salva");
       router.replace(`/receitas/${id}`);
     } catch (err) {
       setError(ptError(err));
@@ -242,10 +255,10 @@ export function NewRecipe() {
 
   return (
     <>
-      <PageHeader title={draft ? "Revisar receita" : "Nova receita"} />
+      <PageHeader title={draft?.auto ? "Revisar receita" : "Nova receita"} back={{ href: "/receitas", label: "Receitas" }} />
       <div className="mx-auto max-w-2xl space-y-4 px-4 pt-1 pb-6 md:px-6">
-        {error && <p role="alert" className="rounded-2xl bg-peach p-3 text-sm">{error}</p>}
-        {notice && <p role="status" className="rounded-2xl bg-sky p-3 text-sm">{notice}</p>}
+        {error && <p role="alert" className="alert-error">{error}</p>}
+        {notice && <p role="status" className="alert-info">{notice}</p>}
 
         {saved && (
           <section role="status" className="card space-y-3 bg-lime p-5 text-foreground">
@@ -290,9 +303,9 @@ export function NewRecipe() {
                   extract();
                 }}
               >
+                <label htmlFor="rlink" className="label">Link da receita</label>
                 <div className="flex gap-2">
-                  <label htmlFor="rlink" className="sr-only">Link da receita</label>
-                  <input id="rlink" className="input bg-surface" inputMode="url" placeholder="https://www.instagram.com/reel/…" value={link} onChange={(e) => { setLink(e.target.value); setSaved(null); }} />
+                  <input id="rlink" className="input" inputMode="url" value={link} onChange={(e) => { setLink(e.target.value); setSaved(null); }} />
                   <button
                     type="button"
                     className="btn-secondary size-12 shrink-0 bg-surface px-0"
@@ -311,15 +324,15 @@ export function NewRecipe() {
                 {showText && (
                   <div>
                     <label htmlFor="rtext" className="label">Legenda ou texto da receita</label>
-                    <textarea id="rtext" className="input min-h-40 bg-surface py-3 text-sm" value={text} onChange={(e) => setText(e.target.value)} placeholder="Cole aqui a legenda do post ou o texto da receita" />
+                    <textarea id="rtext" className="input min-h-40 py-3" value={text} onChange={(e) => setText(e.target.value)} />
                   </div>
                 )}
-                <button className="btn-primary w-full" disabled={busy || preparing || (!link.trim() && !text.trim())}>
+                <button className="btn-primary min-h-12 w-full" disabled={busy || preparing || (!link.trim() && !text.trim())}>
                   <Link2 className="size-4" aria-hidden /> {busy ? stage || "Lendo a receita…" : "Ler receita"}
                 </button>
               </form>
             </section>
-            <section className="card space-y-4 p-5 md:p-6" aria-labelledby="fotos-titulo">
+            <section id="fotos" className="card space-y-4 p-5 md:p-6" aria-labelledby="fotos-titulo">
               <div>
                 <h2 id="fotos-titulo" className="font-medium">Ler de uma foto ou print</h2>
                 <p className="text-sm text-muted">Livro, caderno, embalagem ou tela do celular. Até {MAX_PHOTOS} imagens da mesma receita.</p>
@@ -346,7 +359,7 @@ export function NewRecipe() {
               )}
               {preparing && <p role="status" className="text-sm text-muted">Preparando as imagens…</p>}
               {photos.length > 0 && (
-                <button type="button" className="btn-primary w-full" disabled={busy || preparing} onClick={() => extract()}>
+                <button type="button" className="btn-primary min-h-12 w-full" disabled={busy || preparing} onClick={() => extract()}>
                   <Sparkles className="size-4" aria-hidden /> {busy ? stage || "Lendo a receita…" : photos.length > 1 ? `Ler receita das ${photos.length} imagens` : "Ler receita da imagem"}
                 </button>
               )}

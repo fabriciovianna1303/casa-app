@@ -20,7 +20,6 @@ import { NewList } from "./lists-bar";
 import type { ListCounts } from "./use-lists";
 import { PricePanel } from "./price-panel";
 import { RowPrice } from "./row-price";
-import { ScrollRow } from "./scroll-row";
 import { usePrices, type ItemPrices } from "./use-prices";
 
 type Line = { quantity: number | null; unit: string | null; store_id?: string | null };
@@ -437,17 +436,17 @@ export function ProductsView({ api, targetId, onTarget, onOpenList }: { api: Lis
     <div className="grid grid-cols-1 items-start gap-6 pb-40 md:pb-8 lg:grid-cols-[minmax(0,1fr)_20rem]">
       <div className="min-w-0 space-y-4">
         {/* Em qual lista os produtos entram; "Sem lista" só mostra e guarda a seleção neste aparelho */}
-        <nav className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:flex-wrap md:px-0" aria-label="Lista em montagem" data-testid="target-list">
+        <nav className="flex flex-wrap gap-2" aria-label="Lista em montagem" data-testid="target-list">
           {[{ id: null as string | null, name: "Sem lista", n: draft.size }, ...api.lists.map((l) => ({ id: l.id as string | null, name: l.name, n: api.counts.get(l.id)?.total ?? 0 }))].map((t) => {
             const on = (target?.id ?? null) === t.id;
             return (
-              <button key={t.id ?? "sem"} type="button" onClick={() => choose(t.id)} aria-pressed={on} className={`chip min-h-11 shrink-0 ${on ? "border-transparent bg-foreground text-background" : "bg-surface"}`}>
+              <button key={t.id ?? "sem"} type="button" onClick={() => choose(t.id)} aria-pressed={on} className={`pill ${on ? "pill-on" : ""}`}>
                 {t.name}
                 {t.n > 0 && <span className="text-xs opacity-70 tabular-nums">{on ? lines.size : t.n}</span>}
               </button>
             );
           })}
-          <button type="button" onClick={() => setSaving(true)} className="chip min-h-11 shrink-0 bg-surface" data-testid="new-list-from-products">
+          <button type="button" onClick={() => setSaving(true)} className="pill" data-testid="new-list-from-products">
             <Plus className="size-4" aria-hidden /> Nova lista
           </button>
         </nav>
@@ -477,32 +476,32 @@ export function ProductsView({ api, targetId, onTarget, onOpenList }: { api: Lis
         {refStores.length > 1 && (
           <div className="space-y-2">
             <p className="text-sm text-muted" id="ref-label">Preço de referência</p>
-            <ScrollRow aria-labelledby="ref-label" data-testid="price-reference">
+            <div role="group" className="flex flex-wrap gap-2" aria-labelledby="ref-label" data-testid="price-reference">
               {[{ id: null as string | null, label: "Menor preço", n: null as number | null }, ...refStores.map((s) => ({ id: s.storeId as string | null, label: storeName(s.storeId), n: s.covered as number | null }))].map((o) => (
-                <button key={o.id ?? "menor"} type="button" onClick={() => chooseRef(o.id)} aria-pressed={ref === o.id} className={`chip min-h-11 shrink-0 ${ref === o.id ? "border-transparent bg-accent text-accent-fg" : "bg-surface"}`}>
+                <button key={o.id ?? "menor"} type="button" onClick={() => chooseRef(o.id)} aria-pressed={ref === o.id} className={`pill ${ref === o.id ? "pill-on" : ""}`}>
                   {o.label} {o.n != null && <span className="text-xs opacity-70 tabular-nums" aria-label={`${plural(o.n)} com preço`}>{o.n}</span>}
                 </button>
               ))}
-            </ScrollRow>
+            </div>
           </div>
         )}
 
-        <ScrollRow aria-label="Mostrar">
+        <div role="group" className="flex flex-wrap gap-2" aria-label="Mostrar">
           {sections.length > 0 && (
-            <select className="chip min-h-11 shrink-0 bg-transparent" value={sectionId ?? ""} onChange={(e) => setSectionId(e.target.value || null)} aria-label="Filtrar por setor">
+            <select className="pill" value={sectionId ?? ""} onChange={(e) => setSectionId(e.target.value || null)} aria-label="Filtrar por setor">
               <option value="">Todos os setores</option>
               {sections.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
             </select>
           )}
           {filters.filter((f) => f.id === "todos" || f.id === filter || counts[f.id] > 0).map((f) => (
-            <button key={f.id} type="button" onClick={() => setFilter(f.id)} aria-pressed={filter === f.id} className={`chip min-h-11 shrink-0 ${filter === f.id ? "border-transparent bg-foreground text-background" : ""}`} data-testid={`filter-${f.id}`}>
+            <button key={f.id} type="button" onClick={() => setFilter(f.id)} aria-pressed={filter === f.id} className={`pill ${filter === f.id ? "pill-on" : ""}`} data-testid={`filter-${f.id}`}>
               {f.label} <span className="text-xs opacity-70 tabular-nums">{counts[f.id]}</span>
             </button>
           ))}
-        </ScrollRow>
+        </div>
 
         {error && (
-          <p role="alert" className="rounded-2xl bg-peach px-4 py-3 text-sm">
+          <p role="alert" className="alert-error">
             {error}{" "}
             <button onClick={() => setError("")} className="underline">
               Fechar
@@ -542,7 +541,7 @@ export function ProductsView({ api, targetId, onTarget, onOpenList }: { api: Lis
                     {same && " O preço à direita é o menor dessa marca."}
                   </p>
                   {sameCount > 0 && (
-                    <button type="button" onClick={() => setOnlySame(!onlySame)} aria-pressed={same} className={`chip min-h-11 ${same ? "border-transparent bg-foreground text-background" : ""}`} data-testid="only-same-brand">
+                    <button type="button" onClick={() => setOnlySame(!onlySame)} aria-pressed={same} className={`pill pill-soft ${same ? "pill-on" : ""}`} data-testid="only-same-brand">
                       Só mesma marca <span className="text-xs opacity-70 tabular-nums">{sameCount}</span>
                     </button>
                   )}
@@ -561,7 +560,7 @@ export function ProductsView({ api, targetId, onTarget, onOpenList }: { api: Lis
       <aside className="sticky top-4 hidden lg:block" aria-label="Produtos escolhidos">
         {lines.size > 0 ? shown : (
           <div className="card space-y-2 p-5 text-sm">
-            <p className="text-lg font-medium tracking-[-0.02em]">{target ? target.name : "Nada escolhido ainda"}</p>
+            <p className="card-title">{target ? target.name : "Nada escolhido ainda"}</p>
             <p className="text-muted">Toque no + de um produto. Aqui aparece quanto a compra custa em cada mercado.</p>
           </div>
         )}
@@ -720,7 +719,7 @@ function SelectionPanel({ title, items, lines, total, storeName, onRemove, child
           <li key={i.id} className="flex items-center gap-2">
             <span className="min-w-0 flex-1 truncate">{i.name}</span>
             <span className="text-xs text-muted">{formatQty(lines.get(i.id)?.quantity ?? 1, lines.get(i.id)?.unit ?? null)}</span>
-            <button type="button" onClick={() => onRemove(i)} className="btn-ghost size-11 shrink-0 px-0" aria-label={`Tirar ${i.name}`}><X className="size-4 text-muted" aria-hidden /></button>
+            <button type="button" onClick={() => onRemove(i)} className="btn-icon" aria-label={`Tirar ${i.name}`}><X className="size-4 text-muted" aria-hidden /></button>
           </li>
         ))}
       </ul>
@@ -743,15 +742,15 @@ function SaveSelection({ count, lists, onCreate, onAddTo }: { count: number; lis
     <div className="space-y-5">
       <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); run(() => onCreate(name)); }}>
         <label htmlFor="nova-lista" className="label">Nome da lista</label>
-        <input id="nova-lista" className="input" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} placeholder="Ex.: Compra do mês" autoFocus />
+        <input id="nova-lista" className="input" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} autoFocus />
         <button type="submit" className="btn-primary w-full" disabled={busy || !name.trim()}>{busy ? "Salvando…" : count ? `Criar lista com ${plural(count)}` : "Criar lista vazia"}</button>
       </form>
-      {msg && <p role="alert" className="text-sm text-danger">{msg}</p>}
+      {msg && <p role="alert" className="alert-error">{msg}</p>}
       {count > 0 && lists.length > 0 && (
         <div className="space-y-2">
           <p className="text-sm text-muted">Ou adicionar a uma lista que já existe</p>
           <div className="flex flex-wrap gap-2">
-            {lists.map((l) => <button key={l.id} type="button" disabled={busy} onClick={() => run(() => onAddTo(l.id))} className="chip min-h-11">{l.name}</button>)}
+            {lists.map((l) => <button key={l.id} type="button" disabled={busy} onClick={() => run(() => onAddTo(l.id))} className="pill pill-soft">{l.name}</button>)}
           </div>
         </div>
       )}

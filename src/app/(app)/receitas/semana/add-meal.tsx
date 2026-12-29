@@ -43,7 +43,7 @@ export function AddMeal({ recipes, preset, onAdd }: { recipes: PlanRecipe[]; pre
     <div className="space-y-4" data-sheet-own>
       <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Refeição">
         {MEALS.map((m) => (
-          <button key={m.id} type="button" role="radio" aria-checked={meal === m.id} onClick={() => setMeal(m.id)} className={`chip min-h-11 ${meal === m.id ? "border-transparent bg-accent text-accent-fg" : ""}`}>{m.label}</button>
+          <button key={m.id} type="button" role="radio" aria-checked={meal === m.id} onClick={() => setMeal(m.id)} className={`pill pill-soft ${meal === m.id ? "pill-on" : ""}`}>{m.label}</button>
         ))}
       </div>
       <label className="relative block">
@@ -75,7 +75,7 @@ export function AddMeal({ recipes, preset, onAdd }: { recipes: PlanRecipe[]; pre
         {!visible.length && <li className="text-sm text-muted">Nenhuma receita encontrada.</li>}
       </ul>
       {recipe && (recipe.servings ? <Portions value={servings} onChange={setServings} /> : <p className="text-sm text-muted">Esta receita não informa porções. As quantidades entram como estão nela.</p>)}
-      {msg && <p role="alert" className="text-sm text-danger">{msg}</p>}
+      {msg && <p role="alert" className="alert-error">{msg}</p>}
       <button type="button" className="btn-primary w-full" disabled={!recipe || busy} onClick={add}>{busy ? "Salvando…" : "Pôr na semana"}</button>
     </div>
   );

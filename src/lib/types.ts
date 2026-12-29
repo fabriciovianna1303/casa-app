@@ -219,6 +219,8 @@ export type PetPurchase = {
   created_at: string;
 };
 
+export type RecipePeriod = "cafe" | "almoco" | "lanche" | "jantar" | "especial";
+
 export type Recipe = {
   id: string;
   household_id: string;
@@ -234,6 +236,8 @@ export type Recipe = {
   tips: string[];
   tags: string[];
   category: string | null;
+  /** Quando servir (café, almoço, lanche, jantar, data especial). Vazio: ainda sem período. */
+  periods: RecipePeriod[];
   favorite: boolean;
   /** Link do vídeo da receita (player ou arquivo no site de origem) */
   video_url: string | null;

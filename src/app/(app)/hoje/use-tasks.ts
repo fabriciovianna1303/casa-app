@@ -7,15 +7,16 @@ import { todaySP } from "@/lib/dates";
 import { weekStart } from "@/lib/recipes/week";
 import { dueLabel, type Completion, type Person, type Routine, type Task } from "@/lib/tasks";
 import type { Room } from "@/lib/types";
+import { onChange } from "@/lib/changes";
+import { useToast } from "@/components/toast";
 
 export type TasksData = { tasks: Task[]; routines: Routine[]; rooms: Room[]; people: Person[]; completions: Completion[] };
-export type Notice = { text: string; undo: string | null };
 
 /** Tarefas da casa, com o histórico desta semana. Recarrega ao voltar para o app: outra pessoa pode ter concluído algo. */
 export function useTasks(householdId: string) {
+  const { show, hide } = useToast();
   const [data, setData] = useState<TasksData | null>(null);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState<Notice | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -47,24 +48,33 @@ export function useTasks(householdId: string) {
     load();
     const onVisible = () => document.visibilityState === "visible" && load();
     document.addEventListener("visibilitychange", onVisible);
-    return () => document.removeEventListener("visibilitychange", onVisible);
+    const off = onChange("tarefas", load);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisible);
+      off();
+    };
   }, [load]);
 
   const people = data?.people;
   return useMemo(() => {
-    async function run(id: string, call: () => Promise<Notice | null>) {
+    async function run(id: string, call: () => Promise<void>) {
       setBusy(id);
-      setNotice(null);
+      hide();
       try {
-        setNotice(await call());
+        await call();
       } catch (e) {
-        setNotice({ text: ptError(e), undo: null });
+        show({ tone: "erro", text: ptError(e) });
       }
       await load();
       setBusy(null);
     }
+    const undo = (completion: string) =>
+      run(completion, async () => {
+        const { error } = await createClient().rpc("undo_task_completion", { p_completion: completion });
+        if (error) throw error;
+      });
     return {
-      data, error, notice, busy, load, setNotice,
+      data, error, busy, load, undo,
       complete: (task: Task) =>
         run(task.id, async () => {
           const { data: r, error } = await createClient().rpc("complete_task", { p_task: task.id, p_due: task.due_on });
@@ -72,16 +82,10 @@ export function useTasks(householdId: string) {
           const res = r as { completion: string; next_due: string | null; turn_user: string | null };
           const who = people?.find((p) => p.id === res.turn_user)?.name;
           const next = res.next_due ? ` Próxima vez: ${dueLabel(res.next_due, todaySP()).toLowerCase()}${who ? `, com ${who}` : ""}.` : "";
-          return { text: `“${task.name}” concluída.${next}`, undo: res.completion };
-        }),
-      undo: (completion: string) =>
-        run(completion, async () => {
-          const { error } = await createClient().rpc("undo_task_completion", { p_completion: completion });
-          if (error) throw error;
-          return null;
+          show({ text: `“${task.name}” concluída.${next}`, action: { label: "Desfazer", run: () => undo(res.completion) } });
         }),
     };
-  }, [data, error, notice, busy, load, people]);
+  }, [data, error, busy, load, people, show, hide]);
 }
 
 export type TasksApi = ReturnType<typeof useTasks>;

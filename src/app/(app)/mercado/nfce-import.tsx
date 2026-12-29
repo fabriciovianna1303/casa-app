@@ -106,18 +106,20 @@ export function NfceImport({
       )}
       {mode === "link" && (
         <form
-          className="flex gap-2"
+          className="flex items-end gap-2"
           onSubmit={(e) => {
             e.preventDefault();
             if (link.trim()) load(link);
           }}
         >
-          <input className="input" value={link} onChange={(e) => setLink(e.target.value)} placeholder="Link do QR Code (sefaz…gov.br)" aria-label="Link da nota fiscal" inputMode="url" />
-          <button className="btn-primary shrink-0" disabled={!!busy || !link.trim()}>Ler</button>
+          <label className="min-w-0 flex-1"><span className="label" aria-hidden>Link do QR Code</span>
+          <input className="input" value={link} onChange={(e) => setLink(e.target.value)} aria-label="Link da nota fiscal" inputMode="url" />
+          </label>
+          <button className="btn-primary min-h-12 shrink-0" disabled={!!busy || !link.trim()}>Ler</button>
         </form>
       )}
       {busy && <p role="status" className="text-sm">{busy === "file" ? "Procurando o QR Code no arquivo…" : "Lendo o cupom na Sefaz…"}</p>}
-      {error && <p role="alert" className="rounded-2xl bg-peach p-3 text-sm">{error}</p>}
+      {error && <p role="alert" className="alert-error">{error}</p>}
       <button onClick={onCancel} className="btn-ghost w-full">Voltar</button>
     </div>
   );
@@ -169,7 +171,7 @@ function CameraScanner({ onCode, onCancel }: { onCode: (text: string) => void; o
         <video ref={video} className="aspect-square w-full object-cover" playsInline muted aria-label="Câmera para ler o QR Code" />
         <div className="pointer-events-none absolute inset-[18%] rounded-3xl border-2 border-white/80" aria-hidden />
       </div>
-      {error ? <p role="alert" className="rounded-2xl bg-peach p-3 text-sm">{error}</p> : <p className="text-center text-sm text-muted">Aponte para o QR Code do cupom.</p>}
+      {error ? <p role="alert" className="alert-error">{error}</p> : <p className="text-center text-sm text-muted">Aponte para o QR Code do cupom.</p>}
       <button onClick={onCancel} className="btn-secondary w-full">Cancelar</button>
     </div>
   );
@@ -403,7 +405,7 @@ function Review({
                     </p>
                     <button
                       type="button"
-                      className="btn-ghost min-h-9 shrink-0 gap-1 px-2 text-xs"
+                      className="btn-ghost shrink-0 gap-1 px-2 text-xs"
                       aria-expanded={l.open}
                       aria-label={`Editar marca, tipo e tamanho de ${it.name}`}
                       onClick={() => setLine(l.idx, { open: !l.open })}
@@ -421,16 +423,17 @@ function Review({
                       )}
                       <label className="text-xs">
                         <span className="label">Marca</span>
-                        <input className="input" value={l.brand} onChange={(e) => setLine(l.idx, { brand: e.target.value })} maxLength={60} placeholder="Ex.: Camil" />
+                        <input className="input" value={l.brand} onChange={(e) => setLine(l.idx, { brand: e.target.value })} maxLength={60} />
                       </label>
                       <label className="text-xs">
                         <span className="label">Tipo</span>
-                        <input className="input" value={l.variety} onChange={(e) => setLine(l.idx, { variety: e.target.value })} maxLength={40} placeholder="Ex.: integral" />
+                        <input className="input" value={l.variety} onChange={(e) => setLine(l.idx, { variety: e.target.value })} maxLength={40} />
                       </label>
                       {!l.byWeight && (
                         <label className="col-span-2 text-xs">
                           <span className="label">Tamanho da embalagem</span>
-                          <input className="input" value={l.size} onChange={(e) => setLine(l.idx, { size: e.target.value })} maxLength={20} placeholder="Ex.: 5 kg, 500 g, 1 L, 12 un" />
+                          <input className="input" value={l.size} onChange={(e) => setLine(l.idx, { size: e.target.value })} maxLength={20} />
+                          <span className="help">Como 500 g, 1 L ou 12 un.</span>
                         </label>
                       )}
                     </div>
@@ -451,7 +454,7 @@ function Review({
       <p className="text-sm text-muted">
         {linked} de {chosen.length} {chosen.length === 1 ? "item ligado" : "itens ligados"} à lista geral · {formatBRL(sum)}
       </p>
-      {msg && <p role="alert" className="rounded-2xl bg-peach p-3 text-sm">{msg}</p>}
+      {msg && <p role="alert" className="alert-error">{msg}</p>}
       <div className="flex gap-2">
         <button onClick={onBack} className="btn-secondary flex-1">Voltar</button>
         <button onClick={save} disabled={saving || chosen.length === 0} className="btn-primary flex-[2]">

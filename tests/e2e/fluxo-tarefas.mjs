@@ -93,40 +93,51 @@ try {
   // Sugestão abre preenchida
   await p.getByRole("button", { name: "Limpar a cozinha" }).click();
   let sheet = p.getByRole("dialog", { name: "Nova tarefa" });
-  must((await sheet.getByLabel("Quem faz").inputValue()) === `r:${db.user.id}`, "sugestão sem rodízio");
-  await sheet.getByLabel("Hora (opcional)").fill("18:00");
+  await sheet.getByRole("button", { name: "Rodízio", pressed: true }).waitFor();
+  must((await sheet.getByLabel("De quem é a vez").inputValue()) === `r:${db.user.id}`, "sugestão sem rodízio");
+  // A sugestão traz a duração: a parte de baixo já vem aberta
+  await sheet.getByLabel("Hora", { exact: true }).fill("18:00");
   await sheet.getByLabel("Cômodo").selectOption("cozinha");
   await check(p, "tarefas-2-editor");
-  await sheet.getByRole("button", { name: "Salvar" }).click();
+  await sheet.getByRole("button", { name: "Adicionar tarefa" }).click();
+  await p.getByText("“Limpar a cozinha” adicionada").waitFor();
   await p.getByRole("button", { name: "Editar Limpar a cozinha" }).waitFor();
 
-  // Linha rápida
-  await p.getByRole("textbox", { name: "Nova tarefa" }).fill("Lavar o banheiro");
-  await p.getByLabel("Repete").selectOption("1 week");
-  await p.getByLabel("Quem faz").selectOption(`r:${TALLITA}`);
-  await p.getByRole("button", { name: "Adicionar tarefa" }).click();
+  // Pelo "Adicionar" do menu: abre em Tarefa e a lista por trás atualiza sozinha
+  await p.getByRole("button", { name: "Adicionar", exact: true }).click();
+  sheet = p.getByRole("dialog", { name: "Adicionar" });
+  await sheet.getByRole("button", { name: "Tarefa", exact: true, pressed: true }).waitFor();
+  await sheet.getByRole("button", { name: "Adicionar tarefa" }).click();
+  await sheet.getByRole("alert").waitFor();
+  await sheet.getByLabel("Tarefa", { exact: true }).fill("Lavar o banheiro");
+  await sheet.getByLabel("Repete").selectOption("1 week");
+  await sheet.getByRole("button", { name: "Rodízio" }).click();
+  await sheet.getByLabel("De quem é a vez").selectOption(`r:${TALLITA}`);
+  await check(p, "adicionar-tarefa");
+  await sheet.getByRole("button", { name: "Adicionar tarefa" }).click();
   await p.getByRole("button", { name: "Editar Lavar o banheiro" }).waitFor();
   const row = tables.tasks.find((t) => t.name === "Lavar o banheiro");
-  must(row.repeat_every === 1 && row.repeat_unit === "week" && row.rotates && row.turn_user === TALLITA && row.due_on === day(0), "linha rápida gravou errado: " + JSON.stringify(row));
+  must(row.repeat_every === 1 && row.repeat_unit === "week" && row.rotates && row.turn_user === TALLITA && row.due_on === day(0), "o Adicionar gravou errado: " + JSON.stringify(row));
 
   // Rotina criada no editor, e outra tarefa na mesma rotina
   for (const [i, name] of ["Levar o lixo", "Trocar a areia do Salem"].entries()) {
     await p.getByRole("link", { name: "Dia", exact: true }).click();
-    await p.getByRole("button", { name: "Nova tarefa" }).click();
-    sheet = p.getByRole("dialog", { name: "Nova tarefa" });
-    await sheet.getByLabel("Tarefa").fill(name);
+    await p.getByRole("button", { name: "Adicionar", exact: true }).click();
+    sheet = p.getByRole("dialog", { name: "Adicionar" });
+    await sheet.getByLabel("Tarefa", { exact: true }).fill(name);
     await sheet.getByLabel("Repete").selectOption("1 day");
+    await sheet.getByRole("button", { name: "Hora, cômodo e rotina" }).click();
     if (i === 0) {
       await sheet.getByRole("combobox", { name: "Rotina" }).selectOption("nova");
       await sheet.getByLabel("Nome da rotina").fill("Rotina da noite");
       await sheet.getByLabel("Hora da rotina").fill("21:00");
     } else await sheet.getByRole("combobox", { name: "Rotina" }).selectOption({ label: "Rotina da noite, 21:00" });
-    await sheet.getByRole("button", { name: "Salvar" }).click();
+    await sheet.getByRole("button", { name: "Adicionar tarefa" }).click();
     await sheet.waitFor({ state: "detached" });
   }
   must(tables.routines.length === 1 && tables.tasks.filter((t) => t.routine_id === tables.routines[0].id).length === 2, "rotina errada");
   tables.tasks.push({ id: "aspirador", household_id: HH, name: "Passar aspirador", room_id: null, routine_id: null, due_on: day(-2), start_time: "09:00:00", minutes: 20, repeat_every: 3, repeat_unit: "day", turn_user: TALLITA, rotates: true, done_at: null });
-  log("cria tarefa por sugestão, linha rápida e editor, com rotina");
+  log("cria tarefa por sugestão e pelo Adicionar, com rotina");
 
   await p.reload();
   const line = p.getByRole("region", { name: "Linha do dia" });
@@ -142,6 +153,7 @@ try {
   await line.getByRole("checkbox", { name: "Concluir Limpar a cozinha" }).click();
   await p.getByText("“Limpar a cozinha” concluída. Próxima vez: amanhã, com Tallita.").waitFor();
   await line.getByText("1 de 3 feitas").waitFor();
+  await check(p, "aviso");
   await line.getByRole("checkbox", { name: "Desmarcar Limpar a cozinha" }).click();
   await line.getByRole("checkbox", { name: "Concluir Limpar a cozinha" }).waitFor();
   must(tables.tasks[0].turn_user === db.user.id && tables.task_completions.length === 0, "desmarcar não voltou a vez");
@@ -166,10 +178,10 @@ try {
   await p.getByRole("region", { name: "Divisão da semana" }).getByText("2 feitas").waitFor();
   await check(p, "tarefas-3-cheio");
   await p.getByRole("button", { name: "Editar Lavar o banheiro" }).click();
-  await p.getByRole("dialog", { name: "Editar tarefa" }).getByRole("button", { name: "Apagar" }).click();
+  await p.getByRole("dialog", { name: "Editar tarefa" }).getByRole("button", { name: "Excluir" }).click();
   await p.getByRole("button", { name: "Editar Lavar o banheiro" }).waitFor({ state: "detached" });
-  must(!tables.tasks.some((t) => t.name === "Lavar o banheiro"), "não apagou");
-  log("tarefas: divisão da semana, desfazer e apagar");
+  must(!tables.tasks.some((t) => t.name === "Lavar o banheiro"), "não excluiu");
+  log("tarefas: divisão da semana, desfazer e excluir");
 
   tables.members.pop();
   const m = await open({ ...devices["iPhone 13"], defaultBrowserType: undefined });
@@ -178,9 +190,16 @@ try {
   await m.getByRole("region", { name: "Linha do dia" }).getByText("Rotina da noite").waitFor();
   await check(m, "celular-dia");
   await m.getByRole("link", { name: "Tarefas", exact: true }).click();
-  await m.getByRole("region", { name: "Cozinha" }).waitFor();
-  await m.getByRole("textbox", { name: "Nova tarefa" }).fill("Regar as plantas");
+  await m.getByRole("region", { name: "Próximos dias" }).waitFor();
   await check(m, "celular-tarefas");
+  await m.getByRole("button", { name: "Adicionar", exact: true }).click();
+  await m.getByRole("dialog", { name: "Adicionar" }).getByLabel("Tarefa", { exact: true }).fill("Regar as plantas");
+  await check(m, "celular-adicionar");
+  await m.getByRole("dialog", { name: "Adicionar" }).getByRole("button", { name: "Outro dia" }).click();
+  await m.getByRole("dialog", { name: "Adicionar" }).getByLabel("Dia", { exact: true }).fill(day(4));
+  await m.getByRole("dialog", { name: "Adicionar" }).getByRole("button", { name: "Adicionar tarefa" }).click();
+  await m.getByRole("button", { name: "Editar Regar as plantas" }).waitFor();
+  must(tables.tasks.at(-1).due_on === day(4), "dia escolhido não foi gravado");
   const dark = await open({ ...devices["iPhone 13"], defaultBrowserType: undefined, colorScheme: "dark" });
   await dark.getByRole("region", { name: "Linha do dia" }).getByText("Rotina da noite").waitFor();
   await check(dark, "celular-dia-escuro");

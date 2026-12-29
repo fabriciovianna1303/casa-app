@@ -82,9 +82,9 @@ export function CookMode({ recipeId, title, steps, ingredients, servings, scaled
     <div role="dialog" aria-modal="true" aria-label={`Modo cozinha: ${title}`} className="pt-safe pb-safe fixed inset-0 z-50 flex flex-col bg-background">
       <div className="flex items-center gap-2 px-4 py-3">
         <p className="min-w-0 flex-1 truncate text-sm text-muted">{title}{awake ? " · tela sempre ligada" : ""}</p>
-        <button className="btn-ghost size-11 px-0" onClick={onAsk} aria-label="Tirar dúvida"><MessageCircleQuestionMark className="size-5" /></button>
-        <button className="btn-ghost size-11 px-0" onClick={() => setShowIng((v) => !v)} aria-pressed={showIng} aria-label="Todos os ingredientes"><ListChecks className="size-5" /></button>
-        <button className="btn-ghost size-11 px-0" onClick={leave} aria-label="Sair do modo cozinha"><X className="size-5" /></button>
+        <button className="btn-icon" onClick={onAsk} aria-label="Tirar dúvida"><MessageCircleQuestionMark className="size-5" /></button>
+        <button className="btn-icon" onClick={() => setShowIng((v) => !v)} aria-pressed={showIng} aria-label="Todos os ingredientes"><ListChecks className="size-5" /></button>
+        <button className="btn-icon" onClick={leave} aria-label="Sair do modo cozinha"><X className="size-5" /></button>
       </div>
       {showIng ? (
         <div className="flex-1 space-y-5 overflow-y-auto px-6 py-4 text-xl">

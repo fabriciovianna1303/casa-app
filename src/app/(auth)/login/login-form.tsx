@@ -118,7 +118,7 @@ export function LoginForm() {
           {mode === "cadastrar" && <p className="mt-1 text-xs text-muted">Mínimo de 8 caracteres.</p>}
         </div>
 
-        {error && <p role="alert" className="rounded-2xl bg-peach p-3 text-sm text-danger">{error}</p>}
+        {error && <p role="alert" className="alert-error">{error}</p>}
         {info && <p role="status" className="rounded-2xl bg-sage p-3 text-sm">{info}</p>}
 
         <button type="submit" disabled={loading} className="btn-primary w-full">

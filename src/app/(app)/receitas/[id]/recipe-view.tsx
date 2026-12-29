@@ -17,10 +17,14 @@ import { shopMessage, toShopItems, type ShopResult } from "@/lib/recipes/shoppin
 import { formatBRL } from "@/lib/format";
 import { saveRecipe, toForm, type RecipeForm } from "@/lib/recipes/save";
 import { removeAttachment } from "@/lib/attachments";
-import type { Recipe, RecipeIngredient } from "@/lib/types";
+import { periodsLabel } from "@/lib/recipes/periods";
+import type { Recipe, RecipeIngredient, RecipePeriod } from "@/lib/types";
 import { useHousehold } from "@/components/household-provider";
 import { PageHeader } from "@/components/page-header";
 import { AttachmentPreview } from "@/components/attachment-field";
+import { useRecipeTrash } from "@/components/recipe-trash";
+import { useToast } from "@/components/toast";
+import { PeriodPicker } from "../period-picker";
 import { RecipeEditor } from "../recipe-editor";
 import { CookMode } from "./cook-mode";
 import { Assistant, type ChatMessage } from "./assistant";
@@ -34,16 +38,21 @@ import { usePrices } from "../../mercado/use-prices";
 
 const PLATFORM = { instagram: "Instagram", tiktok: "TikTok", youtube: "YouTube", outro: "Link", manual: null } as const;
 
+const BACK = { href: "/receitas", label: "Receitas" };
+
 export function RecipeView() {
   const { id } = useParams<{ id: string }>();
   const { household } = useHousehold();
   const router = useRouter();
+  const { show } = useToast();
+  const trash = useRecipeTrash();
   const [recipe, setRecipe] = useState<Recipe | null | undefined>(undefined);
   const [ingredients, setIngredients] = useState<RecipeIngredient[]>([]);
   const [servings, setServings] = useState<number | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [savingPeriods, setSavingPeriods] = useState(false);
   const [cooking, setCooking] = useState(false);
   // Preparo começado e não terminado neste aparelho
   const [paused, setPaused] = useState<CookSession | null>(null);
@@ -82,6 +91,12 @@ export function RecipeView() {
     load();
   }, [load]);
 
+  // O nome da receita no título da aba e no histórico do navegador
+  const title = recipe?.title;
+  useEffect(() => {
+    if (title) document.title = `${title} · Hestia`;
+  }, [title]);
+
   // Itens que a casa já compra: base para ligar os ingredientes aos preços monitorados
   useEffect(() => {
     createClient()
@@ -111,7 +126,7 @@ export function RecipeView() {
   if (recipe === undefined) {
     return (
       <>
-        <PageHeader title="Receita" />
+        <PageHeader title="Receita" back={BACK} />
         <div className="mx-auto max-w-5xl px-4 md:px-6"><div className="h-64 animate-pulse rounded-[28px] bg-surface" /></div>
       </>
     );
@@ -119,7 +134,7 @@ export function RecipeView() {
   if (!recipe) {
     return (
       <>
-        <PageHeader title="Receita" />
+        <PageHeader title="Receita" back={BACK} />
         <div className="mx-auto max-w-5xl px-4 md:px-6">
           <p className="card p-6">Receita não encontrada. <Link href="/receitas" className="underline">Voltar</Link></p>
         </div>
@@ -129,8 +144,25 @@ export function RecipeView() {
 
   async function toggleFavorite() {
     if (!recipe) return;
-    setRecipe({ ...recipe, favorite: !recipe.favorite });
-    await createClient().from("recipes").update({ favorite: !recipe.favorite }).eq("id", recipe.id);
+    const before = recipe.favorite;
+    setRecipe({ ...recipe, favorite: !before });
+    const { error } = await createClient().from("recipes").update({ favorite: !before }).eq("id", recipe.id);
+    if (!error) return;
+    setRecipe((r) => r && { ...r, favorite: before });
+    show({ tone: "erro", text: ptError(error) });
+  }
+
+  /** Marca na hora; se não salvar, volta como estava */
+  async function setPeriods(periods: RecipePeriod[]) {
+    if (!recipe) return;
+    const before = recipe.periods ?? [];
+    setSavingPeriods(true);
+    setRecipe({ ...recipe, periods });
+    const { error } = await createClient().from("recipes").update({ periods }).eq("id", recipe.id);
+    setSavingPeriods(false);
+    if (!error) return show(periods.length ? `Salva em ${periodsLabel(periods)}` : "Receita sem período");
+    setRecipe((r) => r && { ...r, periods: before });
+    show({ tone: "erro", text: ptError(error) });
   }
 
   /** Mostra a nota na hora; se não salvar, volta a anterior */
@@ -185,6 +217,7 @@ export function RecipeView() {
       if (recipe.photo_path && recipe.photo_path !== form.photo_path) removeAttachment(recipe.photo_path);
       setEditing(false);
       await load();
+      show("Receita salva");
     } catch (err) {
       setError(ptError(err));
     } finally {
@@ -192,11 +225,10 @@ export function RecipeView() {
     }
   }
 
-  async function remove() {
-    if (!recipe || !confirm(`Apagar a receita “${recipe.title}”?`)) return;
-    const { error } = await createClient().from("recipes").delete().eq("id", recipe.id);
-    if (error) return setError(ptError(error));
-    if (recipe.photo_path) removeAttachment(recipe.photo_path);
+  /** Sem pergunta: o aviso na lista traz o "Desfazer" */
+  function remove() {
+    if (!recipe) return;
+    trash.remove(recipe);
     router.replace("/receitas");
   }
 
@@ -212,15 +244,16 @@ export function RecipeView() {
 
   return (
     <>
-      <PageHeader title="Receita">
-        <button onClick={toggleFavorite} className="btn-ghost size-11 px-0" aria-pressed={recipe.favorite} aria-label={recipe.favorite ? "Tirar das favoritas" : "Favoritar"}>
-          <Heart className={`size-5 ${recipe.favorite ? "fill-current" : ""}`} />
+      <PageHeader title={editing ? "Editar receita" : "Receita"} back={BACK}>
+        <button onClick={toggleFavorite} className="btn-icon" aria-pressed={recipe.favorite} aria-label={recipe.favorite ? "Tirar das favoritas" : "Favoritar"}>
+          <Heart className={`size-5 ${recipe.favorite ? "fill-current" : ""}`} aria-hidden />
         </button>
-        <button onClick={() => setEditing((v) => !v)} className="btn-ghost size-11 px-0" aria-label="Editar receita"><Pencil className="size-5" /></button>
+        <button onClick={() => setEditing((v) => !v)} className="btn-icon" aria-label="Editar receita" aria-pressed={editing}><Pencil className="size-5" aria-hidden /></button>
+        <button onClick={remove} className="btn-icon text-danger" aria-label="Excluir receita"><Trash2 className="size-5" aria-hidden /></button>
       </PageHeader>
 
       <div className="mx-auto max-w-5xl space-y-4 px-4 pt-1 pb-6 md:px-6">
-        {error && <p role="alert" className="rounded-2xl bg-peach p-3 text-sm">{error}</p>}
+        {error && <p role="alert" className="alert-error">{error}</p>}
         {msg && (
           <p role="status" className="flex items-center gap-3 rounded-2xl bg-lime p-3 text-sm text-foreground">
             <span className="flex-1">{msg}</span>
@@ -230,9 +263,8 @@ export function RecipeView() {
         )}
 
         {editing ? (
-          <div className="card p-5">
+          <div className="card p-5 md:p-6">
             <RecipeEditor householdId={household.id} initial={toForm(recipe, ingredients)} saving={saving} onSave={save} onCancel={() => setEditing(false)} />
-            <button onClick={remove} className="btn-ghost mt-4 w-full text-danger"><Trash2 className="size-4" aria-hidden /> Apagar receita</button>
           </div>
         ) : (
           <>
@@ -267,15 +299,20 @@ export function RecipeView() {
               ) : null}
             </div>
 
+            <section className="card space-y-3 p-5 md:p-6" aria-labelledby="quando-servir">
+              <h2 id="quando-servir" className="card-title">Quando servir</h2>
+              <PeriodPicker value={recipe.periods ?? []} onChange={setPeriods} disabled={savingPeriods} />
+            </section>
+
             <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-5">
               <section className="card space-y-4 p-5 md:p-6 lg:col-span-2" aria-label="Ingredientes">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="text-lg font-medium tracking-[-0.02em]">Ingredientes</p>
+                  <p className="card-title">Ingredientes</p>
                   {recipe.servings && servings && (
                     <div className="flex items-center gap-1 rounded-full bg-surface-2 p-1" role="group" aria-label="Porções">
-                      <button className="flex size-8 items-center justify-center rounded-full bg-surface" onClick={() => setServings((s) => Math.max(1, (s ?? 1) - 1))} aria-label="Menos porções"><Minus className="size-3.5" /></button>
+                      <button className="flex size-11 items-center justify-center rounded-full bg-surface" onClick={() => setServings((s) => Math.max(1, (s ?? 1) - 1))} aria-label="Menos porções"><Minus className="size-3.5" /></button>
                       <span className="min-w-20 text-center text-sm whitespace-nowrap" aria-live="polite">{servings} {servings === 1 ? "porção" : "porções"}</span>
-                      <button className="flex size-8 items-center justify-center rounded-full bg-surface" onClick={() => setServings((s) => (s ?? 1) + 1)} aria-label="Mais porções"><Plus className="size-3.5" /></button>
+                      <button className="flex size-11 items-center justify-center rounded-full bg-surface" onClick={() => setServings((s) => (s ?? 1) + 1)} aria-label="Mais porções"><Plus className="size-3.5" /></button>
                     </div>
                   )}
                 </div>
@@ -335,7 +372,7 @@ export function RecipeView() {
               <div className="space-y-4 lg:col-span-3">
               {video && <RecipeVideo key={video.src} video={video} title={recipe.title} photoPath={recipe.photo_path} />}
               <section className="card space-y-5 p-5 md:p-6" aria-label="Modo de preparo">
-                <p className="text-lg font-medium tracking-[-0.02em]">Modo de preparo</p>
+                <p className="card-title">Modo de preparo</p>
                 {recipe.steps.length === 0 && <p className="text-sm text-muted">{video ? "Sem passos escritos. Acompanhe pelo vídeo." : "Sem passos ainda. Toque no lápis para escrever."}</p>}
                 <ol className="space-y-5">
                   {recipe.steps.map((s, n) => (
@@ -360,6 +397,7 @@ export function RecipeView() {
               </section>
               </div>
             </div>
+            <button onClick={remove} className="btn-danger min-h-12 w-full"><Trash2 className="size-4.5" aria-hidden /> Excluir receita</button>
           </>
         )}
       </div>

@@ -10,6 +10,7 @@ import { EVENT_KINDS, kindIcon, kindLabel, reminderState, supplies, weightSeries
 import { removeAttachment } from "@/lib/attachments";
 import type { Pet, PetEvent, PetEventKind, PetPurchase, PetReminder } from "@/lib/types";
 import { useHousehold } from "@/components/household-provider";
+import { useToast } from "@/components/toast";
 import { PageHeader } from "@/components/page-header";
 import { Sheet } from "@/components/sheet";
 import { AttachmentPreview } from "@/components/attachment-field";
@@ -101,6 +102,8 @@ function PetViewInner() {
   const today = todaySP();
   const dueCount = reminders.filter((r) => r.due).length;
 
+  const { show } = useToast();
+
   async function savePet(current: Pet | null, d: PetDraft) {
     const supabase = createClient();
     if (current) {
@@ -113,17 +116,19 @@ function PetViewInner() {
       setActiveId((data as Pet).id);
     }
     setPanel(null);
+    show(current ? "Ficha salva" : `${d.name} adicionado`);
     loadPets();
   }
 
   async function deletePet(p: Pet) {
-    if (!confirm(`Apagar ${p.name} e todo o histórico? Não dá para desfazer.`)) return;
+    if (!confirm(`Excluir ${p.name} e todo o histórico? Não dá para desfazer.`)) return;
     const { error } = await createClient().from("pets").delete().eq("id", p.id);
     if (error) return setError(ptError(error));
     setPanel(null);
     setActiveId(null);
     setEvents([]);
     setReminders([]);
+    show(`Ficha de ${p.name} excluída`);
     loadPets();
   }
 
@@ -146,6 +151,7 @@ function PetViewInner() {
       setError(ptError(error));
       return loadPet(pet.id);
     }
+    show("Registro salvo");
     if (current?.attachment_path && current.attachment_path !== d.attachment_path) removeAttachment(current.attachment_path);
     // Lembretes dependem dos registros (vacina, vermífugo…): só eles são relidos
     const { data } = await supabase.from("pet_reminders").select("*").eq("pet_id", pet.id).order("next_date");
@@ -153,10 +159,11 @@ function PetViewInner() {
   }
 
   async function deleteEvent(ev: PetEvent) {
-    if (!confirm("Apagar este registro?")) return;
+    if (!confirm("Excluir este registro?")) return;
     const { error } = await createClient().from("pet_events").delete().eq("id", ev.id);
     if (error) return setError(ptError(error));
     if (ev.attachment_path) removeAttachment(ev.attachment_path);
+    show("Registro excluído");
     setPanel(null);
     if (pet) loadPet(pet.id);
   }
@@ -176,14 +183,16 @@ function PetViewInner() {
       : await supabase.from("pet_purchases").insert({ ...d, id, pet_id: pet.id, household_id: household.id });
     if (error) {
       setError(ptError(error));
-      loadPet(pet.id);
+      return loadPet(pet.id);
     }
+    show("Compra salva");
   }
 
   async function deleteSupply(p: PetPurchase) {
-    if (!confirm("Apagar esta compra?")) return;
+    if (!confirm("Excluir esta compra?")) return;
     const { error } = await createClient().from("pet_purchases").delete().eq("id", p.id);
     if (error) return setError(ptError(error));
+    show("Compra excluída");
     setPanel(null);
     if (pet) loadPet(pet.id);
   }
@@ -194,19 +203,19 @@ function PetViewInner() {
     <>
       <PageHeader title={pet?.name ?? "Salem"}>
         {pet && (
-          <button onClick={() => setPanel({ pet })} className="btn-ghost size-11 px-0" aria-label={`Editar ficha de ${pet.name}`}>
+          <button onClick={() => setPanel({ pet })} className="btn-icon" aria-label={`Editar ficha de ${pet.name}`}>
             <Pencil className="size-5" />
           </button>
         )}
         {pet && (
-          <button onClick={() => newEvent()} className="btn-primary size-11 px-0" aria-label="Novo registro de saúde">
-            <Plus className="size-5" />
+          <button onClick={() => newEvent()} className="btn-primary max-md:hidden" aria-label="Novo registro de saúde">
+            <Plus className="size-4.5" aria-hidden /> Novo registro
           </button>
         )}
       </PageHeader>
 
       <div className="mx-auto max-w-5xl space-y-4 px-4 pt-1 pb-6 md:px-6">
-        {error && <p role="alert" className="rounded-2xl bg-peach p-3 text-sm" onClick={() => setError("")}>{error}</p>}
+        {error && <p role="alert" className="alert-error" onClick={() => setError("")}>{error}</p>}
 
         {loading ? (
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
@@ -226,13 +235,13 @@ function PetViewInner() {
         ) : (
           <>
             {pets.length > 0 ? (
-              <nav className="-mx-4 flex gap-2 overflow-x-auto px-4 md:mx-0 md:px-0" aria-label="Escolher pet">
+              <nav className="flex flex-wrap gap-2" aria-label="Escolher pet">
                 {pets.map((p) => (
-                  <button key={p.id} onClick={() => setActiveId(p.id)} aria-pressed={p.id === activeId} className={`chip min-h-10 shrink-0 ${p.id === activeId ? "border-transparent bg-accent text-accent-fg" : "bg-surface"}`}>
+                  <button key={p.id} onClick={() => setActiveId(p.id)} aria-pressed={p.id === activeId} className={`pill ${p.id === activeId ? "pill-on" : ""}`}>
                     {p.name}
                   </button>
                 ))}
-                <button onClick={() => setPanel({ pet: null })} className="chip min-h-10 shrink-0 bg-surface" aria-label="Adicionar outro pet">
+                <button onClick={() => setPanel({ pet: null })} className="pill" aria-label="Adicionar outro pet">
                   <Plus className="size-4" aria-hidden /> Pet
                 </button>
               </nav>
@@ -286,7 +295,7 @@ function PetViewInner() {
                             </span>
                           </span>
                           <button
-                            className="chip min-h-9 bg-surface"
+                            className="pill"
                             onClick={() => {
                               const ev = events.find((e) => e.id === r.event_id);
                               newEvent({ kind: r.kind, title: r.title, dose: ev?.dose ?? null, remind_days: r.remind_days });
@@ -305,7 +314,7 @@ function PetViewInner() {
             <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-3">
               <section className="card space-y-3 p-5 lg:col-span-2" aria-label="Peso">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="text-lg font-medium tracking-[-0.02em]">Peso</p>
+                  <p className="card-title">Peso</p>
                   <button className="chip" onClick={() => newEvent({ kind: "peso" })}>Registrar peso</button>
                 </div>
                 <WeightChart points={weights} />
@@ -313,7 +322,7 @@ function PetViewInner() {
 
               <section className="card space-y-3 bg-sage p-5" aria-label="Compras do pet">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="flex items-center gap-2 text-lg font-medium tracking-[-0.02em]"><ShoppingBag className="size-4" aria-hidden /> Compras</p>
+                  <p className="flex items-center gap-2 card-title"><ShoppingBag className="size-4" aria-hidden /> Compras</p>
                   <button className="chip bg-surface" onClick={() => setPanel({ supply: null, initial: {} })}>Registrar</button>
                 </div>
                 {stock.length === 0 ? (
@@ -366,12 +375,12 @@ function PetViewInner() {
 
             <section className="card space-y-3 p-2 md:p-3" aria-label="Histórico de saúde">
               <div className="flex items-center gap-2 px-3 pt-3">
-                <p className="flex-1 text-lg font-medium tracking-[-0.02em]">Histórico</p>
-                <button className="btn-primary min-h-10 text-sm" onClick={() => newEvent()}><Plus className="size-4" aria-hidden /> Registro</button>
+                <p className="flex-1 card-title">Histórico</p>
+                <button className="btn-primary text-sm" onClick={() => newEvent()}><Plus className="size-4" aria-hidden /> Registro</button>
               </div>
-              <nav className="flex gap-2 overflow-x-auto px-3" aria-label="Filtrar histórico">
+              <nav className="flex flex-wrap gap-2" aria-label="Filtrar histórico">
                 {[{ id: "todos" as const, label: "Todos", icon: "" }, ...EVENT_KINDS].map((k) => (
-                  <button key={k.id} onClick={() => setKindFilter(k.id)} aria-pressed={kindFilter === k.id} className={`chip min-h-9 shrink-0 ${kindFilter === k.id ? "border-transparent bg-accent text-accent-fg" : ""}`}>
+                  <button key={k.id} onClick={() => setKindFilter(k.id)} aria-pressed={kindFilter === k.id} className={`pill pill-soft ${kindFilter === k.id ? "pill-on" : ""}`}>
                     {k.label}
                   </button>
                 ))}

@@ -87,7 +87,7 @@ export function StaplesPicker({
             {staples.map((i) => (
               <li key={i.id} className="flex min-h-11 items-center gap-2 px-2 text-sm">
                 <span className="flex-1">{i.name}</span>
-                <button onClick={() => onToggleStaple(i)} className="btn-ghost min-h-9 px-2 text-muted" aria-label={`Desafixar ${i.name}`}>
+                <button onClick={() => onToggleStaple(i)} className="btn-ghost px-2 text-muted" aria-label={`Desafixar ${i.name}`}>
                   <PinOff className="size-4" />
                 </button>
               </li>

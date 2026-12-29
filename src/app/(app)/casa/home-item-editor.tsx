@@ -142,7 +142,7 @@ export function HomeItemEditor({
       <div className="rounded-3xl bg-surface-2 p-3">
         <label htmlFor="hurl" className="label">Link do produto</label>
         <div className="flex gap-2">
-          <input id="hurl" className="input min-w-0 flex-1 bg-surface" inputMode="url" placeholder="Cole o link da loja" value={url}
+          <input id="hurl" className="input min-w-0 flex-1" inputMode="url" value={url}
             onChange={(e) => setUrl(e.target.value)}
             onPaste={(e) => {
               // Link colado (mesmo por cima de outro): lê nome, preço e foto na hora
@@ -164,11 +164,12 @@ export function HomeItemEditor({
       </div>
       <div>
         <label htmlFor="hbrand" className="label">Marca <span className="text-muted">(opcional)</span></label>
-        <input id="hbrand" className="input" value={brand} maxLength={40} onChange={(e) => setBrand(e.target.value)} placeholder="Ex.: Brastemp" autoComplete="off" />
+        <input id="hbrand" className="input" value={brand} maxLength={40} onChange={(e) => setBrand(e.target.value)} autoComplete="off" />
       </div>
       <div>
         <label htmlFor="hname" className="label">Modelo</label>
-        <input id="hname" className="input" value={name} maxLength={120} onChange={(e) => setName(e.target.value)} placeholder="Ex.: Geladeira Frost Free Inox 385L" autoFocus={!item} />
+        <input id="hname" className="input" value={name} maxLength={120} onChange={(e) => setName(e.target.value)} />
+        <span className="help">Como geladeira inox de 385 litros.</span>
       </div>
       <div>
         <label htmlFor="hroom" className="label">Cômodo</label>
@@ -187,7 +188,7 @@ export function HomeItemEditor({
               role="radio"
               aria-checked={priority === p.id}
               onClick={() => setPriority(p.id)}
-              className={`chip min-h-11 flex-1 justify-center ${priority === p.id ? "border-transparent bg-accent text-accent-fg" : ""}`}
+              className={`pill pill-soft flex-1 ${priority === p.id ? "pill-on" : ""}`}
             >
               {p.label}
             </button>
@@ -198,7 +199,7 @@ export function HomeItemEditor({
         <label htmlFor="hprice" className="label">Preço estimado</label>
         <div className="relative">
           <span className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-sm text-muted">R$</span>
-          <input id="hprice" className="input pl-11" inputMode="decimal" placeholder="0,00" value={price} onChange={(e) => { setPrice(e.target.value); setReadAt(null); }} />
+          <input id="hprice" className="input pl-11" inputMode="decimal" value={price} onChange={(e) => { setPrice(e.target.value); setReadAt(null); }} />
         </div>
         {readAt && <p className="mt-1.5 text-xs text-muted" data-testid="price-read-at">Preço lido no link em {formatDateTime(readAt)}{storeName ? ` · ${storeName}` : ""}</p>}
         {item?.previous_price != null && item.estimated_price != null && Number(item.previous_price) !== Number(item.estimated_price) && (
@@ -209,7 +210,8 @@ export function HomeItemEditor({
       <AttachmentField householdId={householdId} folder="casa" value={photo} onChange={setPhoto} label="Foto" accept="image/*" />
       <div>
         <label htmlFor="hnote" className="label">Observação</label>
-        <input id="hnote" className="input" placeholder="Medidas, cor, modelo…" value={note} onChange={(e) => setNote(e.target.value)} />
+        <input id="hnote" className="input" value={note} onChange={(e) => setNote(e.target.value)} />
+        <span className="help">Medidas, cor, voltagem.</span>
       </div>
       {item && <p className="text-xs text-muted">Adicionado em {formatDateTime(item.created_at)}</p>}
       {item && (
@@ -218,10 +220,10 @@ export function HomeItemEditor({
           Já compramos
         </label>
       )}
-      {msg && <p role="alert" className="text-sm text-danger">{msg}</p>}
-      <div className="flex gap-2">
-        {onDelete && <button type="button" onClick={onDelete} className="btn-secondary flex-1 text-danger">Apagar</button>}
-        <button type="submit" className="btn-primary flex-1" disabled={saving || reading}>{saving ? "Salvando…" : reading ? "Lendo o link…" : "Salvar"}</button>
+      {msg && <p role="alert" className="alert-error">{msg}</p>}
+      <div className="sheet-actions">
+        {onDelete && <button type="button" onClick={onDelete} className="btn-danger min-h-12">Excluir</button>}
+        <button type="submit" className="btn-primary min-h-12 flex-1" disabled={saving || reading}>{saving ? "Salvando…" : reading ? "Lendo o link…" : "Salvar"}</button>
       </div>
     </form>
   );

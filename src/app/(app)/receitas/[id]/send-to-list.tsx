@@ -62,13 +62,16 @@ export function SendToList({
           );
         })}
       </ul>
+      <div>
+        <label htmlFor="nova-lista-receita" className="label">Nova lista</label>
       <div className="flex gap-2">
-        <input className="input" placeholder="Nova lista (ex.: Jantar de sábado)" maxLength={40} value={newName} onChange={(e) => setNewName(e.target.value)} aria-label="Nome da nova lista" />
+        <input id="nova-lista-receita" className="input" maxLength={40} value={newName} onChange={(e) => setNewName(e.target.value)} aria-label="Nome da nova lista" />
         <button type="button" onClick={createList} disabled={!newName.trim()} className="btn-secondary shrink-0">
           <ListPlus className="size-4" aria-hidden /> Criar
         </button>
       </div>
-      {msg && <p role="alert" className="text-sm text-danger">{msg}</p>}
+      </div>
+      {msg && <p role="alert" className="alert-error">{msg}</p>}
       <button type="button" onClick={send} disabled={!target || busy || !count} className="btn-primary w-full">
         {busy ? "Enviando…" : target ? `Enviar ${count} para “${target.name}”` : "Escolha uma lista"}
       </button>
