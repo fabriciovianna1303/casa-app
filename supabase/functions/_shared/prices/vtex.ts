@@ -49,10 +49,23 @@ export function parseVtexSearch(data: { products?: Product[] }, store: VtexStore
   return out;
 }
 
-export function parseVtexSimulation(data: { items?: { price?: number; listPrice?: number; sellingPrice?: number; availability?: string }[] }): PriceResult {
+type Simulated = { price?: number; listPrice?: number; sellingPrice?: number; unitMultiplier?: number; availability?: string };
+
+/**
+ * Preço em centavos. No que se vende por peso, `sellingPrice` é o da porção mínima (200 g de batata, `unitMultiplier` 0.2) e
+ * `price` é o do quilo, como na busca. Sem desconto usa `price`, que não tem o arredondamento da porção.
+ */
+function sellingCents(i: Simulated | undefined): number | null {
+  if (i?.sellingPrice == null) return i?.price ?? null;
+  const portion = i.unitMultiplier && i.unitMultiplier > 0 ? i.unitMultiplier : 1;
+  if (i.price != null && Math.abs(i.sellingPrice - i.price * portion) <= 1) return i.price;
+  return i.sellingPrice / portion;
+}
+
+export function parseVtexSimulation(data: { items?: Simulated[] }): PriceResult {
   const i = data.items?.[0];
-  // A simulação devolve centavos
-  const price = i?.sellingPrice != null ? money(i.sellingPrice / 100) : i?.price != null ? money(i.price / 100) : null;
+  const cents = sellingCents(i);
+  const price = cents != null ? money(cents / 100) : null;
   const list = i?.listPrice != null ? money(i.listPrice / 100) : price;
   return { price, listPrice: list, onSale: !!price && !!list && list > price, available: i?.availability === "available" && !!price };
 }
