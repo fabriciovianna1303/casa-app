@@ -77,7 +77,7 @@ A leitura da receita usa a API do Gemini (modelo `gemini-3.8-flash`, com `gemini
 Tudo sai do texto já salvo, sem coluna nova no banco:
 
 - `timers.ts` acha os tempos do passo ("35 a 40 minutos" marca 35 e avisa do limite). O cronômetro guarda a hora de término, então continua certo se o app recarregar. O alarme só toca com o modo cozinha aberto.
-- `step-ingredients.ts` mostra os ingredientes citados no passo, já nas porções escolhidas. Na dúvida entre dois (duas farinhas), mostra os dois.
+- `step-ingredients.ts` mostra os ingredientes citados no passo, já nas porções escolhidas. Na dúvida entre dois (duas farinhas), mostra os dois. Se o mesmo ingrediente está em duas linhas da lista, avisa para conferir qual usar.
 - `grams.ts` converte xícara (240 ml) e colheres em gramas só para ingredientes da tabela, baseada na [King Arthur Baking](https://www.kingarthurbaking.com/learn/ingredient-weight-chart). Fora dela, não converte.
 - `cook-session.ts` guarda no aparelho, por 12 h, o passo, as porções e os cronômetros.
 

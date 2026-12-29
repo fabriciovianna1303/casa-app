@@ -16,13 +16,13 @@ const must = (ok, msg) => { if (!ok) throw new Error(msg); };
 
 const HH = "00000000-0000-4000-8000-0000000000aa";
 const ID = "00000000-0000-4000-8000-0000000000bb";
-const ing = [[3, null, "cenouras médias", "picadas"], [0.5, "xícara", "óleo", null], [2, "xícara", "açúcar", null], [3, null, "ovos", null], [2, "xícara", "farinha de trigo", null], [1, "colher de sopa", "fermento em pó", null], [4, "colher de sopa", "chocolate em pó", null]];
+const ing = [[3, null, "cenouras médias", "picadas"], [0.5, "xícara", "óleo", null], [2, "xícara", "açúcar", null], [3, null, "ovos", null], [2, "xícara", "farinha de trigo", null], [1, "colher de sopa", "fermento em pó", null], [4, "colher de sopa", "chocolate em pó", null], [2, "colher de sopa", "óleo", "para a cobertura"], [null, null, "sal", "a gosto"], [null, null, "sal", "a gosto"]];
 const members = [];
 const db = startMockSupabase({
   members,
   recipes: [{
     id: ID, household_id: HH, title: "Bolo de cenoura", source_url: null, source_platform: "manual", source_author: null, source_text: null, photo_path: null, servings: 8, total_minutes: 60,
-    steps: ["Bata as cenouras, o óleo, os ovos e metade do açúcar por 3 minutos.", "Misture a farinha e o fermento.", "Asse a 180 °C por 35 a 40 minutos.", "Derreta o chocolate com o restante do açúcar e cubra o bolo."],
+    steps: ["Bata as cenouras, o óleo, os ovos e metade do açúcar por 3 minutos.", "Misture a farinha, o sal e o fermento.", "Asse a 180 °C por 35 a 40 minutos.", "Derreta o chocolate com o restante do açúcar e cubra o bolo."],
     tips: [], tags: [], category: null, favorite: false, video_url: null, rating: null, created_at: "2026-12-29T00:00:00Z", updated_at: "2026-12-29T00:00:00Z",
   }],
   recipe_ingredients: ing.map(([quantity, unit, item, note], position) => ({ id: `i${position}`, recipe_id: ID, household_id: HH, position, quantity, unit, item, note })),
@@ -56,8 +56,9 @@ try {
   const cook = p.getByRole("dialog");
   const here = cook.getByRole("region", { name: "Ingredientes deste passo" }).getByRole("listitem");
   await cook.getByText("Passo 1 de 4").waitFor();
-  must((await here.count()) === 4, "passo 1 devia ter 4 ingredientes: " + (await here.allInnerTexts()));
+  must((await here.count()) === 5, "passo 1 devia ter 5 ingredientes: " + (await here.allInnerTexts()));
   await cook.getByText("total da receita, usado também no passo 4").waitFor();
+  must((await cook.getByText("Está mais de uma vez na lista: confira qual usar aqui.").count()) === 2, "faltou avisar do óleo repetido");
   await p.screenshot({ path: `${OUT}/cozinha-1.png` });
   log("passo 1 mostra só o que usa");
 
@@ -66,7 +67,7 @@ try {
   await cook.getByText(/^(2:00|1:59)$/).waitFor();
   await cook.getByRole("button", { name: /Próximo/ }).click();
   await cook.getByText("Passo 2 de 4").waitFor();
-  must((await here.count()) === 2, "passo 2 devia ter 2 ingredientes");
+  must((await here.count()) === 3, "passo 2 devia ter 3 ingredientes, com o sal uma vez só");
   must((await p.evaluate(() => window.beeps)) === 0, "tocou antes da hora");
   await p.clock.runFor(125_000);
   await cook.getByText("Passo 1: 3 min. Tempo!").waitFor();

@@ -86,7 +86,13 @@ describe("ingredientes do passo", () => {
     expect(names("Dissolva a maisena", ["amido de milho"])).toHaveLength(1);
   });
   it("avisa em que outros passos o ingrediente volta", () => {
-    expect(stepIngredients(["Junte metade do açúcar", "Asse", "Polvilhe o açúcar"], ["açúcar"])).toEqual([[{ index: 0, also: [2] }], [], [{ index: 0, also: [0] }]]);
+    expect(stepIngredients(["Junte metade do açúcar", "Asse", "Polvilhe o açúcar"], ["açúcar"])).toEqual([[{ index: 0, also: [2], repeated: false }], [], [{ index: 0, also: [0], repeated: false }]]);
+  });
+  it("marca o ingrediente que está em duas linhas da receita", () => {
+    const items = ["óleo", "cebola", "ovos", "óleo", "leite", "leite condensado"];
+    const [refogar, bater] = stepIngredients(["Refogue os demais ingredientes", "Bata o leite, o óleo e os ovos"], items);
+    expect(refogar.map((x) => [x.index, x.repeated])).toEqual([[0, true], [1, false], [3, true], [5, false]]);
+    expect(bater.map((x) => [x.index, x.repeated])).toEqual([[0, true], [2, false], [3, true], [4, false]]);
   });
   it("todos e os demais ingredientes", () => {
     expect(names("Bata todos os ingredientes", bolo)).toEqual(bolo);

@@ -1,8 +1,11 @@
 import { normText } from "./search";
 import { words } from "./words";
 
-/** Ingrediente citado num passo; `also` são os outros passos (a partir de 0) em que ele aparece. */
-export type StepIngredient = { index: number; also: number[] };
+/**
+ * Ingrediente citado num passo; `also` são os outros passos (a partir de 0) em que ele aparece.
+ * `repeated`: o mesmo ingrediente está em mais de uma linha da receita (óleo do refogado e da massa); o texto não diz qual é a do passo.
+ */
+export type StepIngredient = { index: number; also: number[]; repeated: boolean };
 
 /** Nomes de mais de uma palavra que não são a primeira palavra: "leite condensado" não é leite */
 const COMPOUNDS = [
@@ -65,13 +68,15 @@ export function stepIngredients(steps: string[], ingredients: string[]): StepIng
   const known = [...COMPOUNDS, ...items.flat().filter((p) => p.length > 1)].sort((a, b) => b.length - a.length);
   const found = steps.map((s) => mentioned(s, items, known));
   const named = new Set(found.flatMap((s) => [...s]));
+  const names = items.map((ps) => ps.map((p) => p.join(" ")).join("|"));
+  const repeated = names.map((n) => !!n && names.filter((x) => x === n).length > 1);
   steps.forEach((s, n) => {
     const text = normText(s);
     if (/\btodos os ingredientes\b(?! (d[oa]s?|sec|liquid|molhad))/.test(text)) ingredients.forEach((_, i) => found[n].add(i));
-    // "os demais ingredientes": os que nenhum passo cita pelo nome
-    else if (/\b(demais|outros|restante dos|resto dos) ingredientes\b/.test(text)) ingredients.forEach((_, i) => !named.has(i) && found[n].add(i));
+    // "os demais ingredientes": os que nenhum passo cita pelo nome, e os repetidos, porque uma das linhas pode ser daqui
+    else if (/\b(demais|outros|restante dos|resto dos) ingredientes\b/.test(text)) ingredients.forEach((_, i) => (!named.has(i) || repeated[i]) && found[n].add(i));
   });
   return found.map((set, n) =>
-    [...set].sort((a, b) => a - b).map((index) => ({ index, also: found.flatMap((s, k) => (k !== n && s.has(index) ? [k] : [])) })),
+    [...set].sort((a, b) => a - b).map((index) => ({ index, repeated: repeated[index], also: found.flatMap((s, k) => (k !== n && s.has(index) ? [k] : [])) })),
   );
 }
