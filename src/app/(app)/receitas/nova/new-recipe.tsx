@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Bookmark, ClipboardPaste, Film, Link2, PenLine, Sparkles } from "lucide-react";
+import { Bookmark, Camera, ClipboardPaste, Film, Images, Link2, PenLine, Sparkles, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { useHousehold } from "@/components/household-provider";
 import { PageHeader } from "@/components/page-header";
@@ -11,6 +11,7 @@ import { ptError } from "@/lib/errors";
 import { detectPlatform, extractUrl, type SourceInfo } from "@/lib/recipes/sources";
 import { findSaved } from "@/lib/recipes/link";
 import { guessCategory } from "@/lib/recipes/categories";
+import { MAX_PHOTOS, preparePhoto } from "@/lib/recipes/photos";
 import { saveRecipe, type RecipeForm } from "@/lib/recipes/save";
 import type { ExtractResponse } from "@/app/api/receitas/extrair/route";
 import { RecipeEditor } from "../recipe-editor";
@@ -43,6 +44,50 @@ export function NewRecipe() {
   const [saved, setSaved] = useState<{ id: string; title: string } | null>(null);
 
   const [stage, setStage] = useState("");
+  // Fotos e prints já reduzidos, esperando a leitura
+  const [photos, setPhotos] = useState<{ id: string; blob: Blob; url: string }[]>([]);
+  const [preparing, setPreparing] = useState(false);
+
+  async function addPhotos(files: File[]) {
+    const list = files.filter((f) => /^image\//.test(f.type) || /\.(jpe?g|png|webp|heic|heif)$/i.test(f.name));
+    if (!list.length) return;
+    setError("");
+    setNotice("");
+    setPreparing(true);
+    const next = [...photos];
+    try {
+      for (const file of list) {
+        const room = MAX_PHOTOS - next.length;
+        if (room <= 0) {
+          setError(`Dá para ler até ${MAX_PHOTOS} imagens por vez. As que passaram disso ficaram de fora.`);
+          break;
+        }
+        for (const blob of await preparePhoto(file, room)) next.push({ id: crypto.randomUUID(), blob, url: URL.createObjectURL(blob) });
+      }
+    } catch (err) {
+      setError(ptError(err));
+    } finally {
+      setPhotos(next);
+      setPreparing(false);
+    }
+  }
+
+  function removePhoto(id: string) {
+    setPhotos((l) => l.filter((p) => p.id !== id || (URL.revokeObjectURL(p.url), false)));
+  }
+
+  // Colar um print (Ctrl+V / Cmd+V) em qualquer ponto da tela
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      const files = [...(e.clipboardData?.files ?? [])].filter((f) => f.type.startsWith("image/"));
+      if (!files.length || draft || busy || preparing) return;
+      e.preventDefault();
+      addPhotos(files);
+    };
+    document.addEventListener("paste", onPaste);
+    return () => document.removeEventListener("paste", onPaste);
+  });
+
   // Veio do "Compartilhar" (Android) ou do Atalho do iPhone com o link: já começa a ler
   const autoRead = useRef(false);
   useEffect(() => {
@@ -82,7 +127,9 @@ export function NewRecipe() {
   async function extract(videoPath?: string, again = false) {
     setBusy(true);
     setSaved(null);
-    if (!videoPath && extractUrl(link) && detectPlatform(link) === "youtube") setStage("Assistindo ao vídeo do YouTube e transcrevendo a receita…");
+    const withPhotos = !videoPath && photos.length > 0;
+    if (withPhotos) setStage(photos.length > 1 ? `Lendo as ${photos.length} imagens…` : "Lendo a imagem…");
+    else if (!videoPath && extractUrl(link) && detectPlatform(link) === "youtube") setStage("Assistindo ao vídeo do YouTube e transcrevendo a receita…");
     setError("");
     setNotice("");
     setLinkOnly(null);
@@ -96,11 +143,16 @@ export function NewRecipe() {
         const found = await lookSaved(url);
         if (found) return setSaved(found);
       }
-      const res = await fetch("/api/receitas/extrair", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ householdId: household.id, url, text: showText ? text : undefined, videoPath }),
-      });
+      let request: RequestInit = { headers: { "content-type": "application/json" }, body: JSON.stringify({ householdId: household.id, url, text: showText ? text : undefined, videoPath }) };
+      if (withPhotos) {
+        const form = new FormData();
+        form.set("householdId", household.id);
+        if (url) form.set("url", url);
+        if (showText && text.trim()) form.set("text", text);
+        photos.forEach((p, i) => form.append("photos", p.blob, `receita-${i + 1}.jpg`));
+        request = { body: form };
+      }
+      const res = await fetch("/api/receitas/extrair", { method: "POST", ...request });
       const data = (await res.json()) as ExtractResponse | { message: string };
       if (!res.ok || !("status" in data)) {
         if (url && res.status !== 401 && res.status !== 403) setLinkOnly({ url, source: null, photoPath: null });
@@ -249,10 +301,43 @@ export function NewRecipe() {
                     <textarea id="rtext" className="input min-h-40 bg-surface py-3 text-sm" value={text} onChange={(e) => setText(e.target.value)} placeholder="Cole aqui a legenda do post ou o texto da receita" />
                   </div>
                 )}
-                <button className="btn-primary w-full" disabled={busy || (!link.trim() && !text.trim())}>
+                <button className="btn-primary w-full" disabled={busy || preparing || (!link.trim() && !text.trim())}>
                   <Link2 className="size-4" aria-hidden /> {busy ? stage || "Lendo a receita…" : "Ler receita"}
                 </button>
               </form>
+            </section>
+            <section className="card space-y-4 p-5 md:p-6" aria-labelledby="fotos-titulo">
+              <div>
+                <h2 id="fotos-titulo" className="font-medium">Ler de uma foto ou print</h2>
+                <p className="text-sm text-muted">Livro, caderno, embalagem ou tela do celular. Até {MAX_PHOTOS} imagens da mesma receita.</p>
+              </div>
+              {photos.length > 0 && (
+                <ul className="grid grid-cols-3 gap-3 sm:grid-cols-6" aria-label="Imagens escolhidas">
+                  {photos.map((p, i) => (
+                    <li key={p.id} className="relative">
+                      {/* eslint-disable-next-line @next/next/no-img-element -- imagem local, ainda não enviada */}
+                      <img src={p.url} alt={`Imagem ${i + 1}`} className="aspect-[3/4] w-full rounded-2xl bg-surface-2 object-cover" />
+                      <button type="button" className="absolute top-0 right-0 flex size-11 items-center justify-center" disabled={busy} onClick={() => removePhoto(p.id)} aria-label={`Remover imagem ${i + 1}`}>
+                        <span className="flex size-7 items-center justify-center rounded-full bg-black/75 text-white"><X className="size-4" aria-hidden /></span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {photos.length < MAX_PHOTOS && (
+                <div className="flex flex-wrap gap-2">
+                  {/* No computador o seletor de arquivos basta */}
+                  <PhotoButton icon={<Camera className="size-4" aria-hidden />} label="Tirar foto" className="hidden pointer-coarse:inline-flex" disabled={busy || preparing} camera onFiles={addPhotos} />
+                  <PhotoButton icon={<Images className="size-4" aria-hidden />} label={photos.length ? "Escolher mais" : "Escolher fotos"} disabled={busy || preparing} onFiles={addPhotos} />
+                </div>
+              )}
+              {preparing && <p role="status" className="text-sm text-muted">Preparando as imagens…</p>}
+              {photos.length > 0 && (
+                <button type="button" className="btn-primary w-full" disabled={busy || preparing} onClick={() => extract()}>
+                  <Sparkles className="size-4" aria-hidden /> {busy ? stage || "Lendo a receita…" : photos.length > 1 ? `Ler receita das ${photos.length} imagens` : "Ler receita da imagem"}
+                </button>
+              )}
+              <p className="text-xs text-muted">As imagens vão para a leitura automática do Google e não ficam guardadas no app.</p>
             </section>
             {linkOnly && (
               <button className="card flex w-full items-center gap-3 bg-lime p-5 text-left" onClick={saveLinkOnly} disabled={saving}>
@@ -317,5 +402,26 @@ export function NewRecipe() {
         )}
       </div>
     </>
+  );
+}
+
+function PhotoButton({ icon, label, className = "", disabled, camera, onFiles }: { icon: React.ReactNode; label: string; className?: string; disabled: boolean; camera?: boolean; onFiles: (files: File[]) => void }) {
+  return (
+    <label className={`btn-secondary flex-1 cursor-pointer whitespace-nowrap focus-within:outline-2 focus-within:outline-offset-2 ${disabled ? "pointer-events-none opacity-60" : ""} ${className}`}>
+      {icon} {label}
+      <input
+        type="file"
+        accept="image/*"
+        multiple={!camera}
+        capture={camera ? "environment" : undefined}
+        className="sr-only"
+        disabled={disabled}
+        onChange={(e) => {
+          const files = [...(e.target.files ?? [])];
+          e.target.value = "";
+          onFiles(files);
+        }}
+      />
+    </label>
   );
 }

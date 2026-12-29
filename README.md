@@ -66,6 +66,8 @@ Cole o link (Instagram, TikTok, YouTube) ou a legenda. O servidor busca o texto 
 
 Links de sites também funcionam. Quando a página tem o vídeo da receita, o link dele é guardado em `recipes.video_url` e o vídeo aparece acima do modo de preparo (YouTube, Instagram, TikTok e Vimeo tocam no app; o Dailymotion abre no site dele). O app não copia o vídeo.
 
+Também dá para ler de fotos e prints (livro, caderno, tela), até 6 por receita. As imagens são reduzidas no aparelho, vão direto para o Gemini e não ficam guardadas.
+
 Cada receita tem uma nota da casa em `recipes.rating`, de 0 a 5 com meia estrela, e a lista filtra a partir dela. As duas colunas vêm da migração `20261229000023_receitas_video_nota.sql`, que precisa ser aplicada antes de publicar o código.
 
 A leitura da receita usa a API do Gemini (modelo `gemini-3.8-flash`, com `gemini-3.6-flash` e `gemini-3.5-flash-lite` de reserva quando o principal está sobrecarregado; troque o principal com `GEMINI_MODEL`). A chave fica em Vercel > Settings > Environment Variables como `GEMINI_API_KEY` (projeto do Google AI Studio com faturamento ativo). Sem ela, o app abre o formulário para digitar a receita.
