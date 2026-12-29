@@ -19,6 +19,7 @@ import { Sheet } from "@/components/sheet";
 import { NewList } from "./lists-bar";
 import type { ListCounts } from "./use-lists";
 import { PricePanel } from "./price-panel";
+import { RowPrice } from "./row-price";
 import { ScrollRow } from "./scroll-row";
 import { usePrices, type ItemPrices } from "./use-prices";
 
@@ -576,9 +577,9 @@ function comparisonOf(item: GroceryItem, info: ItemPrices | undefined, at: Store
   const pack = soldByKg(p.name) ? effectivePack(p, item.name).pack : null;
   return compareWithPaid(pack ? { ...p, pack_qty: pack.qty, pack_unit: pack.unit } : p, info?.paid ?? null);
 }
-const priceText = (p: StoreProduct) => `${formatBRL(Number(p.last_price))}${soldByKg(p.name) ? "/kg" : soldByUnit(p.name) ? "/un" : ""}`;
+const perOf = (p: StoreProduct) => (soldByKg(p.name) ? "kg" : soldByUnit(p.name) ? "un" : undefined);
 
-/** Um produto: foto, o que é, o preço (menor ou do mercado de referência) e como isso se compara com a última compra. */
+/** Um produto: o +, a foto, o que é, como o preço se compara e, em destaque no fim, o preço (menor ou do mercado de referência). */
 function ProductRow({ item, line, info, reference, at, low, storeName, tone, onStep, onOpen }: { item: GroceryItem; line: Line | undefined; info: ItemPrices | undefined; reference: string | null; at: StoreReference | undefined; low: StoreReference | undefined; storeName: (id: string) => string; tone: string; onStep: (dir: 1 | -1) => void; onOpen: () => void }) {
   // Sem preço no mercado de referência, a foto e o nome vêm do menor preço
   const lowest = low?.offer?.product ?? info?.best;
@@ -589,6 +590,24 @@ function ProductRow({ item, line, info, reference, at, low, storeName, tone, onS
   const differs = !!shown?.brand && !!usual && !hasBrand(shown, { product: item.name, brand: usual });
   return (
     <li className={`flex min-h-18 items-center gap-3 px-4 py-2.5 ${line ? "bg-surface-2" : ""}`} data-testid="product-row">
+      {/* O + fica sempre no mesmo lugar; ao escolher, a quantidade e o − aparecem abaixo dele */}
+      {line ? (
+        <div className="flex w-11 shrink-0 flex-col items-center rounded-full bg-foreground text-background">
+          <button type="button" onClick={() => onStep(1)} className="flex size-11 items-center justify-center" aria-label={`Aumentar ${item.name}`}>
+            <Plus className="size-5" aria-hidden />
+          </button>
+          <span className="w-full px-0.5 text-center text-xs leading-tight font-medium tabular-nums" aria-live="polite">
+            {formatQty(line.quantity ?? 1, line.unit)}
+          </span>
+          <button type="button" onClick={() => onStep(-1)} className="flex size-11 items-center justify-center" aria-label={`Diminuir ${item.name}`}>
+            <Minus className="size-4" aria-hidden />
+          </button>
+        </div>
+      ) : (
+        <button type="button" onClick={() => onStep(1)} className="btn-ghost size-11 shrink-0 rounded-full border border-foreground/15 px-0" aria-label={`Adicionar ${item.name}`}>
+          <Plus className="size-5" aria-hidden />
+        </button>
+      )}
       <button type="button" onClick={onOpen} className="flex min-w-0 flex-1 items-center gap-3 text-left" aria-label={`Ver preços de ${item.name}`}>
         <span className="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-xl text-lg font-medium text-[#141414]" style={{ background: tone }} aria-hidden>
           {shown?.image_url ? (
@@ -604,12 +623,11 @@ function ProductRow({ item, line, info, reference, at, low, storeName, tone, onS
           {!lowest ? (
             <span className="block text-xs text-muted">{info?.paid ? `Último pago: ${formatBRL(info.paid.price)}` : "Sem preço ainda"}</span>
           ) : reference && !at?.offer ? (
-            <span className="block text-xs text-muted">Sem preço no {storeName(reference)} · {priceText(lowest)} no {storeName(lowest.store_id)}</span>
+            <span className="block text-xs text-muted">Sem preço no {storeName(reference)} · preço do {storeName(lowest.store_id)}</span>
           ) : (
             <span className="block text-xs">
-              <span className="font-medium tabular-nums">{priceText(shown!)}</span>
               <span className="text-muted">
-                {` no ${storeName(shown!.store_id)}`}
+                {storeName(shown!.store_id)}
                 {at?.isLowest && `, o menor de ${at.compared} mercados`}
                 {at?.cheaper && ` · ${formatPct(at.cheaper.pct)} mais barato no ${storeName(at.cheaper.storeId)}`}
               </span>
@@ -623,24 +641,9 @@ function ProductRow({ item, line, info, reference, at, low, storeName, tone, onS
             </span>
           )}
         </span>
+        {/* Apagado quando o preço não é do mercado de referência */}
+        {shown?.last_price != null && <RowPrice value={Number(shown.last_price)} per={perOf(shown)} muted={!!reference && !at?.offer} />}
       </button>
-      {line ? (
-        <div className="flex shrink-0 items-center rounded-full bg-foreground text-background">
-          <button onClick={() => onStep(-1)} className="flex size-11 items-center justify-center" aria-label={`Diminuir ${item.name}`}>
-            <Minus className="size-4" aria-hidden />
-          </button>
-          <span className="min-w-10 text-center text-sm font-medium tabular-nums" aria-live="polite">
-            {formatQty(line.quantity ?? 1, line.unit)}
-          </span>
-          <button onClick={() => onStep(1)} className="flex size-11 items-center justify-center" aria-label={`Aumentar ${item.name}`}>
-            <Plus className="size-4" aria-hidden />
-          </button>
-        </div>
-      ) : (
-        <button onClick={() => onStep(1)} className="btn-ghost size-11 shrink-0 rounded-full border border-foreground/15 px-0" aria-label={`Adicionar ${item.name}`}>
-          <Plus className="size-5" aria-hidden />
-        </button>
-      )}
     </li>
   );
 }

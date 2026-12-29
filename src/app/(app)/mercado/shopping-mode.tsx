@@ -8,6 +8,7 @@ import { productLabel } from "@/lib/prices";
 import { cartTotals, estimateAt } from "@/lib/shopping";
 import { useWakeLock } from "@/lib/use-wake-lock";
 import type { GroceryItem, GrocerySection, Store } from "@/lib/types";
+import { RowPrice } from "./row-price";
 import type { ItemPrices } from "./use-prices";
 
 type Props = {
@@ -213,9 +214,9 @@ function Row({ item, prices, storeId, onToggle, onNotFound }: { item: GroceryIte
             <span className="block text-xl leading-snug">{item.name}</span>
             {(label || item.note) && <span className="block truncate text-sm text-muted">{[label, item.note].filter(Boolean).join(" · ")}</span>}
           </span>
-          <span className="flex shrink-0 flex-col items-end text-right">
+          <span className="flex shrink-0 flex-col items-end gap-0.5 text-right">
+            {est && !item.checked && <RowPrice value={est.total} />}
             {(item.quantity != null || item.unit) && <span className="rounded-full bg-surface-2 px-3 py-0.5 text-base">{formatQty(item.quantity, item.unit)}</span>}
-            {est && !item.checked && <span className="text-sm text-muted tabular-nums">{formatBRL(est.total)}</span>}
           </span>
         </button>
         <button onClick={onNotFound} className="flex size-12 shrink-0 items-center justify-center text-muted" aria-label={`Não tinha: ${item.name}`}>
