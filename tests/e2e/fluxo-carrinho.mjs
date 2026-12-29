@@ -42,7 +42,11 @@ PRODUCTS.forEach(([name, , , , paid, offers], i) => {
     tables.store_products.push({ id: `${i}-${store_id}`, household_id: HH, item_id: `item-${i}`, store_id, location: null, external_id: `${i}`, name: product, brand, url: null, image_url: null, pack_qty: g, pack_unit: "g", last_price: price, last_available: true, last_checked_at: now, auto: true, ean: null });
   }
 });
-const db = startMockSupabase(tables);
+const db = startMockSupabase(tables, {
+  functions: {
+    precos: (b) => (b.action === "search" ? { results: [{ externalId: "novo", name: "Alface Hidropônica Crespa", brand: "Dterra", url: null, imageUrl: null, pack: null, price: 6.95, listPrice: null, onSale: false, available: true }] } : { results: [], checked: 0, failed: 0 }),
+  },
+});
 tables.members.push({ user_id: db.user.id, role: "owner", created_at: "2026-01-01", household: { id: HH, name: "Casa teste", city: null, state: null, cep: null, created_at: "2026-01-01", alert_threshold: 5 } });
 
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH ?? "/usr/bin/google-chrome", args: ["--no-sandbox"] });
@@ -143,7 +147,46 @@ try {
   await shop.getByText("1 de 2").waitFor();
   log("no Confiança aparecem só os 2 itens dele");
 
-  // 8. Computador
+  // 8. Vincular produto pergunta antes de gravar
+  tables.household_stores.push({ household_id: HH, store_id: "tauste", location: "x", store: { ...tables.stores.find((s) => s.id === "tauste"), locations: [] } });
+  await p.goto(`${BASE}/mercado`);
+  await p.getByRole("button", { name: "Ver preços de Alface hidropônica" }).click();
+  const links = () => tables.store_products.filter((x) => x.external_id === "novo").length;
+  await p.getByRole("button", { name: "Vincular", exact: true }).click();
+  const ask = p.getByRole("dialog", { name: "Salvar alterações?" });
+  await ask.getByText("a Alface hidropônica no Tauste").waitFor();
+  await p.screenshot({ path: `${OUT}/carrinho-10-confirmar.png` });
+  await ask.getByRole("button", { name: "Não" }).click();
+  await ask.waitFor({ state: "hidden" });
+  must(links() === 0, "“Não” gravou o vínculo");
+  await p.getByRole("button", { name: "Vincular", exact: true }).click();
+  await p.keyboard.press("Escape");
+  await ask.waitFor({ state: "hidden" });
+  must(links() === 0 && (await p.getByRole("dialog", { name: "Alface hidropônica" }).isVisible()), "Esc deve fechar só a pergunta, sem gravar");
+  await p.getByRole("button", { name: "Vincular", exact: true }).click();
+  await ask.getByRole("button", { name: "Sim, salvar" }).click();
+  await p.getByTestId("linked-product").getByText("R$ 6,95").waitFor();
+  must(links() === 1, "“Sim” não gravou o vínculo");
+  log("vincular pergunta antes: Não e Esc não gravam, Sim grava");
+  const trash = p.getByRole("button", { name: "Desvincular Alface Hidropônica Crespa" });
+  const askOut = p.getByRole("dialog", { name: "Desvincular produto?" });
+  await trash.click();
+  await askOut.getByText("histórico de preços").waitFor();
+  await p.screenshot({ path: `${OUT}/carrinho-11-desvincular.png` });
+  await askOut.getByRole("button", { name: "Não" }).click();
+  await askOut.waitFor({ state: "hidden" });
+  must(links() === 1, "“Não” desvinculou o produto");
+  await trash.click();
+  await p.keyboard.press("Escape");
+  await askOut.waitFor({ state: "hidden" });
+  must(links() === 1 && (await trash.isVisible()), "Esc deve fechar só a pergunta, sem desvincular");
+  await trash.click();
+  await askOut.getByRole("button", { name: "Sim, desvincular" }).click();
+  await askOut.waitFor({ state: "hidden" });
+  must(links() === 0, "“Sim” não desvinculou o produto");
+  log("desvincular pergunta antes: Não e Esc mantêm, Sim desvincula");
+
+  // 9. Computador
   const d = (page = await ctx.browser().newPage({ storageState: await ctx.storageState(), viewport: { width: 1280, height: 860 }, colorScheme: "dark", locale: "pt-BR" }));
   d.on("pageerror", (e) => errors.push(e.message));
   await d.goto(`${BASE}/mercado`);

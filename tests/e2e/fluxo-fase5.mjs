@@ -81,6 +81,7 @@ await confResults.getByText("Leite Longa Vida Integral Jussara 1 Litro").waitFor
 await confResults.getByText("marca preferida").first().waitFor();
 await p.screenshot({ path: `${OUT}/precos-02-busca.png` });
 await confResults.getByRole("listitem").filter({ hasText: "Jussara 1 Litro" }).getByRole("button", { name: "Vincular" }).click();
+await p.getByRole("button", { name: "Sim, salvar" }).click();
 const confRow = conf.getByTestId("linked-product");
 await confRow.getByText("R$ 4,79", { exact: true }).waitFor();
 await confRow.getByText("R$ 5,18", { exact: true }).waitFor();
@@ -93,6 +94,7 @@ const tau = p.getByTestId("store-tauste");
 const tauResults = p.getByRole("list", { name: "Resultados no Tauste" });
 await tauResults.getByText("similar aceita").waitFor();
 await tauResults.getByRole("listitem").filter({ hasText: "Italac" }).getByRole("button", { name: "Vincular" }).click();
+await p.getByRole("button", { name: "Sim, salvar" }).click();
 const tauRow = tau.getByTestId("linked-product");
 await tauRow.getByText("R$ 5,38", { exact: true }).waitFor();
 await tauRow.getByText("≈ similar", { exact: true }).waitFor();
