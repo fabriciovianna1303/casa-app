@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cheapestStore, comparePair, droppedFrom, equalSpread, notesByMonth, referenceNote, splitSavings, statusOf, yesterdayWindow } from "./market-pages";
+import { assignStores, gapTo, storeGap, cheapestStore, comparePair, droppedFrom, equalSpread, notesByMonth, referenceNote, splitSavings, statusOf, yesterdayWindow } from "./market-pages";
 import type { CartLine, StoreOffer } from "./store-cart";
 import type { StoreProduct } from "./types";
 
@@ -60,5 +60,35 @@ describe("notas", () => {
     expect(referenceNote(notes)?.id).toBe("3");
     expect(referenceNote(notes.slice(0, 2))?.id).toBe("2");
     expect(referenceNote([])).toBeNull();
+  });
+});
+
+describe("mercado escolhido", () => {
+  const choices = new Map([["arroz", "a"], ["óleo", "b"], ["café", "c"]]);
+  it("com um mercado, tudo fica nele, tendo ou não o produto", () => {
+    expect([...assignStores(["arroz", "óleo", "café", "sal"], ["a"], choices).values()]).toEqual(["a", "a", "a", "a"]);
+  });
+  it("com dois, vale a escolha; o que era de um terceiro volta para o primeiro", () => {
+    expect([...assignStores(["arroz", "óleo", "café", "sal"], ["a", "b"], choices).values()]).toEqual(["a", "b", "a", "a"]);
+  });
+  it("sem mercado, ninguém é escolhido", () => expect(assignStores(["arroz"], [], choices).size).toBe(0));
+});
+
+describe("diferença de preço", () => {
+  const product = (last_price: number | null, pack_qty: number | null = 1000, name = "Produto") => ({ name, last_price, pack_qty, pack_unit: pack_qty ? ("g" as const) : null });
+  it("entre dois mercados, em reais e em porcentagem do mais caro", () => {
+    expect(storeGap(product(22.68), product(25.08))).toEqual({ cheaper: "a", diff: 2.4, pct: 9.6, unit: null });
+    expect(storeGap(product(5), product(5))).toEqual({ cheaper: null, diff: 0, pct: 0, unit: null });
+    expect(storeGap(product(5), product(null))).toBeNull();
+  });
+  it("com pesos diferentes, mostra também por kg", () => {
+    const g = storeGap(product(10, 1000), product(8, 500))!;
+    expect(g.cheaper).toBe("b");
+    expect(g.unit).toEqual({ cheaper: "a", diff: 6, pct: 37.5, per: "kg" });
+  });
+  it("em relação a uma base, com sinal; pesos diferentes viram preço por medida", () => {
+    expect(gapTo(product(25.08), product(22.68))).toEqual({ diff: 2.4, pct: 10.6, per: null });
+    expect(gapTo(product(8, 500), product(10, 1000))).toEqual({ diff: 6, pct: 60, per: "kg" });
+    expect(gapTo(product(8, null), product(10, 1000))).toEqual({ diff: -2, pct: -20, per: null });
   });
 });

@@ -1,10 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { ptError } from "@/lib/errors";
 import { isNetworkError } from "@/lib/offline-list";
 import type { GroceryList, GroceryListItem } from "@/lib/types";
+import { TOAST_ACTION_MS, useToast } from "@/components/toast";
 
 export type ListCounts = Map<string, { total: number; checked: number }>;
 
@@ -22,7 +23,12 @@ function readJson<T>(key: string): T | null {
 
 /** As listas da casa, quantos itens cada uma tem e qual está aberta (lembrada neste aparelho). */
 export function useLists(householdId: string) {
-  const [lists, setLists] = useState<GroceryList[]>([]);
+  const { show } = useToast();
+  const [all, setLists] = useState<GroceryList[]>([]);
+  // Excluída na tela, à espera do "Desfazer"; só depois sai do banco
+  const [leaving, setLeaving] = useState<string | null>(null);
+  const lists = useMemo(() => all.filter((l) => l.id !== leaving), [all, leaving]);
+  const waiting = useRef<{ list: GroceryList; next: GroceryList | null; timer: ReturnType<typeof setTimeout> } | null>(null);
   const [counts, setCounts] = useState<ListCounts>(new Map());
   const [activeId, setActiveIdState] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -150,16 +156,56 @@ export function useLists(householdId: string) {
     return null;
   }
 
-  /** Apaga só a lista: os itens continuam no catálogo da casa. A lista padrão não apaga. */
-  async function remove(id: string): Promise<string | null> {
+  /** Apaga só a lista: os itens continuam no catálogo da casa. Se era a padrão, outra assume o lugar antes. */
+  const commitRemove = useCallback(async () => {
+    const w = waiting.current;
+    if (!w) return;
+    waiting.current = null;
+    clearTimeout(w.timer);
+    const table = () => createClient().from("grocery_lists");
+    let failed = null;
+    if (w.list.is_default) {
+      failed = (await table().update({ is_default: false }).eq("id", w.list.id)).error;
+      if (!failed && w.next) failed = (await table().update({ is_default: true }).eq("id", w.next.id)).error;
+    }
+    if (!failed) failed = (await table().delete().eq("id", w.list.id)).error;
+    if (failed) show({ text: `A lista “${w.list.name}” não foi excluída. ${ptError(failed)}`, tone: "erro" });
+    await load();
+    setLeaving((id) => (id === w.list.id ? null : id));
+  }, [load, show]);
+
+  async function remove(id: string) {
     const target = lists.find((l) => l.id === id);
-    if (!target || target.is_default) return "A lista padrão não pode ser apagada.";
-    const { error: e } = await createClient().from("grocery_lists").delete().eq("id", id);
-    if (e) return ptError(e);
-    setLists((prev) => prev.filter((l) => l.id !== id));
-    setActive((lists.find((l) => l.is_default) ?? lists[0]).id);
-    return null;
+    if (!target) return;
+    // O aviso mostra um "Desfazer" por vez: a exclusão anterior termina antes
+    await commitRemove();
+    const others = lists.filter((l) => l.id !== id);
+    waiting.current = { list: target, next: others[0] ?? null, timer: setTimeout(commitRemove, TOAST_ACTION_MS) };
+    setLeaving(id);
+    show({
+      text: `Lista “${target.name}” excluída.`,
+      action: {
+        label: "Desfazer",
+        run: () => {
+          if (waiting.current?.list.id !== id) return;
+          clearTimeout(waiting.current.timer);
+          waiting.current = null;
+          setLeaving(null);
+          setActive(id);
+        },
+      },
+    });
   }
+
+  // Saiu do Mercado ou do app antes de o aviso sumir: a exclusão vale
+  useEffect(() => {
+    const flush = () => document.visibilityState === "hidden" && commitRemove();
+    document.addEventListener("visibilitychange", flush);
+    return () => {
+      document.removeEventListener("visibilitychange", flush);
+      commitRemove();
+    };
+  }, [commitRemove]);
 
   async function copyInto(from: string, to: string): Promise<{ n: number; error: string | null }> {
     const { data, error: e } = await createClient().rpc("copy_grocery_list", { p_from: from, p_to: to });

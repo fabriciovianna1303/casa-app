@@ -56,6 +56,17 @@ tables.purchases.forEach((x) => { x.receipt_id = "n1"; x.quantity = 1; });
 tables.purchases.push({ ...tables.purchases[0], id: "c9", receipt_id: "n2", price_paid: 10 });
 const calls = [];
 const db = startMockSupabase(tables, {
+  rpc: {
+    add_grocery_item_to_list: (b) => {
+      let item = tables.grocery_items.find((x) => x.name.toLowerCase() === b.p_name.toLowerCase());
+      if (!item) tables.grocery_items.push((item = { ...tables.grocery_items[0], id: `novo-${tables.grocery_items.length}`, name: b.p_name, section_id: b.p_section, quantity: b.p_quantity, unit: b.p_unit }));
+      const patch = { on_list: true, checked: false, checked_at: null, quantity: b.p_quantity ?? item.quantity, unit: b.p_unit ?? item.unit };
+      const line = tables.grocery_list_items.find((r) => r.list_id === b.p_list && r.item_id === item.id);
+      if (line) Object.assign(line, patch);
+      else tables.grocery_list_items.push({ list_id: b.p_list, item_id: item.id, household_id: HH, store_id: null, ...patch });
+      return item;
+    },
+  },
   functions: {
     precos: (b) => (calls.push(b), b.action === "search" ? { results: [{ externalId: "novo", name: "Alface Hidropônica Crespa", brand: "Dterra", url: null, imageUrl: null, pack: null, price: 6.95, listPrice: null, onSale: false, available: true }] } : { results: [], checked: 0, failed: 0 }),
   },
@@ -125,6 +136,24 @@ try {
   must((await p.getByTestId("open-cart").count()) === 0, "“Só cadastrar” não põe no carrinho");
   log("pop-up cadastra tipo, especificação, marca, peso e departamento");
   for (const [name] of PRODUCTS) await p.getByRole("button", { name: `Pôr ${name} no carrinho`, exact: true }).click();
+  // Stepper: − até zero tira do carrinho e o ADD volta; a ficha abre com a quantidade do carrinho
+  await row("Salsicha").getByRole("button", { name: "Aumentar Salsicha" }).click();
+  await row("Salsicha").getByRole("group", { name: "Salsicha" }).getByText("2", { exact: true }).waitFor();
+  await p.getByRole("button", { name: "Detalhes de Salsicha" }).click();
+  const sheet = p.getByRole("dialog", { name: "Detalhes do produto" });
+  await sheet.getByRole("group", { name: "quantidade" }).getByText("2", { exact: true }).waitFor();
+  await sheet.getByRole("button", { name: "Diminuir quantidade" }).click();
+  await sheet.getByRole("button", { name: "Diminuir quantidade" }).click();
+  await sheet.getByRole("button", { name: "Escolher a quantidade" }).waitFor();
+  await sheet.getByRole("button", { name: "Tirar do carrinho" }).click();
+  await p.getByTestId("open-cart").getByText("5 itens no carrinho").waitFor();
+  await p.getByRole("button", { name: "Detalhes de Salsicha" }).click();
+  await sheet.getByRole("button", { name: "Pôr no carrinho" }).click();
+  await p.getByTestId("open-cart").getByText("6 itens no carrinho").waitFor();
+  await row("Palmito").getByRole("button", { name: "Diminuir Palmito" }).click();
+  await row("Palmito").getByRole("button", { name: "Pôr Palmito no carrinho" }).click();
+  await fits("produtos com Stepper");
+  await shot(p, "3-stepper");
   must(tables.grocery_list_items.length === 0, "o carrinho não pode gravar em lista antes de guardar");
   await p.reload();
   await p.getByTestId("open-cart").getByText("6 itens no carrinho").waitFor();
@@ -147,16 +176,50 @@ try {
   await p.getByTestId("list-total").getByText("R$ 105,88").waitFor();
   await p.getByRole("button", { name: "Compra do mês 05/01" }).waitFor();
   must((await p.getByTestId("store-cart").count()) === 1, "deveria começar em um carrinho só");
+  const line = (name) => p.getByTestId("compare-row").filter({ hasText: name });
+  await line("Alface").getByText("Não tem no Tauste").waitFor();
+  await p.getByText("Fora do total, não tem no Tauste: Alface hidropônica.").waitFor();
+  // Um mercado só: o que ele não tem fica vazio e fora do total, nunca vai para outro
+  await p.getByLabel("Supermercado").selectOption("confianca");
+  await line("Filé de tilápia").getByText("Não tem no Confiança").waitFor();
+  await p.getByTestId("list-total").getByText("R$ 59,25").waitFor();
+  await p.getByText("4 de 6 itens têm preço no Confiança.").waitFor();
+  must((await p.getByTestId("store-cart").count()) === 1, "um mercado, um carrinho");
+  await fits("listas, um mercado");
+  await shot(p, "5-listas-um");
+  // O produto como o mercado anuncia
+  await p.getByRole("button", { name: "Ver Extrato de tomate no Confiança" }).click();
+  const info = p.getByRole("dialog", { name: "No Confiança" });
+  await info.getByText("Extrato de Tomate Elefante 130g").first().waitFor();
+  await info.getByText("R$ 4,99", { exact: true }).waitFor();
+  await info.getByRole("row", { name: /Peso.*130 g/ }).waitFor();
+  await shot(p, "5-produto", false);
+  await info.getByRole("button", { name: "Fechar" }).click();
+  // Menos e mais; no último, o item sai e dá para desfazer
+  await p.getByRole("button", { name: "Diminuir Extrato de tomate" }).click();
+  await p.getByTestId("list-total").getByText("R$ 54,26").waitFor();
+  await p.getByRole("button", { name: "Aumentar Extrato de tomate" }).click();
+  await p.getByTestId("list-total").getByText("R$ 59,25").waitFor();
+  await p.getByRole("button", { name: "Tirar Palmito da lista" }).click();
+  await p.getByTestId("list-total").getByText("R$ 38,86").waitFor();
+  await p.waitForTimeout(900);
+  must(rowOf("Palmito").on_list === false && rowOf("Extrato de tomate").quantity === 2, "tirar ou mudar a quantidade não foi gravado");
+  await p.getByRole("button", { name: "Desfazer" }).click();
+  await p.getByTestId("list-total").getByText("R$ 59,25").waitFor();
+  log("Listas: um mercado só, produto do mercado em detalhe, menos, mais e tirar com desfazer");
+  await p.getByLabel("Supermercado").selectOption("tauste");
+  await p.getByRole("button", { name: "Dois mercados" }).click();
   await p.getByLabel("Mercado 2").selectOption("confianca");
-  await p.getByTestId("pair-summary").getByText(/Nos 4 itens que os dois têm: Tauste R\$\s65,98, Confiança R\$\s59,25\..*R\$\s57,21/).waitFor();
-  await p.getByRole("group", { name: "Onde comprar Salsicha" }).getByRole("button", { name: /Confiança/ }).click();
+  await line("Salsicha").getByText(/^Confiança R\$\s6,39 mais barato \(49,7%\)$/).waitFor();
+  await p.getByTestId("pair-summary").getByText(/Nos 4 itens que os dois têm: Tauste R\$\s65,98, Confiança R\$\s59,25\. Confiança sai R\$\s6,73 mais barato \(10,2%\)/).waitFor();
+  await p.getByRole("group", { name: "Onde comprar Salsicha" }).getByRole("button", { name: /^R\$.*Confiança/ }).click();
   await p.getByTestId("list-total").getByText("R$ 99,49").waitFor();
   must((await p.getByTestId("store-cart").count()) === 2, "deveria virar dois carrinhos");
   await p.waitForTimeout(400);
   must(rowOf("Salsicha").store_id === "confianca", "a escolha não foi gravada");
   await p.getByTestId("best-of-each").click();
   await p.getByTestId("list-total").getByText("R$ 97,11").waitFor();
-  await p.getByText("Sem preço em nenhum mercado: Alface hidropônica.").waitFor();
+  await p.getByText("Fora do total, não tem no Tauste: Alface hidropônica.").waitFor();
   await fits("listas");
   await shot(p, "5-listas");
   log("Listas: preço por preço, menor de cada e um carrinho por mercado");
@@ -187,7 +250,25 @@ try {
 
   // 5. Editar itens continua abrindo a lista completa; o link antigo escolhe a lista
   await p.getByTestId("edit-list").click();
-  await p.getByLabel("Adicionar item à lista").waitFor();
+  const search = p.getByLabel("Buscar ou acrescentar item");
+  await p.getByTestId("edit-count").getByText("6 itens").waitFor();
+  await fits("editar itens");
+  await shot(p, "5-editar");
+  await search.fill("palm");
+  await p.waitForTimeout(150);
+  must((await p.getByTestId("edit-row").count()) === 1, "a busca deveria filtrar a lista");
+  await p.getByRole("button", { name: "Tirar Palmito da lista" }).click();
+  await p.getByRole("list", { name: "Acrescentar à lista" }).getByRole("button", { name: "Pôr Palmito na lista" }).click();
+  must((await search.inputValue()) === "", "o campo deveria limpar ao acrescentar");
+  await p.getByRole("button", { name: "Aumentar Palmito" }).click();
+  await p.waitForTimeout(500);
+  must(rowOf("Palmito").quantity === 2 && rowOf("Palmito").on_list, "a quantidade não foi gravada");
+  await p.getByRole("button", { name: "Diminuir Palmito" }).click();
+  await search.fill("Fermento");
+  await p.getByRole("button", { name: /^Adicionar “Fermento”/ }).waitFor();
+  await shot(p, "5-editar-novo", false);
+  await search.fill("");
+  await p.waitForTimeout(500);
   await p.getByTestId("back-to-lists").click();
   await p.goto(`${BASE}/mercado?lista=${list.id}`);
   await p.getByTestId("list-total").getByText("R$ 97,11").waitFor();
@@ -199,15 +280,19 @@ try {
   await card("Salsicha").getByText("Pago").waitFor();
   await p.getByTestId("saved").getByText(/Economia de R\$/).waitFor();
   await card("Salsicha").getByText("Era R$ 15,50").waitFor();
-  await card("Salsicha").getByText(/mais barato/).first().waitFor();
+  await card("Salsicha").getByText("+R$ 6,39").waitFor();
+  await card("Salsicha").getByText("+98,6%").waitFor();
+  await card("Salsicha").getByRole("button", { name: /^Ver Salsicha no Tauste/ }).click();
+  await p.getByRole("dialog", { name: "No Tauste" }).getByText("Igual ao seu cadastro").waitFor();
+  await p.getByRole("dialog", { name: "No Tauste" }).getByRole("button", { name: "Fechar" }).click();
   await fits("comparativos");
   await shot(p, "8-comparativos");
   await p.getByRole("button", { name: "Caiu desde ontem" }).click();
   await p.waitForTimeout(200);
   must((await p.getByTestId("price-card").count()) === 1, "só a salsicha caiu desde ontem");
-  await p.getByRole("button", { name: "Tauste" }).click();
+  await p.getByRole("button", { name: "Tauste", exact: true }).click();
   await p.getByText("Nenhum preço caiu nos mercados escolhidos.").waitFor();
-  await p.getByRole("button", { name: "Tauste" }).click();
+  await p.getByRole("button", { name: "Tauste", exact: true }).click();
   await p.getByRole("button", { name: "Todos", exact: true }).click();
   await card("Alface").getByRole("button", { name: "Buscar Alface hidropônica no Tauste" }).click();
   const find = p.getByRole("dialog", { name: "Buscar no Tauste" });
@@ -233,8 +318,8 @@ try {
   await p.getByRole("button", { name: "2025", exact: true }).click();
   await p.getByTestId("year-total").getByText("R$ 50,50").waitFor();
   await p.getByTestId("tab-comparativos").click();
-  await p.waitForFunction(() => document.querySelector("#nota-ref")?.value);
-  must((await p.getByLabel("Comparar com o preço pago em").inputValue()) === "n2", "Comparativos deveria usar a nota marcada");
+  await p.waitForFunction(() => document.querySelector("#nota-ref")?.dataset.note);
+  must((await p.getByLabel("Mostrar a diferença para").getAttribute("data-note")) === "n2", "Comparativos deveria usar a nota marcada");
   await p.goto(`${BASE}/mercado?aba=compras`);
   await p.getByTestId("notes-page").getByTestId("send-file").click();
   await p.getByTestId("nfce-file").waitFor();
@@ -258,6 +343,21 @@ try {
     must((await d.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)) <= 0, "comparativos: mais larga que 1024");
     await d.close();
   }
+  // 9. Excluir lista: some, volta com Desfazer, e a padrão também sai (outra assume o lugar)
+  await p.goto(`${BASE}/mercado?aba=listas`);
+  const pill = (name) => p.getByTestId("list-pill").filter({ hasText: name });
+  await pill("Lista atual").click();
+  await p.getByTestId("delete-list").click();
+  await p.getByText("Lista “Lista atual” excluída.").waitFor();
+  must((await pill("Lista atual").count()) === 0, "a lista deveria sumir na hora");
+  await p.getByRole("button", { name: "Desfazer", exact: true }).click();
+  await pill("Lista atual").waitFor();
+  must(tables.grocery_lists.length === 2, "com Desfazer nada sai do banco");
+  await p.getByTestId("delete-list").click();
+  await p.waitForTimeout(7800);
+  must(tables.grocery_lists.length === 1 && tables.grocery_lists[0].is_default === true, "a lista padrão deveria sair e a outra assumir");
+  must(tables.grocery_items.length > 5, "os produtos continuam no catálogo");
+  log("Excluir lista: desfazer, e a lista padrão passa o lugar para outra");
   must(!errors.length, "erros na página: " + errors.join(" | "));
   console.log("TUDO OK");
 } catch (e) {

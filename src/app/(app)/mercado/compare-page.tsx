@@ -6,15 +6,16 @@ import { createClient } from "@/lib/supabase/client";
 import { ptError } from "@/lib/errors";
 import { formatBRL, formatDate } from "@/lib/format";
 import { startQty } from "@/lib/catalog";
-import { againstReference, droppedFrom, equalSpread, referenceNote, splitSavings, statusOf, yesterdayWindow, type ReferencePaid } from "@/lib/market-pages";
+import { againstReference, droppedFrom, equalSpread, gapTo, referenceNote, splitSavings, statusOf, yesterdayWindow, type ReferencePaid } from "@/lib/market-pages";
 import { packLabel } from "@/lib/nfce-product";
-import { paidPack, unitPrice } from "@/lib/prices";
+import { formatPct, paidPack, unitPrice } from "@/lib/prices";
 import type { StoreOffer } from "@/lib/store-cart";
 import type { GroceryItem, PriceCandidate } from "@/lib/types";
 import { useHousehold } from "@/components/household-provider";
 import { Sheet } from "@/components/sheet";
 import { count, describe, packOf, Photo, Pills, STATUS_BORDER } from "./market-ui";
 import { callPrices, linkProduct } from "./price-panel";
+import { ProductDetail, type Shown } from "./product-detail";
 import type { Receipt } from "./notes-page";
 import { useListLines, type Market, type MarketStore } from "./use-market";
 import type { useLists } from "./use-lists";
@@ -91,6 +92,9 @@ export function ComparePage({ market, lists }: { market: Market; lists: ReturnTy
   const [search, setSearch] = useState<{ item: GroceryItem; store: MarketStore } | null>(null);
   const { yesterday, todayStart } = useYesterday(household.id);
   const ref = useReference(household.id);
+  // Base da diferença: o menor preço, um mercado ("loja:<id>") ou a nota escolhida
+  const [against, setAgainst] = useState("menor");
+  const [detail, setDetail] = useState<Shown | null>(null);
 
   const shown = useMemo(() => stores.filter((s) => !off.has(s.id)), [stores, off]);
   const ids = useMemo(() => shown.map((s) => s.id), [shown]);
@@ -117,7 +121,25 @@ export function ComparePage({ market, lists }: { market: Market; lists: ReturnTy
       const o = offers?.get(s);
       return o && statusOf(o) === "ok" ? [o.pay] : [];
     });
-    return { offer, status, lowest: !!offer && status === "ok" && equal.length > 1 && offer.pay <= Math.min(...equal), was: wasOf(offer), cmp: offer ? againstReference(offer.product, ref.prices?.get(item.id)) : null };
+    const all = ids.flatMap((s) => {
+      const o = offers?.get(s);
+      return o ? [{ store: s, o }] : [];
+    });
+    const same = all.filter((x) => statusOf(x.o) === "ok");
+    const cheapest = [...(same.length ? same : all)].sort((x, y) => x.o.pay - y.o.pay)[0];
+    const base = against === "menor" ? cheapest?.o : offers?.get(against.slice(5));
+    const signed = (diff: number, pct: number, per: string | null) => [`${diff > 0 ? "+" : "−"}${formatBRL(Math.abs(diff))}${per ? ` por ${per}` : ""}`, `${diff > 0 ? "+" : "−"}${formatPct(pct)}`];
+    let diff: string[] = [];
+    if (offer && against === "nota") {
+      const c = againstReference(offer.product, ref.prices?.get(item.id));
+      if (c) diff = c.direction === "same" ? ["Igual à nota"] : signed(c.diff, c.pct, null);
+    } else if (offer && base) {
+      const g = offer === base ? null : gapTo(offer.product, base.product);
+      if (g && Math.abs(g.diff) >= 0.005) diff = signed(g.diff, g.pct, g.per);
+      else if (against !== "menor") diff = [offer === base ? "Base" : "Mesmo preço"];
+      else diff = [offer !== base ? "Mesmo preço" : all.some((x) => x.o.pay < offer.pay) ? "Menor igual" : "Menor preço"];
+    }
+    return { offer, status, diff, lowest: !!offer && status === "ok" && equal.length > 1 && offer.pay <= Math.min(...equal), was: wasOf(offer) };
   };
   const cell = (item: GroceryItem, store: MarketStore) => {
     const c = cellOf(item, store.id);
@@ -127,17 +149,13 @@ export function ComparePage({ market, lists }: { market: Market; lists: ReturnTy
           <button type="button" onClick={() => setSearch({ item, store })} className="flex min-h-11 w-full items-center gap-1.5 text-sm font-medium" aria-label={`Buscar ${item.name} no ${store.name}`}><Search className="size-4" aria-hidden /> Buscar</button>
         </div>
       );
-    const notes = [
-      c.status === "similar" ? "Similar" : null,
-      c.was != null ? `Era ${formatBRL(c.was)}` : null,
-      c.cmp ? (c.cmp.direction === "same" ? "Igual à nota" : `${formatBRL(Math.abs(c.cmp.diff))} mais ${c.cmp.diff > 0 ? "caro" : "barato"}`) : null,
-    ].filter(Boolean);
+    const { product } = c.offer;
+    const notes = [c.status === "similar" ? "Similar" : null, c.was != null ? `Era ${formatBRL(c.was)}` : null, ...c.diff].filter((n) => n != null);
     return (
-      <div className={`flex min-h-14 flex-col justify-center rounded-[14px] border-2 px-2.5 py-1.5 ${STATUS_BORDER[c.status]} ${c.lowest ? "bg-lime" : "bg-field"}`} data-testid="cell" data-status={c.status} title={c.offer.product.name}>
-        <span className="font-medium tabular-nums">{formatBRL(Number(c.offer.product.last_price))}{c.lowest && <span className="sr-only">, menor preço</span>}</span>
-        {(notes.length ? notes : ["Igual"]).map((n) => <span key={n} className="block text-[13px]">{n}</span>)}
-        {c.status === "similar" && <span className="block text-[13px] break-words text-muted">{c.offer.product.name}</span>}
-      </div>
+      <button type="button" onClick={() => setDetail({ item, product })} className={`flex min-h-14 w-full flex-col justify-center rounded-[14px] border-2 px-2.5 py-1.5 text-left ${STATUS_BORDER[c.status]} ${c.lowest ? "bg-lime" : "bg-field"}`} data-testid="cell" data-status={c.status} aria-label={`Ver ${item.name} no ${store.name}: ${[formatBRL(Number(product.last_price)), ...notes].join(", ")}`}>
+        <span className="font-medium tabular-nums">{formatBRL(Number(product.last_price))}</span>
+        {notes.map((n) => <span key={n} className="block text-[13px] tabular-nums">{n}</span>)}
+      </button>
     );
   };
   const paidOf = (item: GroceryItem) => {
@@ -162,6 +180,7 @@ export function ComparePage({ market, lists }: { market: Market; lists: ReturnTy
                   else next.delete(s.id);
                   // Sempre fica pelo menos um mercado
                   if (next.size < stores.length) setOff(next);
+                  if (on && against === `loja:${s.id}` && next.size < stores.length) setAgainst("menor");
                 }} className={`inline-flex min-h-11 items-center gap-1.5 rounded-full border-[1.5px] px-3.5 text-sm font-medium ${on ? "border-foreground bg-field" : "border-foreground/50"}`}>
                   {on && <Check className="size-4" aria-hidden />} {s.name}
                 </button>
@@ -171,10 +190,21 @@ export function ComparePage({ market, lists }: { market: Market; lists: ReturnTy
         )}
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
-            <label htmlFor="nota-ref" className="label">Comparar com o preço pago em</label>
-            <select id="nota-ref" className="input" value={ref.refId} onChange={(e) => ref.setPicked(e.target.value)}>
-              {ref.notes.map((n) => <option key={n.id} value={n.id}>{n.store_name ?? "Nota"}, {formatDate(n.issued_at + "T12:00:00")}</option>)}
-              <option value="">Sem referência</option>
+            <label htmlFor="nota-ref" className="label">Mostrar a diferença para</label>
+            <select id="nota-ref" className="input" data-note={ref.refId} value={against === "nota" ? `nota:${ref.refId}` : against} onChange={(e) => {
+              const v = e.target.value;
+              if (v.startsWith("nota:")) ref.setPicked(v.slice(5));
+              setAgainst(v.startsWith("nota:") ? "nota" : v);
+            }}>
+              <option value="menor">Menor preço entre iguais</option>
+              <optgroup label="Mercado">
+                {shown.map((s) => <option key={s.id} value={`loja:${s.id}`}>{s.name}</option>)}
+              </optgroup>
+              {ref.notes.length > 0 && (
+                <optgroup label="Preço pago na nota">
+                  {ref.notes.map((n) => <option key={n.id} value={`nota:${n.id}`}>{n.store_name ?? "Nota"}, {formatDate(n.issued_at + "T12:00:00")}</option>)}
+                </optgroup>
+              )}
             </select>
           </div>
           <div>
@@ -187,7 +217,7 @@ export function ComparePage({ market, lists }: { market: Market; lists: ReturnTy
         </div>
       </section>
 
-      <p className="text-sm text-muted">Fundo verde-limão: menor preço entre produtos iguais. Linha verde: produto igual. Linha amarela: similar, confira marca e peso. Linha vermelha: não encontrado.</p>
+      <p className="text-sm text-muted">Fundo verde-limão: menor preço entre produtos iguais. Linha verde: produto igual. Linha amarela: similar, confira marca e peso. Linha vermelha: não encontrado. Toque em um preço para ver o produto como o mercado anuncia.</p>
 
       {market.loading || !market.pricesReady ? (
         <div className="h-60 animate-pulse rounded-[28px] bg-surface" />
@@ -238,6 +268,7 @@ export function ComparePage({ market, lists }: { market: Market; lists: ReturnTy
           </ul>
         </>
       )}
+      <ProductDetail shown={detail} storeName={storeName} onClose={() => setDetail(null)} />
       <Sheet open={!!search} title={search ? `Buscar no ${search.store.name}` : "Buscar"} onClose={() => setSearch(null)}>
         {search && <FindProduct item={search.item} store={search.store} onDone={() => { setSearch(null); reloadPrices(); }} />}
       </Sheet>

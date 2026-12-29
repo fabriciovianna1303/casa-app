@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { ptError } from "@/lib/errors";
 import { isLive } from "@/lib/market-pages";
@@ -92,18 +92,28 @@ export type Market = ReturnType<typeof useMarket>;
 export function useListLines(householdId: string, listId: string | null) {
   const [state, setState] = useState<{ id: string | null; rows: GroceryListItem[] | null }>({ id: null, rows: null });
   const [error, setError] = useState("");
-  const rows = state.id === listId ? state.rows : null;
+  // Item tirado continua no estado, fora da lista, para o "Desfazer"
+  const rows = useMemo(() => (state.id === listId ? (state.rows?.filter((r) => r.on_list) ?? null) : null), [state, listId]);
+
+  // Gravações em ordem; enquanto houver uma no caminho, o que vem do banco ainda é antigo
+  const saving = useRef(0);
+  const last = useRef<Promise<unknown>>(Promise.resolve());
 
   const load = useCallback(async () => {
-    if (!listId) return;
+    if (!listId || saving.current) return;
     const { data, error: e } = await createClient().from("grocery_list_items").select("*").eq("list_id", listId).eq("on_list", true);
     if (e) {
       if (!readScreen(`itens:${listId}`)) setError(ptError(e));
       return;
     }
+    if (saving.current) return;
     setState({ id: listId, rows: (data ?? []) as GroceryListItem[] });
     writeScreen(`itens:${listId}`, data);
   }, [listId]);
+  const latest = useRef(load);
+  useEffect(() => {
+    latest.current = load;
+  }, [load]);
 
   useEffect(() => {
     if (!listId) return;
@@ -128,7 +138,7 @@ export function useListLines(householdId: string, listId: string | null) {
   }, [householdId, listId, load]);
 
   /** Muda na tela na hora e grava; se falhar, volta ao que está no banco. */
-  async function save(patches: Map<string, Partial<Pick<GroceryListItem, "store_id" | "checked" | "checked_at">>>) {
+  async function save(patches: Map<string, Partial<Pick<GroceryListItem, "store_id" | "checked" | "checked_at" | "quantity" | "unit" | "on_list">>>) {
     if (!listId || !patches.size) return;
     setError("");
     setState((s) => ({ ...s, rows: (s.rows ?? []).map((r) => (patches.has(r.item_id) ? { ...r, ...patches.get(r.item_id) } : r)) }));
@@ -139,18 +149,27 @@ export function useListLines(householdId: string, listId: string | null) {
       g.ids.push(id);
       groups.set(k, g);
     }
-    const supabase = createClient();
-    const results = await Promise.all([...groups.values()].map((g) => supabase.from("grocery_list_items").update(g.patch).eq("list_id", listId).in("item_id", g.ids)));
-    const failed = results.find((r) => r.error)?.error;
-    if (failed) {
-      setError(ptError(failed));
-      load();
-    }
+    saving.current++;
+    const send = async () => {
+      const supabase = createClient();
+      const results = await Promise.all([...groups.values()].map((g) => supabase.from("grocery_list_items").update(g.patch).eq("list_id", listId).in("item_id", g.ids)));
+      return results.find((r) => r.error)?.error;
+    };
+    const run = last.current.then(send, send);
+    last.current = run;
+    const failed = await run.catch((e) => e as Error);
+    saving.current--;
+    if (failed) setError(ptError(failed));
+    // A pessoa pode ter trocado de lista enquanto gravava
+    latest.current();
   }
   const chooseStores = (to: Map<string, string>) => save(new Map([...to].map(([id, store_id]) => [id, { store_id }])));
   const setBought = (ids: string[], bought: boolean) => {
     const checked_at = bought ? new Date().toISOString() : null;
     return save(new Map(ids.map((id) => [id, { checked: bought, checked_at }])));
   };
-  return { rows, error, chooseStores, setBought };
+  const setQty = (id: string, quantity: number, unit: string | null) => save(new Map([[id, { quantity, unit }]]));
+  /** Tira da lista (ou devolve); o produto continua no catálogo da casa. */
+  const setOnList = (id: string, on: boolean) => save(new Map([[id, { on_list: on }]]));
+  return { rows, error, chooseStores, setBought, setQty, setOnList };
 }

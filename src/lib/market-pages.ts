@@ -1,6 +1,6 @@
 /** Contas das quatro páginas do Mercado: situação do produto, economia ao dividir, queda de preço e notas por mês. Código puro. */
 import type { CartLine, StoreOffer } from "./store-cart";
-import { compareWithPaid, type Comparison, type Pack } from "./prices";
+import { compareWithPaid, parsePack, unitPrice, type Comparison, type Pack } from "./prices";
 import type { StoreProduct } from "./types";
 
 export type Status = "ok" | "similar" | "out";
@@ -22,6 +22,50 @@ export function cheapestStore(line: CartLine | undefined, stores: string[]): str
   });
   const same = has.filter((x) => statusOf(x.o) === "ok");
   return (same.length ? same : has).sort((a, b) => a.o.pay - b.o.pay)[0]?.id ?? null;
+}
+
+/**
+ * O mercado de cada item entre os pedidos (um ou dois). Escolha em outro mercado vale o primeiro pedido.
+ * Mercado sem o produto não passa o item para outro: ele fica sem preço, e a pessoa decide.
+ */
+export function assignStores(ids: string[], stores: string[], choices: ReadonlyMap<string, string>): Map<string, string> {
+  if (!stores.length) return new Map();
+  return new Map(ids.map((id) => {
+    const wanted = choices.get(id);
+    return [id, wanted && stores.includes(wanted) ? wanted : stores[0]];
+  }));
+}
+
+type Priced = Pick<StoreProduct, "name" | "last_price" | "pack_qty" | "pack_unit">;
+const packOfProduct = (p: Priced): Pack | null => (p.pack_qty && p.pack_unit ? { qty: Number(p.pack_qty), unit: p.pack_unit } : parsePack(p.name));
+
+/** Diferença entre dois preços. per: a conta é por kg, L ou unidade, porque as embalagens têm tamanhos diferentes. */
+export type Gap = { diff: number; pct: number; per: string | null };
+const gap = (price: number, base: number, per: string | null): Gap | null => (base > 0 ? { diff: r2(price - base), pct: Math.round(((price - base) / base) * 1000) / 10, per } : null);
+
+/** Quanto cada um custa por kg, L ou unidade, só quando os tamanhos são conhecidos e diferentes. */
+function perUnit(a: Priced, b: Priced) {
+  const [x, y] = [packOfProduct(a), packOfProduct(b)];
+  if (!x || !y || x.unit !== y.unit || Math.abs(x.qty - y.qty) < 0.001) return null;
+  const [u, v] = [unitPrice(Number(a.last_price), x), unitPrice(Number(b.last_price), y)];
+  return u && v && u.per === v.per ? { a: u.value, b: v.value, per: u.per } : null;
+}
+
+/** Quanto o produto está acima (+) ou abaixo (−) do que serve de base; com embalagens diferentes, na mesma medida. */
+export function gapTo(product: Priced, base: Priced): Gap | null {
+  if (product.last_price == null || base.last_price == null) return null;
+  const u = perUnit(product, base);
+  return u ? gap(u.a, u.b, u.per) : gap(Number(product.last_price), Number(base.last_price), null);
+}
+
+export type StoreGap = { cheaper: "a" | "b" | null; diff: number; pct: number };
+const cheaperOf = (a: number, b: number): StoreGap => ({ cheaper: Math.abs(a - b) < 0.005 ? null : a < b ? "a" : "b", diff: r2(Math.abs(a - b)), pct: Math.max(a, b) > 0 ? Math.round((Math.abs(a - b) / Math.max(a, b)) * 1000) / 10 : 0 });
+
+/** Qual dos dois mercados está mais barato, em reais e em porcentagem do mais caro. unit: a mesma conta por kg, L ou unidade, se os pesos são diferentes. */
+export function storeGap(a: Priced, b: Priced): (StoreGap & { unit: (StoreGap & { per: string }) | null }) | null {
+  if (a.last_price == null || b.last_price == null) return null;
+  const u = perUnit(a, b);
+  return { ...cheaperOf(Number(a.last_price), Number(b.last_price)), unit: u ? { ...cheaperOf(u.a, u.b), per: u.per } : null };
 }
 
 /** Quanto custam, em cada um dos dois mercados e no menor de cada, os itens que os dois têm. */

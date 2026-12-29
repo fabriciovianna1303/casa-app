@@ -15,7 +15,8 @@ import type { Meal, MealPlan, RecipeIngredient } from "@/lib/types";
 import { useHousehold } from "@/components/household-provider";
 import { PageHeader } from "@/components/page-header";
 import { Sheet } from "@/components/sheet";
-import { AddMeal, Portions, type PlanRecipe } from "./add-meal";
+import { Portions } from "@/components/stepper";
+import { AddMeal, type PlanRecipe } from "./add-meal";
 import { WeekList } from "./week-list";
 
 export function WeekView() {
