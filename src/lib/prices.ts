@@ -17,6 +17,22 @@ export function comparePaid(current: number | null | undefined, paid: number | n
   return { pct, diff, direction: Math.abs(pct) < 0.5 ? "same" : pct < 0 ? "down" : "up" };
 }
 
+/** A embalagem da compra; comprado por peso, o preço pago é o do quilo. */
+export function paidPack(p: { unit?: string | null; pack_qty?: number | null; pack_unit?: string | null }): Pack | null {
+  if (/^kg$/i.test(p.unit?.trim() ?? "")) return { qty: 1000, unit: "g" };
+  return p.pack_qty && p.pack_unit ? { qty: Number(p.pack_qty), unit: p.pack_unit as Pack["unit"] } : null;
+}
+
+type PricedProduct = { name: string; last_price: number | null; pack_qty: number | null; pack_unit: string | null };
+
+/** Compara o produto com o que se pagaria pela mesma quantidade; sem os dois tamanhos, embalagem com embalagem. */
+export function compareWithPaid(product: PricedProduct | null, paid: { price: number; pack: Pack | null } | null): Comparison | null {
+  if (product?.last_price == null || !paid) return null;
+  const pack = product.pack_qty && product.pack_unit ? { qty: Number(product.pack_qty), unit: product.pack_unit } : parsePack(product.name);
+  const same = pack && paid.pack && pack.unit === paid.pack.unit;
+  return comparePaid(Number(product.last_price), same ? (paid.price / paid.pack!.qty) * pack.qty : paid.price);
+}
+
 export function formatPct(pct: number) {
   return `${new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 }).format(Math.abs(pct))}%`;
 }

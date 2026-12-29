@@ -518,7 +518,7 @@ export function ProductsView({ api, targetId, onTarget, onOpenList }: { api: Lis
 }
 
 const plural = (n: number) => `${n} ${n === 1 ? "produto" : "produtos"}`;
-const lastPaid = (i: ItemPrices | undefined) => (i?.paid ? { price_paid: i.paid.price, purchased_at: i.paid.at, store_name: i.paid.store, quantity: null, unit: null } : null);
+const lastPaid = (i: ItemPrices | undefined) => (i?.paid ? { price_paid: i.paid.price, purchased_at: i.paid.at, store_name: i.paid.store, quantity: null, unit: null, pack_qty: i.paid.pack?.qty ?? null, pack_unit: i.paid.pack?.unit ?? null } : null);
 
 /** Um produto: foto, o que é, menor preço e onde, e como isso se compara com a última compra. */
 function ProductRow({ item, line, info, storeName, tone, onStep, onOpen }: { item: GroceryItem; line: Line | undefined; info: ItemPrices | undefined; storeName: (id: string) => string; tone: string; onStep: (dir: 1 | -1) => void; onOpen: () => void }) {

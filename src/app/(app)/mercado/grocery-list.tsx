@@ -7,7 +7,7 @@ import { ArrowDown, ArrowUp, Check, ChevronLeft, CloudOff, FileUp, Globe, Share2
 import { createClient } from "@/lib/supabase/client";
 import { ptError } from "@/lib/errors";
 import { formatBRL, formatQty } from "@/lib/format";
-import { formatPct, productLabel } from "@/lib/prices";
+import { compareWithPaid, formatPct, productLabel } from "@/lib/prices";
 import { basketLines } from "@/lib/market-compare";
 import { projectList } from "@/lib/projection";
 import { cartLines, splitCart } from "@/lib/store-cart";
@@ -41,7 +41,7 @@ import { StaplesPicker } from "./staples-picker";
 import { ProductPicker } from "./product-picker";
 import { SectionsEditor } from "./sections-editor";
 
-import { compareToPaid, useAutoLink, usePrices } from "./use-prices";
+import { useAutoLink, usePrices } from "./use-prices";
 const OnlineOrder = dynamic(() => import("./online-order").then((m) => m.OnlineOrder), { ssr: false });
 const ShoppingMode = dynamic(() => import("./shopping-mode").then((m) => m.ShoppingMode), { ssr: false });
 const ImportPanel = dynamic(() => import("./import-panel").then((m) => m.ImportPanel), { ssr: false });
@@ -833,7 +833,7 @@ function GroceryListInner({ list, bar }: { list: GroceryList; bar: React.ReactNo
                             const p = chosen.get(item.id);
                             if (item.checked) return null;
                             if (!p) return pr?.best && split.base ? <span className="max-w-24 text-right text-xs text-up">sem preço no {storeName(split.storeOf.get(item.id) ?? split.base)}</span> : null;
-                            const c = compareToPaid(p, pr?.paid ?? null);
+                            const c = compareWithPaid(p, pr?.paid ?? null);
                             return (
                               <span className="flex flex-col items-end text-xs leading-tight" data-testid="item-price">
                                 <span className="font-medium">{formatBRL(Number(p.last_price))}</span>
