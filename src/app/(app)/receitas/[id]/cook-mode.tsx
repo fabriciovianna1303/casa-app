@@ -1,63 +1,115 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight, ListChecks, X } from "lucide-react";
+import { useWakeLock } from "@/lib/use-wake-lock";
+import { clearCook, writeCook, type CookSession } from "@/lib/recipes/cook-session";
+import { formatAmount } from "@/lib/recipes/scale";
+import { stepIngredients } from "@/lib/recipes/step-ingredients";
+import { stepTimes, type KitchenTimer } from "@/lib/recipes/timers";
+import { RunningTimers, StepTimers } from "./kitchen-timers";
 
-/** Tela cheia com um passo por vez, letra grande e a tela sempre ligada. */
-export function CookMode({ title, steps, ingredients, onClose }: { title: string; steps: string[]; ingredients: string[]; onClose: () => void }) {
-  const [idx, setIdx] = useState(0);
+export type CookIngredient = { id: string; item: string; text: string; grams: number | null };
+
+function Amount({ i }: { i: CookIngredient }) {
+  return <>{i.text}{i.grams != null && <span className="whitespace-nowrap text-muted"> ≈ {formatAmount(i.grams, "g")} g</span>}</>;
+}
+
+/** Tela cheia com um passo por vez, letra grande, ingredientes e cronômetros do passo, e a tela sempre ligada. */
+export function CookMode({ recipeId, title, steps, ingredients, servings, scaled, initial, onClose }: {
+  recipeId: string;
+  title: string;
+  steps: string[];
+  ingredients: CookIngredient[];
+  servings: number | null;
+  /** Porções diferentes das da receita: os números escritos no passo não mudam */
+  scaled: boolean;
+  initial: CookSession | null;
+  onClose: () => void;
+}) {
+  const [idx, setIdx] = useState(initial?.step ?? 0);
+  const [timers, setTimers] = useState<KitchenTimer[]>(initial?.timers ?? []);
   const [showIng, setShowIng] = useState(false);
-  const [awake, setAwake] = useState(false);
+  const awake = useWakeLock(true);
+  const byStep = useMemo(() => stepIngredients(steps, ingredients.map((i) => i.item)), [steps, ingredients]);
+  const times = useMemo(() => steps.map(stepTimes), [steps]);
 
   useEffect(() => {
-    let lock: WakeLockSentinel | null = null;
-    const request = async () => {
-      try {
-        lock = await navigator.wakeLock?.request("screen");
-        setAwake(!!lock);
-      } catch {
-        setAwake(false);
-      }
-    };
-    request();
-    const onVisible = () => document.visibilityState === "visible" && request();
-    document.addEventListener("visibilitychange", onVisible);
+    if (idx || timers.length) writeCook(recipeId, { step: idx, servings, timers });
+    else clearCook(recipeId);
+  }, [recipeId, idx, servings, timers]);
+
+  const go = useCallback((n: number) => {
+    setShowIng(false);
+    setIdx(Math.min(steps.length - 1, Math.max(0, n)));
+  }, [steps.length]);
+
+  const leave = useCallback(() => {
+    if (timers.length && !confirm("Sair do modo cozinha? O tempo continua contando, mas o alarme só toca com esta tela aberta.")) return;
+    onClose();
+  }, [timers.length, onClose]);
+
+  function finish() {
+    if (timers.length && !confirm("Ainda há cronômetro ligado. Terminar e apagar?")) return;
+    clearCook(recipeId);
+    onClose();
+  }
+
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "ArrowRight") setIdx((i) => Math.min(steps.length - 1, i + 1));
-      if (e.key === "ArrowLeft") setIdx((i) => Math.max(0, i - 1));
-      if (e.key === "Escape") onClose();
+      if (e.target instanceof HTMLInputElement) return;
+      if (e.key === "ArrowRight") go(idx + 1);
+      if (e.key === "ArrowLeft") go(idx - 1);
+      if (e.key === "Escape") leave();
     };
     window.addEventListener("keydown", onKey);
-    return () => {
-      lock?.release().catch(() => {});
-      document.removeEventListener("visibilitychange", onVisible);
-      window.removeEventListener("keydown", onKey);
-    };
-  }, [steps.length, onClose]);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [go, idx, leave]);
+
+  const here = byStep[idx];
 
   return (
     <div role="dialog" aria-modal="true" aria-label={`Modo cozinha: ${title}`} className="pt-safe pb-safe fixed inset-0 z-50 flex flex-col bg-background">
       <div className="flex items-center gap-2 px-4 py-3">
         <p className="min-w-0 flex-1 truncate text-sm text-muted">{title}{awake ? " · tela sempre ligada" : ""}</p>
-        <button className="btn-ghost size-11 px-0" onClick={() => setShowIng((v) => !v)} aria-pressed={showIng} aria-label="Ingredientes"><ListChecks className="size-5" /></button>
-        <button className="btn-ghost size-11 px-0" onClick={onClose} aria-label="Sair do modo cozinha"><X className="size-5" /></button>
+        <button className="btn-ghost size-11 px-0" onClick={() => setShowIng((v) => !v)} aria-pressed={showIng} aria-label="Todos os ingredientes"><ListChecks className="size-5" /></button>
+        <button className="btn-ghost size-11 px-0" onClick={leave} aria-label="Sair do modo cozinha"><X className="size-5" /></button>
       </div>
       {showIng ? (
         <ul className="flex-1 space-y-2 overflow-y-auto px-6 py-4 text-xl">
-          {ingredients.map((i, n) => <li key={n}>{i}</li>)}
+          {ingredients.map((i) => <li key={i.id}><Amount i={i} /></li>)}
         </ul>
       ) : (
-        <div className="flex flex-1 flex-col justify-center gap-6 overflow-y-auto px-6">
-          <p className="text-sm text-muted">Passo {idx + 1} de {steps.length}</p>
-          <p className="text-3xl leading-snug font-medium tracking-[-0.02em] md:text-5xl" aria-live="polite">{steps[idx]}</p>
+        <div key={idx} className="flex flex-1 flex-col overflow-y-auto px-6 py-4">
+          <div className="my-auto space-y-6">
+            <p className="text-sm text-muted">Passo {idx + 1} de {steps.length}</p>
+            <p className="text-3xl leading-snug font-medium tracking-[-0.02em] break-words md:text-5xl" aria-live="polite">{steps[idx]}</p>
+            {here.length > 0 && (
+              <section aria-label="Ingredientes deste passo" className="rounded-2xl bg-surface p-4">
+                <ul className="space-y-2 text-xl">
+                  {here.map(({ index, also }) => (
+                    <li key={ingredients[index].id}>
+                      <Amount i={ingredients[index]} />
+                      {also.length > 0 && (
+                        <span className="block text-sm text-muted">total da receita, usado também {also.length === 1 ? "no passo" : "nos passos"} {also.map((n) => n + 1).join(", ")}</span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+                {scaled && servings && <p className="pt-3 text-sm text-muted">Quantidades para {servings} {servings === 1 ? "porção" : "porções"}. Números e tempos escritos no passo são os da receita original.</p>}
+              </section>
+            )}
+            <StepTimers step={idx} times={times[idx]} timers={timers} setTimers={setTimers} />
+          </div>
         </div>
       )}
+      <RunningTimers timers={timers} setTimers={setTimers} />
       <div className="grid grid-cols-2 gap-3 p-4">
-        <button className="btn-secondary min-h-16 text-lg" disabled={idx === 0} onClick={() => setIdx((i) => i - 1)}><ChevronLeft className="size-5" aria-hidden /> Anterior</button>
+        <button className="btn-secondary min-h-16 text-lg" disabled={idx === 0} onClick={() => go(idx - 1)}><ChevronLeft className="size-5" aria-hidden /> Anterior</button>
         {idx < steps.length - 1 ? (
-          <button className="btn-primary min-h-16 text-lg" onClick={() => setIdx((i) => i + 1)}>Próximo <ChevronRight className="size-5" aria-hidden /></button>
+          <button className="btn-primary min-h-16 text-lg" onClick={() => go(idx + 1)}>Próximo <ChevronRight className="size-5" aria-hidden /></button>
         ) : (
-          <button className="btn-primary min-h-16 text-lg" onClick={onClose}>Terminei</button>
+          <button className="btn-primary min-h-16 text-lg" onClick={finish}>Terminei</button>
         )}
       </div>
     </div>

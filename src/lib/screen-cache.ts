@@ -21,4 +21,10 @@ export function writeScreen<T>(key: string, value: T) {
   }
 }
 
+export function removeScreen(key: string) {
+  try {
+    localStorage.removeItem(PREFIX + key);
+  } catch {}
+}
+
 export const SCREEN_PREFIX = PREFIX;
