@@ -1,6 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import { CATEGORY_IDS } from "./categories";
+import { checkUsedIn } from "./step-ingredients";
 
 /** Formato que a IA (Gemini) devolve. Tudo que não estiver na fonte fica null/vazio e entra em "incertos". */
 export const RecipeDraftSchema = z.object({
@@ -8,6 +9,8 @@ export const RecipeDraftSchema = z.object({
   title: z.string().describe("Título curto da receita em português"),
   servings: z.number().int().nullable().describe("Porções, se informado"),
   total_minutes: z.number().int().nullable().describe("Tempo total em minutos, se informado"),
+  // Antes dos ingredientes: a IA escreve nesta ordem, e só acerta o número do passo se ele já estiver escrito
+  steps: z.array(z.string()).describe("Modo de preparo em passos curtos, na ordem"),
   ingredients: z.array(
     z.object({
       quantity: z.number().nullable().describe("Quantidade numérica: 0.5 para meia, 1.5 para uma e meia; null para 'a gosto'"),
@@ -19,13 +22,24 @@ export const RecipeDraftSchema = z.object({
       uncertain: z.boolean().describe("true se a quantidade ou o item foi deduzido e não está claro na fonte"),
     }),
   ),
-  steps: z.array(z.string()).describe("Modo de preparo em passos curtos, na ordem"),
   tips: z.array(z.string()).describe("Dicas que aparecem na fonte"),
   tags: z.array(z.string()).describe("Até 5 tags em minúsculas: doce, salgado, jantar, sem glúten, airfryer..."),
   category: z.enum(CATEGORY_IDS).nullable().describe("Tipo da receita: doces, bolos, paes, cafe (café da manhã), salgados, massas, carnes, aves, peixes, saladas, sopas, acompanhamentos, bebidas ou outros"),
   uncertain_fields: z.array(z.enum(["title", "servings", "total_minutes", "ingredients", "steps"])).describe("Campos em que você não tem certeza"),
 });
 export type RecipeDraft = z.infer<typeof RecipeDraftSchema>;
+
+/** Confere os passos ligados pela IA com o texto deles e tira as partes de caixa alta ("RECHEIO" → "Recheio"). */
+export function checkParts(d: RecipeDraft): RecipeDraft {
+  const used = checkUsedIn(d.steps, d.ingredients.map((i) => i.item), d.ingredients.map((i) => i.used_in));
+  return {
+    ...d,
+    ingredients: d.ingredients.map((i, n) => {
+      const s = i.section?.trim() || null;
+      return { ...i, used_in: used[n], section: s && s === s.toUpperCase() ? s.charAt(0) + s.slice(1).toLowerCase() : s };
+    }),
+  };
+}
 
 const SYSTEM = `Você transforma um vídeo de receita (Instagram, TikTok, YouTube) numa receita estruturada em português do Brasil.
 A fonte pode ter: a legenda/descrição do post, o texto de um site de receita, a capa e o próprio vídeo. Quando houver vídeo, assista inteiro: transcreva o que a pessoa FALA e o que aparece escrito ou é feito na tela, e use isso para os ingredientes, quantidades e o modo de preparo. Junte com a legenda quando ela tiver a receita escrita (a legenda escrita vale mais para quantidades exatas).
@@ -194,7 +208,7 @@ export async function extractRecipe(input: { text: string; /** Fotos e prints da
   // Tipo de receita é opcional: sem ele, o app adivinha pelo título
   const parsed = RecipeDraftSchema.safeParse({ category: null, ...(json as object) });
   if (!parsed.success) throw new Error("Gemini devolveu receita fora do formato");
-  return parsed.data;
+  return checkParts(parsed.data);
 }
 
 /**

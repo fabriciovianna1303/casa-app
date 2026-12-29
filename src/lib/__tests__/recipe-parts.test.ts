@@ -4,6 +4,7 @@ import { recipeText } from "../recipes/assistant";
 import { recipeCost } from "../recipes/cost";
 import { bySection, remapSteps, undoMessage } from "../recipes/parts";
 import { siteDraft } from "../recipes/site";
+import { checkParts, RecipeDraftSchema, type RecipeDraft } from "../recipes/extract";
 import { stepIngredients } from "../recipes/step-ingredients";
 import { weekItems } from "../recipes/week";
 import type { StoreProduct } from "../types";
@@ -26,6 +27,27 @@ describe("passo de cada ingrediente", () => {
   });
   it("mostra o ingrediente ligado ao passo mesmo que o texto não o cite", () => {
     expect(stepIngredients(["Misture os secos."], ["farinha de trigo", "sal"], [[1], [1]])[0].map((x) => x.index)).toEqual([0, 1]);
+  });
+});
+
+describe("conferência do que a IA leu", () => {
+  const steps = ["Aqueça o óleo e refogue a cebola.", "Junte o frango e deixe secar.", "Bata o leite, o óleo e os ovos.", "Misture os secos."];
+  const line = (item: string, section: string | null, used_in: number[]) => ({ quantity: 1, unit: "xícara", item, note: null, section, used_in, uncertain: false });
+  const draft = (ingredients: RecipeDraft["ingredients"]): RecipeDraft => ({ is_recipe: true, title: "Torta", servings: null, total_minutes: null, steps, ingredients, tips: [], tags: [], category: null, uncertain_fields: [] });
+  it("descarta o passo que não cita o ingrediente (leitura real do Gemini)", () => {
+    const d = checkParts(draft([line("óleo", "RECHEIO", [1]), line("frango", "RECHEIO", [1]), line("óleo", "MASSA", [2]), line("farinha", "MASSA", [4, 9])]));
+    expect(d.ingredients.map((i) => [i.section, i.used_in])).toEqual([["Recheio", [1]], ["Recheio", []], ["Massa", []], ["Massa", [4]]]);
+    // O óleo da massa não aparece no passo errado, e o aviso volta onde há dúvida
+    const shown = stepIngredients(steps, d.ingredients.map((i) => i.item), d.ingredients.map((i) => i.used_in));
+    expect(shown[1].map((x) => x.index)).toEqual([1]);
+    expect(shown[2].every((x) => x.repeated)).toBe(true);
+  });
+  it("mantém o passo certo", () => {
+    expect(checkParts(draft([line("óleo", "Recheio", [1]), line("óleo", "Massa", [3])])).ingredients.map((i) => i.used_in)).toEqual([[1], [3]]);
+  });
+  it("a IA escreve os passos antes de numerar os ingredientes", () => {
+    const keys = Object.keys(RecipeDraftSchema.shape);
+    expect(keys.indexOf("steps")).toBeLessThan(keys.indexOf("ingredients"));
   });
 });
 

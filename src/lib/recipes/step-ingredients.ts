@@ -90,3 +90,15 @@ export function stepIngredients(steps: string[], ingredients: string[], usedIn: 
     [...set].sort((a, b) => a - b).map((index) => ({ index, repeated: repeated[index] && !(settled[index] && linked(index, n)), also: found.flatMap((s, k) => (k !== n && s.has(index) ? [k] : [])) })),
   );
 }
+
+/**
+ * Passos que a IA ligou a cada ingrediente, só os que o texto confirma: se algum passo cita o ingrediente, vale apenas
+ * passo que o cita. Ingrediente que nenhum passo cita ("misture os secos") fica como veio. Na dúvida, vazio.
+ */
+export function checkUsedIn(steps: string[], ingredients: string[], usedIn: number[][]): number[][] {
+  const cited = stepIngredients(steps, ingredients).map((s) => new Set(s.map((x) => x.index)));
+  return usedIn.map((used, i) => {
+    const known = cited.some((s) => s.has(i));
+    return [...new Set(used)].filter((n) => n >= 1 && n <= steps.length && (!known || cited[n - 1].has(i))).sort((a, b) => a - b);
+  });
+}
