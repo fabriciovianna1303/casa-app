@@ -265,9 +265,14 @@ export function NewRecipe() {
                 Confira antes de salvar. Campos com contorno laranja são os que a leitura não teve certeza.
               </p>
             )}
-            {foundAt && (
+            {draft.auto && foundAt && (
               <p className="mb-4 rounded-2xl bg-sky p-3 text-sm text-foreground">
                 O post não trazia a receita. Ela veio de <a href={foundAt} target="_blank" rel="noreferrer" className="font-medium underline">{new URL(foundAt).hostname.replace(/^www\./, "")}</a>, do mesmo autor. Confira se é a do vídeo.
+              </p>
+            )}
+            {draft.auto && !draft.form.steps.some((s) => s.trim()) && (
+              <p className="mb-4 rounded-2xl bg-peach p-3 text-sm text-foreground">
+                Achamos os ingredientes, mas não o modo de preparo. Escreva os passos abaixo ou cancele e envie o vídeo.
               </p>
             )}
             <RecipeEditor householdId={household.id} initial={draft.form} uncertain={draft.uncertain} saving={saving} onSave={save} onCancel={() => setDraft(null)} />
