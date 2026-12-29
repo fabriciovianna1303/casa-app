@@ -2,6 +2,7 @@
  * Um carrinho por mercado. Tudo começa no mesmo mercado (a base) e a pessoa muda produto por produto.
  * O app mostra a conta e o que daria para economizar; nunca troca nada sozinho. Código puro.
  */
+import { hasBrand } from "../../supabase/functions/_shared/prices/lineup";
 import { basketLines } from "./market-compare";
 import { lowest } from "./prices";
 import { estimateItem } from "./projection";
@@ -18,6 +19,13 @@ export type StoreOffer = {
   fair: number | null;
 };
 export type CartLine = { id: string; name: string; offers: Map<string, StoreOffer> };
+
+/** A marca do segundo produto, quando é diferente da do primeiro. Em hortifrúti a marca não conta; sem marca, não dá para dizer. */
+export function otherBrand(itemName: string, from: StoreProduct, to: StoreProduct): string | null {
+  if (!from.brand?.trim() || !to.brand?.trim()) return null;
+  const same = hasBrand(to, { product: itemName, brand: from.brand }) || hasBrand(from, { product: itemName, brand: to.brand });
+  return same ? null : to.brand.trim();
+}
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -55,7 +63,8 @@ export function storeTotals(lines: CartLine[]): StoreTotal[] {
 }
 
 export type StoreCart = { storeId: string; items: { id: string; name: string; pay: number | null }[]; total: number; unpriced: number };
-export type Swap = { id: string; name: string; from: string; to: string; saving: number };
+/** otherBrand: a marca do outro mercado, quando não é a mesma. */
+export type Swap = { id: string; name: string; from: string; to: string; saving: number; otherBrand: string | null };
 export type CartSplit = {
   /** O mercado onde tudo começa; nulo quando nenhum item tem preço. */
   base: string | null;
@@ -108,7 +117,7 @@ export function splitCart(lines: CartLine[], opts: { base?: string | null; choic
       for (const [to, o] of l.offers) {
         const saving = r2(mine.pay - o.pay);
         if (to === storeId || saving < 0.01 || mine.fair == null || o.fair == null || o.fair >= mine.fair) continue;
-        if (!best || saving > best.saving) best = { id: l.id, name: l.name, from: storeId, to, saving };
+        if (!best || saving > best.saving) best = { id: l.id, name: l.name, from: storeId, to, saving, otherBrand: otherBrand(l.name, mine.product, o.product) };
       }
       if (best) swaps.push(best);
     }
@@ -128,28 +137,26 @@ export function splitCart(lines: CartLine[], opts: { base?: string | null; choic
 }
 
 export type StoreReference = {
-  /** O produto do mercado de referência; nulo quando ele não tem preço lá. */
+  /** O mercado do preço mostrado: o de referência ou, sem ele, o mais barato na mesma quantidade. */
+  storeId: string | null;
+  /** O produto de lá; nulo quando não há preço. */
   offer: StoreOffer | null;
-  /** Mercados com produto equivalente, contando o de referência. */
+  /** Mercados com produto equivalente, contando este. */
   compared: number;
-  /** O mercado que sai mais barato na mesma quantidade, e quanto por cento. */
-  cheaper: { storeId: string; pct: number } | null;
+  /** O mercado que sai mais barato na mesma quantidade, quanto por cento, e a marca de lá quando é outra. */
+  cheaper: { storeId: string; pct: number; otherBrand: string | null } | null;
   /** Comparado com pelo menos mais um mercado, e nenhum sai mais barato. */
   isLowest: boolean;
 };
 
-/** O preço de um item no mercado de referência, e como ele fica perto dos outros. */
-export function storeReference(line: CartLine | undefined, storeId: string): StoreReference {
-  const offer = line?.offers.get(storeId) ?? null;
-  if (!line || !offer || !offer.fair) return { offer, compared: 0, cheaper: null, isLowest: false };
-  let best = { storeId, fair: offer.fair };
-  let compared = 1;
-  for (const [id, o] of line.offers) {
-    if (id === storeId || o.fair == null) continue;
-    compared++;
-    if (o.fair < best.fair) best = { storeId: id, fair: o.fair };
-  }
+/** O preço de um item em um mercado (nulo = o mais barato na mesma quantidade), e como ele fica perto dos outros. */
+export function storeReference(line: CartLine | undefined, wanted: string | null): StoreReference {
+  const fair = [...(line?.offers ?? [])].flatMap(([storeId, o]) => (o.fair ? [{ storeId, offer: o, fair: o.fair }] : [])).sort((a, b) => a.fair - b.fair);
+  const storeId = wanted ?? fair[0]?.storeId ?? null;
+  const offer = (storeId && line?.offers.get(storeId)) || null;
+  if (!line || !offer?.fair) return { storeId, offer, compared: 0, cheaper: null, isLowest: false };
+  const best = fair[0];
   const pct = Math.round((1 - best.fair / offer.fair) * 1000) / 10;
-  const cheaper = pct > 0 ? { storeId: best.storeId, pct } : null;
-  return { offer, compared, cheaper, isLowest: compared > 1 && !cheaper };
+  const cheaper = pct > 0 ? { storeId: best.storeId, pct, otherBrand: otherBrand(line.name, offer.product, best.offer.product) } : null;
+  return { storeId, offer, compared: fair.length, cheaper, isLowest: fair.length > 1 && !cheaper };
 }
