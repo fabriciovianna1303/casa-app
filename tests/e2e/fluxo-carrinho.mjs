@@ -161,6 +161,44 @@ try {
   await p.getByTestId("open-cart").click();
   const cart = p.getByRole("dialog", { name: "Carrinho" });
   await cart.getByText("Total no Tauste, 1 sem preço").waitFor();
+  // Deslizar para excluir, com o dedo (toque) e com o mouse
+  const touch = await p.context().newCDPSession(p);
+  const swipe = async (from, by, finger = true) => {
+    const b = await from.boundingBox();
+    const x = b.x + b.width / 2, y = b.y + b.height / 2;
+    const at = (type, cx) => touch.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x: cx, y }] });
+    if (finger) await at("touchStart", x);
+    else await p.mouse.move(x, y).then(() => p.mouse.down());
+    for (let i = 1; i <= 8; i++) await (finger ? at("touchMove", x + (by * i) / 8) : p.mouse.move(x + (by * i) / 8, y));
+    if (finger) await at("touchEnd");
+    else await p.mouse.up();
+    await p.waitForTimeout(300);
+  };
+  const items = cart.getByRole("list", { name: "Produtos no carrinho" }).getByRole("listitem");
+  const del = (name) => cart.getByRole("button", { name: `Excluir ${name} do carrinho` });
+  const plus = cart.getByRole("button", { name: "Aumentar Salsicha" });
+  await plus.scrollIntoViewIfNeeded();
+  must(!(await del("Salsicha").isVisible()), "Excluir só aparece depois de deslizar");
+  await swipe(plus, -80);
+  must(await del("Salsicha").isVisible(), "deslizar um pouco mostra Excluir");
+  must((await items.count()) === 6, "deslizar um pouco não exclui");
+  await cart.getByRole("group", { name: "Salsicha" }).getByText("1", { exact: true }).waitFor(); // o + não foi tocado
+  await shot(p, "4-deslizar", false);
+  await swipe(cart.getByText("Salsicha", { exact: true }), 80);
+  must(!(await del("Salsicha").isVisible()), "deslizar de volta fecha");
+  await swipe(plus, -80, false);
+  await del("Salsicha").click();
+  await cart.getByText("Salsicha saiu do carrinho.").waitFor();
+  must((await items.count()) === 5, "Excluir tira o item");
+  await shot(p, "4-deslizar-desfazer", false);
+  await cart.getByRole("button", { name: "Desfazer" }).click();
+  must((await items.count()) === 6, "Desfazer devolve o item");
+  const tomato = cart.getByRole("button", { name: "Aumentar Extrato de tomate" });
+  await tomato.scrollIntoViewIfNeeded();
+  await swipe(tomato, -230);
+  await cart.getByText("Extrato de tomate saiu do carrinho.").waitFor();
+  await cart.getByRole("button", { name: "Desfazer" }).click();
+  await cart.getByRole("group", { name: "Extrato de tomate" }).getByText("2", { exact: true }).waitFor();
   await cart.getByLabel("Nome da lista").fill("Compra do mês");
   await cart.getByLabel("Data da compra").fill("2027-01-05");
   await shot(p, "4-carrinho", false);
@@ -169,6 +207,7 @@ try {
   const list = tables.grocery_lists.find((l) => l.name === "Compra do mês");
   must(list?.shop_on === "2027-01-05" && list.base_store_id === "tauste", "a lista deveria ter data e o mercado escolhido");
   const rowOf = (name) => tables.grocery_list_items.find((r) => r.list_id === list.id && r.item_id === `item-${PRODUCTS.findIndex((x) => x[0] === name)}`);
+  log("carrinho: deslizar mostra Excluir, até o fim exclui direto, e Desfazer devolve a quantidade");
   log("carrinho guardado como lista, com nome, data e mercado");
 
   // 3. Listas: comparar dois mercados e um carrinho por mercado
