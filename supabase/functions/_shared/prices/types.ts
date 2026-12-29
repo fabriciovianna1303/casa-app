@@ -12,6 +12,8 @@ export type Candidate = {
   onSale: boolean;
   available: boolean;
   pack: Pack | null;
+  /** Código de barras, quando a loja informa (Atacadão e outras VTEX, Confiança). */
+  ean?: string | null;
 };
 
 /** Preço atual de um produto já vinculado. */
@@ -37,8 +39,10 @@ export interface StoreAdapter {
 }
 
 export class AdapterError extends Error {
-  constructor(message: string, readonly status?: number) {
+  readonly status?: number;
+  constructor(message: string, status?: number) {
     super(message);
+    this.status = status;
     this.name = "AdapterError";
   }
 }

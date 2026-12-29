@@ -1,22 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { canCompare, missingForCompare, pickSame, soldByKg, soldByUnit, unitWeightG } from "../compare.ts";
+import { canCompare, missingForCompare, pickSame } from "../compare.ts";
 import type { Candidate } from "../types.ts";
 import { parsePack } from "../units.ts";
 
 const c = (name: string, price: number | null, brand: string | null = null, available = true): Candidate => ({
   externalId: name, name, brand, url: null, imageUrl: null, price, listPrice: price, onSale: false, available, pack: parsePack(name),
-});
-
-describe("como a loja vende", () => {
-  it("por kg ou por unidade", () => {
-    expect(soldByKg("Banana Prata Quilo")).toBe(true);
-    expect(soldByKg("Lombo Suíno Aurora Congelado Preço por quilo na peça")).toBe(true);
-    expect(soldByKg("Banana Prata 1kg - Aproximadamente 8 Unidades")).toBe(false);
-    expect(soldByUnit("Banana Prata Unidade")).toBe(true);
-    expect(soldByUnit("Papel Higiênico 12 unidades")).toBe(false);
-    expect(unitWeightG("Banana prata")).toBe(125);
-    expect(unitWeightG("Arroz")).toBeNull();
-  });
 });
 
 describe("comparativo: o mesmo produto hoje", () => {
@@ -44,6 +32,15 @@ describe("comparativo: o mesmo produto hoje", () => {
     const list = [c("Sabonete Líquido Dove Original 250ml", 11.9, "Dove"), c("Sabonete Líquido Dove Refil 500ml", 19.9, "Dove"), c("Sabonete Líquido Lux 250ml", 6.5, "Lux")];
     expect(pickSame(list, { product: "Sabonete líquido", brand: "Dove", pack: { qty: 250, unit: "ml" } })).toMatchObject({ price: 11.9, basis: "same" });
     expect(pickSame(list.slice(1), { product: "Sabonete líquido", brand: "Dove", pack: { qty: 250, unit: "ml" } })).toMatchObject({ price: 9.95, basis: "converted", note: "convertido de 500 ml" });
+  });
+
+  it("diz o que muda: idêntico não tem diferença; outra versão ou tamanho, sim", () => {
+    const bought = { product: "Pão de forma", brand: "Pullman", pack: { qty: 480, unit: "g" as const } };
+    const list = [c("Pão de Forma Artesano Pullman 500g", 7, "Pullman"), c("Pão de Forma Pullman 480g", 8.99, "Pullman")];
+    expect(pickSame(list, bought)).toMatchObject({ price: 8.99, basis: "same", differences: [] });
+    expect(pickSame(list.slice(0, 1), bought)!.differences).toEqual(["500 g em vez de 480 g", "tem a mais “artesano”"]);
+    // O tipo da compra conta: quem comprou integral não recebe o branco como idêntico
+    expect(pickSame(list.slice(1), { ...bought, variety: "integral" })!.differences).toEqual(["não informa “integral”"]);
   });
 
   it("sem marca ou sem tamanho não compara (pede para completar)", () => {

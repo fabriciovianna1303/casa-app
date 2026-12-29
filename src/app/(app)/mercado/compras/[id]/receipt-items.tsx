@@ -4,7 +4,8 @@ import { useState } from "react";
 import { ExternalLink, ListPlus, Pencil } from "lucide-react";
 import { formatBRL, formatQty } from "@/lib/format";
 import { packLabel } from "@/lib/nfce-product";
-import { changeLabel, type ItemComparison } from "@/lib/receipt-compare";
+import { MatchTag } from "@/components/match-tag";
+import { changeLabel, isSimilar, quoteDifferences, type ItemComparison } from "@/lib/receipt-compare";
 import type { ItemDetails } from "@/lib/receipt-save";
 import { parseSize } from "@/lib/nfce-product";
 import type { GroceryList } from "@/lib/types";
@@ -66,6 +67,7 @@ export function ReceiptItem({
               no {storeName(best.store_id)}
               {best.on_sale ? " (oferta)" : ""}
             </span>
+            <MatchTag similar={isSimilar(best)} />
             {c.sameStore && c.sameStore.store_id !== best.store_id && (
               <span className="text-muted">
                 · {storeName(c.sameStore.store_id)}: {formatBRL(c.sameStore.price!)}
@@ -84,11 +86,12 @@ export function ReceiptItem({
               {best.note ? `${best.note} (${best.name})` : best.name}
             </p>
           )}
+          {isSimilar(best) && <p>O que muda: {quoteDifferences(best).join("; ")}</p>}
         </div>
       ) : c.fee ? null : c.missing ? (
         <p className="text-xs text-muted">{MISSING[c.missing]} Toque em Editar.</p>
       ) : c.checked ? (
-        <p className="text-xs text-muted">Não achei hoje o mesmo produto (marca e tamanho) nas suas lojas.</p>
+        <p className="text-xs text-muted">Não achei hoje este produto, nem um parecido da mesma marca, nas suas lojas.</p>
       ) : null}
 
       {!c.fee && (

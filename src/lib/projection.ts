@@ -3,7 +3,8 @@
  * vezes quantas embalagens a lista pede. Só fatos e contas; nada de "compre agora".
  */
 import { parsePack, type Pack } from "../../supabase/functions/_shared/prices/units";
-import { lowest } from "./prices";
+import { soldByKg } from "../../supabase/functions/_shared/prices/match";
+import type { BasketLine } from "./market-compare";
 import type { GroceryItem, StoreProduct } from "./types";
 
 export type PaidRef = { price: number; pack?: Pack | null } | null;
@@ -35,8 +36,11 @@ const packOf = (p: StoreProduct): Pack | null => (p.pack_qty && p.pack_unit ? { 
 export function estimateItem(item: Pick<GroceryItem, "quantity" | "unit">, best: StoreProduct | null, paid: PaidRef): ItemEstimate | null {
   if (best?.last_price != null) {
     const pack = packOf(best);
-    const packs = packsNeeded(item.quantity, item.unit, pack);
     const unitPrice = Number(best.last_price);
+    // Vendido por peso: 200 g custam 200 g, não o quilo inteiro
+    const grams = wantedAmount(item.quantity, item.unit);
+    if (soldByKg(best.name) && grams?.unit === "g") return { total: round((unitPrice * grams.qty) / 1000), unitPrice, packs: 1, source: "loja", pack };
+    const packs = packsNeeded(item.quantity, item.unit, pack);
     return { total: round(unitPrice * packs), unitPrice, packs, source: "loja", pack };
   }
   if (paid && paid.price > 0) {
@@ -66,35 +70,6 @@ export function projectList<T extends Pick<GroceryItem, "id" | "quantity" | "uni
   return { total: round(total), priced: items.length - missing.length, missing, fromStores };
 }
 
-export type StoreTotal = { storeId: string; total: number; covered: number; missing: number };
-
-/**
- * Quanto a lista inteira custaria comprando só em cada loja: o menor preço do item naquela loja, vezes as embalagens.
- * Itens que a loja não tem (ou sem preço) ficam de fora da soma e entram em `missing`: só compare lojas com a mesma cobertura.
- * Ordena do menor para o maior total entre as que cobrem mais itens.
- */
-export function projectByStore<T extends Pick<GroceryItem, "id" | "quantity" | "unit">>(
-  items: T[],
-  productsOf: (item: T) => StoreProduct[],
-): StoreTotal[] {
-  const acc = new Map<string, StoreTotal>();
-  for (const it of items) {
-    const byStore = new Map<string, StoreProduct[]>();
-    for (const p of productsOf(it)) byStore.set(p.store_id, [...(byStore.get(p.store_id) ?? []), p]);
-    for (const [storeId, list] of byStore) {
-      const e = estimateItem(it, lowest(list), null);
-      if (!e) continue;
-      const cur = acc.get(storeId) ?? { storeId, total: 0, covered: 0, missing: 0 };
-      cur.total = round(cur.total + e.total);
-      cur.covered++;
-      acc.set(storeId, cur);
-    }
-  }
-  return [...acc.values()]
-    .map((r) => ({ ...r, missing: items.length - r.covered }))
-    .sort((a, b) => b.covered - a.covered || a.total - b.total);
-}
-
 export type SplitStop = { storeId: string; total: number; items: { id: string; name: string; total: number }[] };
 export type SplitPlan = {
   stops: SplitStop[];
@@ -113,23 +88,11 @@ export const SPLIT_MIN_PCT = 0.02;
 
 /**
  * Onde comprar: o menor total comprando tudo em uma loja ou dividindo entre até `maxStops` lojas.
- * Só divide se a economia compensar o trajeto (SPLIT_MIN_SAVING e SPLIT_MIN_PCT). Só informa: não compra nada.
+ * Só divide se a economia compensar o trajeto (SPLIT_MIN_SAVING e SPLIT_MIN_PCT). Usa os mesmos
+ * produtos equivalentes do comparativo de mercados. Só informa: não compra nada.
  */
-export function planSplit<T extends Pick<GroceryItem, "id" | "name" | "quantity" | "unit">>(
-  items: T[],
-  productsOf: (item: T) => StoreProduct[],
-  maxStops = 2,
-): SplitPlan | null {
-  const costs = items.map((it) => {
-    const byStore = new Map<string, StoreProduct[]>();
-    for (const p of productsOf(it)) byStore.set(p.store_id, [...(byStore.get(p.store_id) ?? []), p]);
-    const m = new Map<string, number>();
-    for (const [storeId, list] of byStore) {
-      const e = estimateItem(it, lowest(list), null);
-      if (e) m.set(storeId, e.total);
-    }
-    return m;
-  });
+export function planSplit(items: Pick<BasketLine, "id" | "name" | "offers">[], maxStops = 2): SplitPlan | null {
+  const costs = items.map((it) => new Map([...it.offers].map(([storeId, o]) => [storeId, o.cost])));
   const priced = items.map((_, i) => i).filter((i) => costs[i].size > 0);
   if (!priced.length) return null;
   const stores = [...new Set(costs.flatMap((m) => [...m.keys()]))].sort();

@@ -108,14 +108,20 @@ export function tendaAdapter(base = BASE, opts: { now?: () => number; pauseMs?: 
     async search(query, _location, fetchFn) {
       const top = rankTenda(await entries(fetchFn), query);
       const out: Candidate[] = [];
+      let failure: unknown = null;
       for (const [i, e] of top.entries()) {
         if (i > 0 && pause) await new Promise((r) => setTimeout(r, pause));
         try {
           out.push(await page(e.slug, fetchFn));
-        } catch {
-          // produto que saiu do site: segue com os outros
+        } catch (err) {
+          // Produto que saiu do site (404): segue com os outros
+          if (!(err instanceof AdapterError && err.status === 404)) failure = err;
+          // A loja pediu para esperar: não insiste nas outras páginas
+          if (err instanceof AdapterError && err.status === 429) break;
         }
       }
+      // Nenhuma página abriu: é falha da loja, não "produto não encontrado"
+      if (!out.length && failure) throw failure;
       return out;
     },
     async getPrice(ref: ProductRef, fetchFn): Promise<PriceResult> {

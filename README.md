@@ -93,9 +93,17 @@ Teste no navegador, sem Docker: `tests/e2e/fluxo-cozinha.mjs` (instruções no c
 
 ## Preço automático (migration 0009)
 
-- Todo item vem com `auto_price` ligado: em cada supermercado da casa, a ação `auto` da função `precos` procura o produto e fica com o de menor preço por kg/L (`_shared/prices/pick.ts`), respeitando marca preferida, similares aceitas e o tamanho da lista. A tela mostra marca e tamanho ("Jussara · 1 L").
-- A lista do mercado chama a ação ao abrir e quando entram itens novos (lotes de 12, até 6 h entre buscas da casa; 10 min por item). Loja onde a pessoa vinculou o produto à mão (`store_products.auto = false`) fica como está. Item vinculado passa a ser monitorado (coleta e alertas).
+- Todo item vem com `auto_price` ligado: em cada supermercado da casa, a ação `auto` da função `precos` procura o item e fica com o produto equivalente ao das outras lojas (regras em "Comparação justa"), respeitando marca preferida, similares aceitas e o tamanho da lista. A tela mostra marca e tamanho ("Jussara · 1 L").
+- A lista do mercado chama a ação ao abrir e quando entram itens novos (lotes de 8, até 6 h entre buscas da casa; 10 min por item). Loja onde a pessoa vinculou o produto à mão (`store_products.auto = false`) fica como está. Item vinculado passa a ser monitorado (coleta e alertas).
 - A busca nas lojas só roda por ação de alguém da casa (abrir a lista, abrir o item, "Atualizar"); a coleta agendada só atualiza o preço do produto já escolhido.
+
+## Comparação justa (migration 0024)
+
+- **Idêntico, similar ou fora** (`_shared/prices/match.ts`): mesmo código de barras é idêntico; sem código, precisa bater produto, marca, versão e tamanho. Mudou algo, é similar e guarda o motivo ("marca Batavo em vez de Aviação", "500 g em vez de 480 g", "tem a mais “integral”"). Na dúvida (marca não informada, códigos diferentes, peso estimado), nunca é idêntico. Fica fora outro produto de nome parecido, embalagem com mais do dobro do tamanho ou diferenças demais. Atacadão, lojas VTEX e Confiança informam o código; Pão de Açúcar, Tauste e Tenda não.
+- **Qual produto em cada loja** (`lineup.ts` e `gather.ts`): as lojas são olhadas juntas e vence o produto que existe igual em mais delas; onde falta, o mais parecido; entre iguais, o mais barato. A escolha feita à mão vira a base. Uma segunda busca, com a marca e o tamanho da base, tenta achar o idêntico nas lojas que faltaram. Loja que não responde é erro, não "sem o produto".
+- **Mesma cesta** (`src/lib/market-compare.ts`, tela em `mercado/basket-compare.tsx`): a soma de cada mercado usa só os itens que todos os comparados têm, convertidos para a mesma quantidade. Mercado com menos da metade dos itens do mais completo (`MIN_COVERAGE`) fica fora, com aviso e botão para incluir. Diferença menor que 1% é empate. A tela mostra quantos itens entraram, quantos são similares, quais ficaram fora e por quê; dá para comparar só os idênticos. O comparativo da compra usa a mesma tela.
+- Na lista, idêntico ou similar é calculado na hora com os produtos salvos; na compra, os motivos ficam em `purchase_quotes.differences` (nulo nas cotações antigas, que contam como similares).
+- Publicar nesta ordem: migration 0024, função `precos`, app.
 
 ## Importar lista
 
@@ -124,7 +132,7 @@ No Mercado, menu ⋯ › Importar lista (ou o botão na lista vazia). Aceita tex
 - **Leitura do cupom**: câmera, foto, **PDF ou imagem** (o PDF da NFC-e que chega por e-mail ou a foto do cupom inteiro: `src/lib/receipt-file.ts` procura o QR Code com pdf.js e jsQR) e link.
 - **Marca, tipo e tamanho**: `src/lib/nfce-product.ts` separa produto, marca (lista de marcas comuns + as da casa), tipo ("T1" → tipo 1) e tamanho do nome abreviado do cupom. Com código de barras válido, `/api/nfce` consulta o Open Food Facts (só o código do produto, 3 s no máximo; `PRODUCT_LOOKUP=off` desliga). A pessoa confere e edita antes de salvar.
 - **Lista geral**: ao salvar, o produto ligado recebe a marca comprada (troca a preferida), o tipo e o tamanho; itens sem produto viram produtos novos no catálogo (fora da lista de compras). O preço automático é refeito com esses dados.
-- **Comparativo**: Edge Function `precos`, `action: "compare"`: para cada item, o mesmo produto (mesma marca, tamanho ±5%; a granel, o kg) em cada loja da casa; salva em `purchase_quotes`. Roda em partes de 6 itens; o app chama até terminar. Contas em `src/lib/receipt-compare.ts`.
+- **Comparativo**: Edge Function `precos`, `action: "compare"`: para cada item, o produto comprado (mesma marca; a granel, o kg) ou o mais parecido dela em cada loja da casa, com o que muda; salva em `purchase_quotes`. Roda em partes de 6 itens; o app chama até terminar. Contas em `src/lib/receipt-compare.ts`.
 - Vocabulário do cupom (abreviações, marcas, linhas de produto como Fandangos → Elma Chips, palavras de tipo) num lugar só: `src/lib/receipt-words.ts`. Gravação na compra e na lista geral: `src/lib/receipt-save.ts` (também usada para reler a nota de uma compra já registrada e para corrigir um item).
 - Regras do comparativo em `supabase/functions/_shared/prices/compare.ts` (migration 0021 guarda `basis` e `note`): a granel compara o preço do kg (da loja, convertido do pacote ou estimado pelo peso médio da unidade, marcado "estimado"); embalado, mesma marca e tamanho (outro tamanho da marca é convertido); sem marca ou sem tamanho não compara e a tela pede para completar. Taxas (entrega, sacola) ficam fora.
 - Publicar: aplicar as migrations 0020 e 0021 e publicar a função `precos`.
