@@ -16,7 +16,7 @@ import { VTEX_STORES, vtexAdapter, vtexStoreOf } from "../_shared/prices/vtex.ts
 import { tendaAdapter } from "../_shared/prices/tenda.ts";
 import { paoAdapter } from "../_shared/prices/paodeacucar.ts";
 import { assertCep, detectVtex, storeSite } from "../_shared/prices/detect.ts";
-import { searchTerms, wantedPack } from "../_shared/prices/pick.ts";
+import { boughtPack, searchTerms, wantedPack } from "../_shared/prices/pick.ts";
 import { canCompare, pickSame, type SamePick } from "../_shared/prices/compare.ts";
 import { gather, searchUntil, type FoundOption } from "../_shared/prices/gather.ts";
 import { soldByKg } from "../_shared/prices/match.ts";
@@ -387,6 +387,11 @@ async function auto(db: Rest, householdId: string, itemId: string | null, force:
       `/rest/v1/store_products?select=id,store_id,external_id,name,brand,pack_qty,pack_unit,last_price,last_available,auto&item_id=eq.${item.id}&order=created_at`,
     );
     const current = saved.filter((p) => p.auto);
+    // Sem tamanho no item, vale o da última compra: sem isso, o pacote de 5 kg ganha pelo preço do quilo
+    const size = wantedPack(item.quantity, item.unit);
+    const [last] = size ? [] : await db.get<Parameters<typeof boughtPack>[0][]>(
+      `/rest/v1/purchases?select=quantity,unit,pack_qty,pack_unit&household_id=eq.${householdId}&item_id=eq.${item.id}&order=purchased_at.desc,created_at.desc&limit=1`,
+    );
     // Loja onde a pessoa vinculou um produto à mão: a escolha dela fica e vira a base da comparação
     const pinned = new Map<string, FoundOption[]>();
     for (const p of saved) {
@@ -406,7 +411,8 @@ async function auto(db: Rest, householdId: string, itemId: string | null, force:
         variety: item.variety,
         brand,
         accepted: item.accepted_brands ?? [],
-        size: wantedPack(item.quantity, item.unit),
+        size,
+        usual: boughtPack(last),
         tries: [...new Set([searchTerms(typed, brand), searchTerms(product, brand), typed, product])],
       },
       fetchWithTimeout,

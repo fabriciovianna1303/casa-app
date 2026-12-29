@@ -70,6 +70,13 @@ export function wantedPack(quantity: number | null | undefined, unit: string | n
   return p && p.unit !== "un" ? p : null;
 }
 
+/** O tamanho de uma compra do cupom: a embalagem ou, comprado por peso, o peso levado (0,494 kg = 494 g). */
+export function boughtPack(p: { quantity?: number | null; unit?: string | null; pack_qty?: number | null; pack_unit?: string | null } | null | undefined): Pack | null {
+  if (!p) return null;
+  if (p.pack_qty && p.pack_unit) return p.pack_unit === "un" ? null : { qty: Number(p.pack_qty), unit: p.pack_unit as Pack["unit"] };
+  return wantedPack(p.quantity == null ? null : Number(p.quantity), p.unit);
+}
+
 /** "Camil · 5 kg" / "Ninho · 380 g" / "12 un" */
 export function brandAndSize(brand: string | null | undefined, pack: Pack | null): string {
   return [brand?.trim() || null, pack ? packText(pack) : null].filter(Boolean).join(" · ");
