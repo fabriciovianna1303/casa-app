@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { formatQty } from "./format";
 import { assignStores, gapTo, storeGap, cheapestStore, comparePair, droppedFrom, equalSpread, notesByMonth, referenceNote, splitSavings, statusOf, yesterdayWindow } from "./market-pages";
 import type { CartLine, StoreOffer } from "./store-cart";
 import type { StoreProduct } from "./types";
@@ -91,4 +92,8 @@ describe("diferença de preço", () => {
     expect(gapTo(product(8, 500), product(10, 1000))).toEqual({ diff: 6, pct: 60, per: "kg" });
     expect(gapTo(product(8, null), product(10, 1000))).toEqual({ diff: -2, pct: -20, per: null });
   });
+});
+
+it("quantidade com a unidade no plural", () => {
+  expect([formatQty(2, "maço"), formatQty(1, "maço"), formatQty(200, "g"), formatQty(3, "L"), formatQty(2, null)]).toEqual(["2 maços", "1 maço", "200 g", "3 L", "2"]);
 });

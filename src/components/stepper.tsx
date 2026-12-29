@@ -3,9 +3,12 @@
 import { useEffect, useRef } from "react";
 import { Minus, Plus, Trash2 } from "lucide-react";
 
+/** O botão tem 32 de altura; a área que responde ao dedo passa dele e chega a 44. */
+const TOUCH = "relative before:absolute before:-inset-y-1.5";
+
 /** Pílula verde-limão que põe o produto; do mesmo tamanho do Stepper, para nada pular na tela. */
 export function AddButton({ label, onClick, type = "button" }: { label: string; onClick?: () => void; type?: "button" | "submit" }) {
-  return <button type={type} onClick={onClick} aria-label={label} className="h-11 w-31 shrink-0 rounded-full bg-lime text-[15px] font-semibold text-foreground">ADD</button>;
+  return <button type={type} onClick={onClick} aria-label={label} className={`h-8 w-22 shrink-0 rounded-full bg-lime text-[13px] font-semibold text-foreground ${TOUCH} before:inset-x-0`}>ADD</button>;
 }
 
 /**
@@ -41,18 +44,18 @@ export function Stepper({ name, value, text, add, trash, min = 0, max = Infinity
     used.current = true;
     onStep(dir);
   };
-  const button = "flex size-11 shrink-0 items-center justify-center rounded-full disabled:opacity-40";
+  const button = `flex h-8 w-7 shrink-0 items-center justify-center rounded-full disabled:opacity-40 ${TOUCH}`;
   return (
     <span ref={root} className="inline-flex shrink-0">
       {zero ? (
         <AddButton label={add} onClick={() => step(1)} />
       ) : (
-        <span role="group" aria-label={name} className="inline-flex h-11 min-w-31 items-center justify-between rounded-full bg-accent text-accent-fg">
-          <button type="button" className={button} disabled={value <= min} onClick={() => step(-1)} aria-label={trash ?? lessLabel ?? `Diminuir ${name}`}>
-            {trash ? <Trash2 className="size-4.5" aria-hidden /> : <Minus className="size-4.5" aria-hidden />}
+        <span role="group" aria-label={name} className="inline-flex h-8 min-w-22 items-center justify-between rounded-full bg-accent text-accent-fg">
+          <button type="button" className={`${button} before:-left-3 before:-right-1`} disabled={value <= min} onClick={() => step(-1)} aria-label={trash ?? lessLabel ?? `Diminuir ${name}`}>
+            {trash ? <Trash2 className="size-3.5" aria-hidden /> : <Minus className="size-3.5" aria-hidden />}
           </button>
-          <span className="flex-1 text-center font-semibold whitespace-nowrap tabular-nums" aria-live="polite">{text ?? value}</span>
-          <button type="button" className={button} disabled={value >= max} onClick={() => step(1)} aria-label={moreLabel ?? `Aumentar ${name}`}><Plus className="size-4.5" aria-hidden /></button>
+          <span className="flex-1 text-center text-sm font-semibold whitespace-nowrap tabular-nums" aria-live="polite">{text ?? value}</span>
+          <button type="button" className={`${button} before:-left-1 before:-right-3`} disabled={value >= max} onClick={() => step(1)} aria-label={moreLabel ?? `Aumentar ${name}`}><Plus className="size-3.5" aria-hidden /></button>
         </span>
       )}
     </span>
