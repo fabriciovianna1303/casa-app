@@ -238,6 +238,19 @@ try {
   await fits("outra marca");
   log("menor preço na mesma quantidade; outra marca avisada, menos em hortifrúti");
 
+  await p.getByTestId("filter-diferenca").click();
+  await p.getByTestId("spread").first().waitFor();
+  const diffs = (await p.getByTestId("spread").allInnerTexts()).map((t) => Number(t.match(/R\$\s([\d.,]+) de diferença/)[1].replace(".", "").replace(",", ".")));
+  must(diffs.length >= 6 && diffs.every((v, i) => !i || v <= diffs[i - 1]), "fora de ordem: " + diffs.join(" | "));
+  must((await row("Alface hidropônica").count()) === 0, "sem preço não entra na diferença");
+  await row("Ketchup").getByText("Menor no Atacadão, maior no Tauste").waitFor();
+  await row("Ketchup").getByText("Outra marca: Bonare").waitFor();
+  await p.getByTestId("spread").first().evaluate((e) => e.scrollIntoView({ block: "center" }));
+  await p.waitForTimeout(300);
+  await p.screenshot({ path: `${OUT}/carrinho-16-diferenca.png` });
+  await fits("maior diferença");
+  log("maior diferença entre mercados no topo: R$ " + diffs.join(", "));
+
   // 10. Computador
   const d = (page = await ctx.browser().newPage({ storageState: await ctx.storageState(), viewport: { width: 1280, height: 860 }, colorScheme: "dark", locale: "pt-BR" }));
   d.on("pageerror", (e) => errors.push(e.message));
@@ -254,6 +267,10 @@ try {
   await nav.locator("xpath=..").locator("button[tabindex='-1']").last().click();
   await d.waitForTimeout(700);
   must(await nav.evaluate((e) => e.scrollLeft > 50), "a seta não moveu os filtros");
+  await d.getByTestId("filter-diferenca").click();
+  await d.getByTestId("spread").first().waitFor();
+  await d.waitForTimeout(400);
+  await d.screenshot({ path: `${OUT}/carrinho-17-desktop-diferenca.png` });
   await d.goto(`${BASE}/mercado/precos?lista=${list.id}`);
   await d.getByTestId("price-row").first().waitFor();
   await d.waitForTimeout(500);

@@ -160,3 +160,14 @@ export function storeReference(line: CartLine | undefined, wanted: string | null
   const cheaper = pct > 0 ? { storeId: best.storeId, pct, otherBrand: otherBrand(line.name, offer.product, best.offer.product) } : null;
   return { storeId, offer, compared: fair.length, cheaper, isLowest: fair.length > 1 && !cheaper };
 }
+
+export type Spread = { diff: number; low: string; high: string; otherBrand: string | null };
+
+/** Quanto muda, na mesma quantidade, entre o mercado mais barato e o mais caro; nulo sem dois mercados comparáveis. */
+export function storeSpread(line: CartLine | undefined): Spread | null {
+  const fair = [...(line?.offers ?? [])].flatMap(([storeId, o]) => (o.fair ? [{ storeId, fair: o.fair, product: o.product }] : [])).sort((a, b) => a.fair - b.fair);
+  if (!line || fair.length < 2) return null;
+  const [low, high] = [fair[0], fair[fair.length - 1]];
+  const diff = r2(high.fair - low.fair);
+  return diff > 0 ? { diff, low: low.storeId, high: high.storeId, otherBrand: otherBrand(line.name, high.product, low.product) } : null;
+}
