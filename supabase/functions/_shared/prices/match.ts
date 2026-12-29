@@ -59,6 +59,9 @@ const PROCESSED = /\b(palha|ralad[oa]|chips|suco|extrato|molho|doce de|congelad[
 /** Hortifrúti: não tem marca que importe e o preço justo é o do kg. */
 const isProduce = (product: string) => (unitWeightG(product) != null || /^(alho|mandioquinha|gengibre|inhame|mandioca|repolho)\b/.test(plain(product))) && !PROCESSED.test(plain(product));
 
+/** Folhas, frutas e legumes, também os vendidos por maço: a marca é a do produtor e muda de loja para loja. */
+export const isFresh = (product: string) => isProduce(product) || FRESH.test(plain(product));
+
 /** Tamanho para fazer conta: o da embalagem, 1 kg quando o preço é do kg, ou o peso médio de uma unidade (estimado). */
 export function effectivePack(p: Described, product: string): { pack: Pack | null; estimated: boolean } {
   const pack = p.pack ?? parsePack(p.name);
@@ -114,7 +117,7 @@ const EXCLUSIVE: [RegExp, RegExp][] = [
 const spaced = (s: string) => plain(s).replace(/[^a-z0-9+]+/g, " ").trim();
 const hits = (re: RegExp, text: string) => [...text.matchAll(new RegExp(re.source, "g"))].map((m) => m[1]);
 /** As tabelas de "outro produto" que valem para o item. */
-const otherRules = (p: string) => [...OTHER_PRODUCT.filter(([item]) => item.test(p)).map(([, other]) => other), ...(isProduce(p) || FRESH.test(p) ? [PREPARED] : [])];
+const otherRules = (p: string) => [...OTHER_PRODUCT.filter(([item]) => item.test(p)).map(([, other]) => other), ...(isFresh(p) ? [PREPARED] : [])];
 
 /** O que faz do nome um produto à parte dentro do item ("doce", "cubos"), sem gênero nem plural. */
 function kindsOf(name: string, product: string) {
@@ -306,4 +309,9 @@ export function matcher(product: string) {
 }
 
 /** O produto serve para o item: é dele mesmo e não outra coisa com o mesmo nome. O tipo pedido ("doce") libera a palavra dele. */
-export const fits = (name: string, product: string, variety?: string | null) => matchesQuery(name, product) && !isOtherProduct(name, [product, variety].filter(Boolean).join(" "));
+export function fits(name: string, product: string, variety?: string | null): boolean {
+  if (!matchesQuery(name, product)) return false;
+  if (!variety) return !isOtherProduct(name, product);
+  // Tipo que é outro produto ("Batata" com tipo "doce") é exigido; tipo que é só característica ("integral") não
+  return !isOtherProduct(name, `${product} ${variety}`) && !differentKind(kindsOf(`${product} ${variety}`, product), kindsOf(name, product));
+}

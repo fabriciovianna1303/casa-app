@@ -201,6 +201,7 @@ function LineOffers({ line, stores, storeName }: { line: BasketLine; stores: str
           <ChevronDown className="size-4 text-muted transition group-open:rotate-180" aria-hidden />
         </span>
       </summary>
+      {line.wanted && <p className="text-xs">Sua referência: <span className="font-medium">{line.wanted}</span></p>}
       {line.base && <p className="pb-1 text-xs text-muted">Base da comparação: {line.base}</p>}
       <ul className="space-y-3 pt-1 pb-4 text-sm">
         {offers.map((o) => (

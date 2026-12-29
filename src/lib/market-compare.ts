@@ -10,7 +10,14 @@ import type { GroceryItem, StoreProduct } from "./types";
 
 /** Um item num mercado: quanto custa a quantidade da lista e o que muda em relação à base (vazio = idêntico). */
 export type Offer = { cost: number; differences: string[]; product?: string; productId?: string; shelfPrice?: number; unit?: UnitPrice | null; checkedAt?: string | null };
-export type BasketLine = { id: string; name: string; base?: string; offers: Map<string, Offer> };
+export type BasketLine = {
+  id: string;
+  name: string;
+  /** Marca e tipo que a casa prefere (em geral, os do cupom). */
+  wanted?: string;
+  base?: string;
+  offers: Map<string, Offer>;
+};
 
 export type BasketStore = {
   storeId: string;
@@ -118,7 +125,7 @@ export function basketLines(items: ListItem[], productsOf: (item: ListItem) => S
       };
       byStore.set(p.store_id, [...(byStore.get(p.store_id) ?? []), option]);
     }
-    const found = lineUp(byStore, { product: searchTerms(item.name, null), variety: item.variety });
+    const found = lineUp(byStore, { product: searchTerms(item.name, null), variety: item.variety, brand: item.preferred_brand });
     const offers = new Map<string, Offer>();
     for (const [storeId, e] of found?.stores ?? []) {
       offers.set(storeId, {
@@ -131,6 +138,6 @@ export function basketLines(items: ListItem[], productsOf: (item: ListItem) => S
         checkedAt: e.option.source.last_checked_at,
       });
     }
-    return { id: item.id, name: item.name, base: found?.base.name, offers };
+    return { id: item.id, name: item.name, wanted: [item.preferred_brand, item.variety].filter(Boolean).join(" · ") || undefined, base: found?.base.name, offers };
   });
 }

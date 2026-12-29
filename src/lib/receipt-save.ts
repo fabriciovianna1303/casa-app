@@ -52,10 +52,10 @@ export function listItemPatch(item: GroceryItem, d: ItemDetails): Record<string,
   return patch;
 }
 
-/** Atualiza os produtos da lista geral; devolve os ids que mudaram. */
+/** Atualiza os produtos da lista geral; devolve os ids que mudaram. Duas compras do mesmo produto não se misturam: vale a última. */
 export async function updateListItems(supabase: SupabaseClient, changes: { item: GroceryItem; details: ItemDetails }[]): Promise<string[]> {
   const done: string[] = [];
-  for (const { item, details } of changes) {
+  for (const { item, details } of new Map(changes.map((c) => [c.item.id, c])).values()) {
     const patch = listItemPatch(item, details);
     if (!patch) continue;
     const { error } = await supabase.from("grocery_items").update(patch).eq("id", item.id);
