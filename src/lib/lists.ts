@@ -7,7 +7,7 @@ import type { GroceryItem, GroceryListItem } from "./types";
 import type { ItemPatch } from "./offline-list";
 
 /** Campos que valem só para a lista aberta. */
-const LIST_FIELDS = ["on_list", "checked", "checked_at", "quantity", "unit"] as const;
+const LIST_FIELDS = ["on_list", "checked", "checked_at", "quantity", "unit", "store_id"] as const;
 /** Estes também ficam no catálogo, como a última quantidade usada. */
 const CATALOG_ALSO = ["quantity", "unit"] as const;
 
@@ -17,7 +17,7 @@ export function projectItems(catalog: GroceryItem[], members: GroceryListItem[],
   return catalog.map((i) => {
     const m = byItem.get(i.id);
     if (!m) return { ...i, on_list: false, checked: false, checked_at: null };
-    return { ...i, on_list: m.on_list, checked: m.checked, checked_at: m.checked_at, quantity: m.quantity ?? i.quantity, unit: m.unit ?? i.unit };
+    return { ...i, on_list: m.on_list, checked: m.checked, checked_at: m.checked_at, quantity: m.quantity ?? i.quantity, unit: m.unit ?? i.unit, store_id: m.store_id ?? null };
   });
 }
 

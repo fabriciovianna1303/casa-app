@@ -9,7 +9,8 @@ import { ptError } from "@/lib/errors";
 import { formatBRL, formatQty } from "@/lib/format";
 import { formatPct, productLabel } from "@/lib/prices";
 import { basketLines } from "@/lib/market-compare";
-import { planSplit, projectList } from "@/lib/projection";
+import { projectList } from "@/lib/projection";
+import { cartLines, splitCart } from "@/lib/store-cart";
 import { groupBySection, guessSection, parseQuickAdd, sectionTone } from "@/lib/grocery";
 import type { GroceryItem, GroceryList, GroceryListItem, GrocerySection } from "@/lib/types";
 import { projectItems, splitPatch } from "@/lib/lists";
@@ -34,12 +35,13 @@ import { PageHeader } from "@/components/page-header";
 import { Sheet } from "@/components/sheet";
 import { Masonry } from "@/components/masonry";
 import { BasketCompare } from "./basket-compare";
+import { CartTiles, CartVerdict } from "./store-cart-summary";
 import { ItemEditor } from "./item-editor";
 import { StaplesPicker } from "./staples-picker";
 import { ProductPicker } from "./product-picker";
 import { SectionsEditor } from "./sections-editor";
 
-import { useAutoLink, usePrices } from "./use-prices";
+import { compareToPaid, useAutoLink, usePrices } from "./use-prices";
 const OnlineOrder = dynamic(() => import("./online-order").then((m) => m.OnlineOrder), { ssr: false });
 const ShoppingMode = dynamic(() => import("./shopping-mode").then((m) => m.ShoppingMode), { ssr: false });
 const ImportPanel = dynamic(() => import("./import-panel").then((m) => m.ImportPanel), { ssr: false });
@@ -85,6 +87,8 @@ function GroceryListShell() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- só quando as listas chegam
   }, [lists]);
+  // Os produtos abrem sem lista nenhuma; a lista em montagem é lembrada ao trocar de aba
+  const [buildingId, setBuildingId] = useState<string | null>(null);
   const openList = useCallback(
     (id: string) => {
       setActive(id);
@@ -144,7 +148,7 @@ function GroceryListShell() {
         </div>
         {L.error && <p role="alert" className="rounded-2xl bg-peach px-4 py-3 text-sm">{L.error}</p>}
         {view === "produtos" ? (
-          <ProductsView api={L} onOpenList={openList} />
+          <ProductsView api={L} targetId={buildingId} onTarget={setBuildingId} onOpenList={openList} />
         ) : view === "compras" ? (
           <PurchasesView />
         ) : (
@@ -372,7 +376,7 @@ function GroceryListInner({ list, bar }: { list: GroceryList; bar: React.ReactNo
               next =
                 idx === -1
                   ? [...prev, { ...row, on_list: false, checked: false, checked_at: null }]
-                  : prev.map((x, i) => (i === idx ? { ...row, on_list: x.on_list, checked: x.checked, checked_at: x.checked_at, quantity: x.on_list ? x.quantity : row.quantity, unit: x.on_list ? x.unit : row.unit } : x));
+                  : prev.map((x, i) => (i === idx ? { ...row, on_list: x.on_list, checked: x.checked, checked_at: x.checked_at, store_id: x.store_id, quantity: x.on_list ? x.quantity : row.quantity, unit: x.on_list ? x.unit : row.unit } : x));
             }
             return applyOps(next, loadQueue(scope), household.id);
           });
@@ -392,7 +396,7 @@ function GroceryListInner({ list, bar }: { list: GroceryList; bar: React.ReactNo
                 : prev.map((x) => {
                     if (x.id !== row.item_id) return x;
                     const m = row as GroceryListItem;
-                    return { ...x, on_list: m.on_list, checked: m.checked, checked_at: m.checked_at, quantity: m.quantity ?? x.quantity, unit: m.unit ?? x.unit };
+                    return { ...x, on_list: m.on_list, checked: m.checked, checked_at: m.checked_at, quantity: m.quantity ?? x.quantity, unit: m.unit ?? x.unit, store_id: m.store_id ?? null };
                   });
             return applyOps(next, loadQueue(scope), household.id);
           });
@@ -416,14 +420,20 @@ function GroceryListInner({ list, bar }: { list: GroceryList; bar: React.ReactNo
   const onList = items.filter((i) => i.on_list);
   const checkedCount = onList.filter((i) => i.checked).length;
   const toBuy = onList.filter((i) => !i.checked);
+  // Cada item no mercado escolhido pela casa (sem escolha, no mercado base da lista)
+  const cart = useMemo(() => cartLines(toBuy, (id) => prices.get(id)?.products ?? []), [toBuy, prices]);
+  const split = useMemo(
+    () => splitCart(cart, { base: list.base_store_id, choices: new Map(toBuy.flatMap((i) => (i.store_id ? [[i.id, i.store_id] as const] : []))) }),
+    [cart, toBuy, list.base_store_id],
+  );
+  const chosen = useMemo(() => new Map(cart.map((l) => [l.id, l.offers.get(split.storeOf.get(l.id) ?? "")?.product ?? null])), [cart, split]);
+  const storeName = (id: string) => storeMap.get(id)?.name ?? "Loja";
   const projection = useMemo(
-    () => projectList(toBuy, (i) => { const p = prices.get(i.id); return p ? { best: p.best, paid: p.paid } : undefined; }),
-    [toBuy, prices],
+    () => projectList(toBuy, (i) => { const p = prices.get(i.id); return p ? { best: chosen.get(i.id) ?? null, paid: p.paid } : undefined; }),
+    [toBuy, prices, chosen],
   );
 
   const lines = useMemo(() => basketLines(toBuy, (i) => prices.get(i.id)?.products ?? []), [toBuy, prices]);
-  const plan = useMemo(() => planSplit(lines), [lines]);
-  const pricedStores = useMemo(() => new Set(lines.flatMap((l) => [...l.offers.keys()])).size, [lines]);
 
   // Autocomplete com o que a casa já comprou
   const [brand, setBrand] = useState("");
@@ -607,45 +617,18 @@ function GroceryListInner({ list, bar }: { list: GroceryList; bar: React.ReactNo
               <p className="text-xs text-foreground/70">
                 {projection.priced === 0
                   ? "Ainda sem preços: vincule produtos às lojas ou registre o que pagou para ver a soma."
-                  : `${projection.priced} de ${toBuy.length} ${toBuy.length === 1 ? "item" : "itens"} com preço: menor preço atual nas suas lojas${projection.fromStores < projection.priced ? " ou, sem ele, o último que vocês pagaram" : ""}, vezes as embalagens da lista.`}
+                  : `${projection.priced} de ${toBuy.length} ${toBuy.length === 1 ? "item" : "itens"} com preço: preço de hoje no mercado escolhido${projection.fromStores < projection.priced ? " ou, sem ele, o último que vocês pagaram" : ""}, vezes as embalagens da lista.`}
                 {projection.missing.length > 0 && projection.priced > 0 && ` Sem preço: ${projection.missing.slice(0, 3).map((i) => i.name).join(", ")}${projection.missing.length > 3 ? ` e mais ${projection.missing.length - 3}` : ""}.`}
               </p>
-              <BasketCompare lines={lines} storeName={(id) => storeMap.get(id)?.name ?? "Loja"} />
-              {plan && pricedStores > 1 && (
-                <div className="space-y-2 border-t border-foreground/10 pt-4" data-testid="where-to-buy">
-                  <p className="text-sm text-foreground/70">Onde comprar</p>
-                  <p className="text-lg font-medium tracking-[-0.02em]">
-                    {plan.stops.length === 1
-                      ? `Tudo no ${storeMap.get(plan.stops[0].storeId)?.name ?? "mesmo lugar"}: ${formatBRL(plan.total)}`
-                      : `Dividir em ${plan.stops.length} lojas: ${formatBRL(plan.total)}`}
-                  </p>
-                  {plan.stops.length > 1 && plan.savings > 0 && plan.single && (
-                    <p className="text-sm">
-                      Economiza <strong>{formatBRL(plan.savings)}</strong> em relação a comprar tudo no {storeMap.get(plan.single.storeId)?.name ?? "melhor mercado"} ({formatBRL(plan.single.total)}).
-                    </p>
-                  )}
-                  {plan.stops.length === 1 && pricedStores > 1 && <p className="text-xs text-foreground/70">Dividir entre lojas não compensa: a economia seria pequena para o trajeto a mais.</p>}
-                  <ul className="space-y-1">
-                    {plan.stops.map((st) => (
-                      <li key={st.storeId}>
-                        <details className="group">
-                          <summary className="flex min-h-10 cursor-pointer list-none items-center justify-between gap-3 text-sm">
-                            <span className="font-medium">{storeMap.get(st.storeId)?.name ?? "Loja"} <span className="font-normal text-foreground/70">· {st.items.length} {st.items.length === 1 ? "item" : "itens"}</span></span>
-                            <span className="tabular-nums">{formatBRL(st.total)}</span>
-                          </summary>
-                          <ul className="mb-2 space-y-0.5 pl-1 text-xs text-foreground/80">
-                            {st.items.map((x) => (
-                              <li key={x.id} className="flex justify-between gap-3"><span className="truncate">{x.name}</span><span className="tabular-nums">{formatBRL(x.total)}</span></li>
-                            ))}
-                          </ul>
-                        </details>
-                      </li>
-                    ))}
-                  </ul>
-                  {plan.unpriced > 0 && <p className="text-xs text-foreground/70">{plan.unpriced} {plan.unpriced === 1 ? "item sem preço nas lojas ficou" : "itens sem preço nas lojas ficaram"} de fora da conta.</p>}
-                  <p className="text-xs text-foreground/70">Preço de prateleira; o preço de clube não entra.</p>
+              {split.base && (
+                <div className="space-y-3 border-t border-foreground/10 pt-4" data-testid="where-to-buy">
+                  <p className="text-sm text-foreground/75">Onde vocês escolheram comprar</p>
+                  <CartTiles split={split} storeName={storeName} />
+                  <CartVerdict split={split} storeName={storeName} />
+                  <Link href={`/mercado/precos?lista=${list.id}`} className="btn bg-foreground text-background" data-testid="choose-stores">Escolher o mercado de cada produto</Link>
                 </div>
               )}
+              <BasketCompare lines={lines} storeName={storeName} />
             </section>
           )}
 
@@ -826,7 +809,7 @@ function GroceryListInner({ list, bar }: { list: GroceryList; bar: React.ReactNo
                           aria-label={`Editar ${item.name}`}
                         >
                           {(() => {
-                            const img = prices.get(item.id)?.best?.image_url;
+                            const img = (chosen.get(item.id) ?? prices.get(item.id)?.best)?.image_url;
                             // Foto do produto escolhido na loja (some se a imagem não carregar)
                             return img ? (
                               // eslint-disable-next-line @next/next/no-img-element -- imagem da loja
@@ -836,7 +819,7 @@ function GroceryListInner({ list, bar }: { list: GroceryList; bar: React.ReactNo
                           <span className={`min-w-0 flex-1 ${item.checked ? "text-muted line-through" : ""}`}>
                             {item.name}
                             {(() => {
-                              const b = prices.get(item.id)?.best;
+                              const b = chosen.get(item.id) ?? prices.get(item.id)?.best;
                               const label = b ? productLabel(b) : "";
                               return label ? <span className="block truncate text-xs text-muted">{label}</span> : null;
                             })()}
@@ -847,11 +830,13 @@ function GroceryListInner({ list, bar }: { list: GroceryList; bar: React.ReactNo
                           )}
                           {(() => {
                             const pr = prices.get(item.id);
-                            if (!pr?.best || pr.best.last_price == null || item.checked) return null;
-                            const c = pr.comparison;
+                            const p = chosen.get(item.id);
+                            if (item.checked) return null;
+                            if (!p) return pr?.best && split.base ? <span className="max-w-24 text-right text-xs text-up">sem preço no {storeName(split.storeOf.get(item.id) ?? split.base)}</span> : null;
+                            const c = compareToPaid(p, pr?.paid ?? null);
                             return (
                               <span className="flex flex-col items-end text-xs leading-tight" data-testid="item-price">
-                                <span className="font-medium">{formatBRL(Number(pr.best.last_price))}</span>
+                                <span className="font-medium">{formatBRL(Number(p.last_price))}</span>
                                 <span className="flex items-center gap-0.5 text-muted">
                                   {c && c.direction !== "same" && (
                                     <span className={`flex items-center ${c.direction === "down" ? "text-down" : "text-up"}`}>
@@ -861,7 +846,7 @@ function GroceryListInner({ list, bar }: { list: GroceryList; bar: React.ReactNo
                                     </span>
                                   )}
                                   {c && c.direction !== "same" && <span aria-hidden> · </span>}
-                                  {storeMap.get(pr.best.store_id)?.name}
+                                  {storeName(p.store_id)}
                                 </span>
                               </span>
                             );
@@ -885,6 +870,7 @@ function GroceryListInner({ list, bar }: { list: GroceryList; bar: React.ReactNo
           sections={sections}
           prices={prices}
           stores={storeMap}
+          storeOf={split.storeOf}
           online={online}
           pending={pending}
           onToggle={(item) => toggle(item)}
@@ -912,7 +898,7 @@ function GroceryListInner({ list, bar }: { list: GroceryList; bar: React.ReactNo
         )}
       </Sheet>
       <Sheet open={panel === "online"} title="Comprar online" onClose={() => setPanel(null)}>
-        <OnlineOrder items={items} prices={prices} stores={storeMap} onMarkBought={(item) => !item.checked && toggle(item)} />
+        <OnlineOrder items={items} storeOf={split.storeOf} prices={prices} stores={storeMap} onMarkBought={(item) => !item.checked && toggle(item)} />
       </Sheet>
       <Sheet open={panel === "pick"} title="Escolher produtos" onClose={() => setPanel(null)}>
         <ProductPicker

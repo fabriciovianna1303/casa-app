@@ -17,12 +17,15 @@ import type { ItemPrices } from "./use-prices";
  * O app nunca vê login, senha nem pagamento da loja.
  */
 export function OnlineOrder({
-  items,
+  items: all,
+  storeOf,
   prices,
   stores,
   onMarkBought,
 }: {
   items: GroceryItem[];
+  /** Mercado escolhido para cada item: com a compra dividida, cada site recebe só o que é dele. */
+  storeOf: ReadonlyMap<string, string>;
   prices: Map<string, ItemPrices>;
   stores: Map<string, Store>;
   onMarkBought: (item: GroceryItem) => void;
@@ -30,11 +33,14 @@ export function OnlineOrder({
   const productsOf = (id: string) => prices.get(id)?.products ?? [];
   const options = useMemo(() => {
     const ids = new Set<string>();
-    for (const it of items) if (it.on_list && !it.checked) for (const p of prices.get(it.id)?.products ?? []) ids.add(p.store_id);
-    return [...ids].filter((id) => stores.has(id)).map((id) => ({ id, store: stores.get(id)!, ...orderFor(items, productsOf, id) }))
+    for (const it of all) if (it.on_list && !it.checked) for (const p of prices.get(it.id)?.products ?? []) ids.add(p.store_id);
+    const carts = new Set(storeOf.values());
+    const divided = carts.size > 1;
+    return [...ids].filter((id) => stores.has(id) && (!divided || carts.has(id)))
+      .map((id) => ({ id, store: stores.get(id)!, ...orderFor(divided ? all.filter((i) => storeOf.get(i.id) === id) : all, productsOf, id) }))
       .sort((a, b) => b.lines.length - a.lines.length);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- productsOf lê de prices
-  }, [items, prices, stores]);
+  }, [all, storeOf, prices, stores]);
   const [storeId, setStoreId] = useState<string | null>(null);
   const [opened, setOpened] = useState<Set<string>>(new Set());
   const [copied, setCopied] = useState(false);

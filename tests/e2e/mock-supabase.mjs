@@ -31,7 +31,13 @@ export function startMockSupabase(tables, { port = 54399, rpc = {} } = {}) {
       const one = req.headers.accept?.includes("pgrst.object");
       if (req.method === "POST") {
         const added = [JSON.parse(body)].flat().map((r) => ({ id: randomUUID(), created_at: new Date().toISOString(), ...r }));
-        table.push(...added);
+        // Upsert: a linha com a mesma chave é atualizada
+        const keys = url.searchParams.get("on_conflict")?.split(",");
+        for (const r of added) {
+          const old = keys && table.find((t) => keys.every((k) => t[k] === r[k]));
+          if (old) Object.assign(old, r);
+          else table.push(r);
+        }
         return send(201, one ? added[0] : added);
       }
       const OPS = {

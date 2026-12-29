@@ -138,7 +138,7 @@ log("gastos: total de dezembro, comparação com novembro, cupom listado");
 
 // 4) Histórico de preço do arroz
 await p.goto(`${BASE}/mercado/precos`);
-await p.getByTestId("price-row").first().click();
+await p.getByTestId("price-details").first().click();
 await p.getByTestId("price-history").waitFor();
 await p.getByRole("img", { name: /Preço nos últimos 90 dias, comparado com os R\$ 28,90 pagos/ }).waitFor();
 await p.waitForTimeout(500);

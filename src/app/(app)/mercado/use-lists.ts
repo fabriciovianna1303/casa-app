@@ -26,6 +26,7 @@ export function useLists(householdId: string) {
   const [counts, setCounts] = useState<ListCounts>(new Map());
   const [activeId, setActiveIdState] = useState<string | null>(null);
   const [error, setError] = useState("");
+  const [ready, setReady] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const load = useCallback(async () => {
@@ -36,6 +37,7 @@ export function useLists(householdId: string) {
     ]);
     if (l.error) {
       if (!isNetworkError(l.error)) setError(ptError(l.error));
+      setReady(true);
       return;
     }
     let rows = (l.data ?? []) as GroceryList[];
@@ -61,6 +63,7 @@ export function useLists(householdId: string) {
       next.set(x.list_id, c);
     }
     setCounts(next);
+    setReady(true);
   }, [householdId]);
 
   // Abre na hora com as listas guardadas no aparelho
@@ -104,21 +107,31 @@ export function useLists(householdId: string) {
 
   const active = lists.find((l) => l.id === activeId) ?? lists.find((l) => l.is_default) ?? lists[0] ?? null;
 
-  async function create(name: string): Promise<string | null> {
+  async function createList(name: string): Promise<{ list: GroceryList | null; error: string | null }> {
     const clean = name.trim();
-    if (!clean) return "Escreva o nome da lista.";
-    if (lists.some((l) => l.name.toLowerCase() === clean.toLowerCase())) return "Já existe uma lista com esse nome.";
+    if (!clean) return { list: null, error: "Escreva o nome da lista." };
+    if (lists.some((l) => l.name.toLowerCase() === clean.toLowerCase())) return { list: null, error: "Já existe uma lista com esse nome." };
     const { data, error: e } = await createClient()
       .from("grocery_lists")
       .insert({ household_id: householdId, name: clean, position: (lists.at(-1)?.position ?? 0) + 1 })
       .select()
       .single();
-    if (e) return ptError(e);
+    if (e) return { list: null, error: ptError(e) };
     const row = data as GroceryList;
-    setLists((prev) => [...prev, row]);
+    // O tempo real pode ter trazido a lista nova antes da resposta
+    setLists((prev) => (prev.some((l) => l.id === row.id) ? prev : [...prev, row]));
     setActive(row.id);
-    return null;
+    return { list: row, error: null };
   }
+  const create = async (name: string) => (await createList(name)).error;
+
+  /** Mercado onde todos os itens da lista começam. */
+  const setBaseStore = useCallback(async (id: string, storeId: string): Promise<string | null> => {
+    const { error: e } = await createClient().from("grocery_lists").update({ base_store_id: storeId }).eq("id", id);
+    if (e) return ptError(e);
+    setLists((prev) => prev.map((l) => (l.id === id ? { ...l, base_store_id: storeId } : l)));
+    return null;
+  }, []);
 
   async function rename(id: string, name: string): Promise<string | null> {
     const clean = name.trim();
@@ -148,5 +161,5 @@ export function useLists(householdId: string) {
     return { n: Number(data ?? 0), error: null };
   }
 
-  return { lists, counts, active, setActive, create, rename, remove, copyInto, error, reload: load };
+  return { lists, counts, active, setActive, create, createList, setBaseStore, ready, rename, remove, copyInto, error, reload: load };
 }
