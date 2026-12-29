@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ChevronLeft, ChevronRight, ListChecks, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, ListChecks, MessageCircleQuestionMark, X } from "lucide-react";
 import { useWakeLock } from "@/lib/use-wake-lock";
 import { clearCook, writeCook, type CookSession } from "@/lib/recipes/cook-session";
 import { formatAmount } from "@/lib/recipes/scale";
@@ -16,7 +16,7 @@ function Amount({ i }: { i: CookIngredient }) {
 }
 
 /** Tela cheia com um passo por vez, letra grande, ingredientes e cronômetros do passo, e a tela sempre ligada. */
-export function CookMode({ recipeId, title, steps, ingredients, servings, scaled, initial, onClose }: {
+export function CookMode({ recipeId, title, steps, ingredients, servings, scaled, initial, onAsk, onClose }: {
   recipeId: string;
   title: string;
   steps: string[];
@@ -25,6 +25,7 @@ export function CookMode({ recipeId, title, steps, ingredients, servings, scaled
   /** Porções diferentes das da receita: os números escritos no passo não mudam */
   scaled: boolean;
   initial: CookSession | null;
+  onAsk: () => void;
   onClose: () => void;
 }) {
   const [idx, setIdx] = useState(initial?.step ?? 0);
@@ -57,7 +58,8 @@ export function CookMode({ recipeId, title, steps, ingredients, servings, scaled
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement) return;
+      // Digitando, ou com um painel aberto por cima (o Esc é dele)
+      if (e.target instanceof HTMLInputElement || document.querySelector("dialog[open]")) return;
       if (e.key === "ArrowRight") go(idx + 1);
       if (e.key === "ArrowLeft") go(idx - 1);
       if (e.key === "Escape") leave();
@@ -73,6 +75,7 @@ export function CookMode({ recipeId, title, steps, ingredients, servings, scaled
     <div role="dialog" aria-modal="true" aria-label={`Modo cozinha: ${title}`} className="pt-safe pb-safe fixed inset-0 z-50 flex flex-col bg-background">
       <div className="flex items-center gap-2 px-4 py-3">
         <p className="min-w-0 flex-1 truncate text-sm text-muted">{title}{awake ? " · tela sempre ligada" : ""}</p>
+        <button className="btn-ghost size-11 px-0" onClick={onAsk} aria-label="Tirar dúvida"><MessageCircleQuestionMark className="size-5" /></button>
         <button className="btn-ghost size-11 px-0" onClick={() => setShowIng((v) => !v)} aria-pressed={showIng} aria-label="Todos os ingredientes"><ListChecks className="size-5" /></button>
         <button className="btn-ghost size-11 px-0" onClick={leave} aria-label="Sair do modo cozinha"><X className="size-5" /></button>
       </div>

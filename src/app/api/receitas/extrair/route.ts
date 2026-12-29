@@ -67,6 +67,7 @@ export async function POST(request: Request) {
     .from("recipe_extractions")
     .select("id", { count: "exact", head: true })
     .eq("household_id", house.id)
+    .eq("kind", "leitura")
     .gte("created_at", since);
   if ((count ?? 0) >= DAILY_LIMIT) {
     return NextResponse.json({ message: `Limite de ${DAILY_LIMIT} receitas automáticas por dia atingido. Você ainda pode digitar a receita.` }, { status: 429 });
