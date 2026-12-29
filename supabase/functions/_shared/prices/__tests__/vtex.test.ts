@@ -26,6 +26,14 @@ describe("loja VTEX (Atacadão)", () => {
   it("lê o preço da simulação (centavos)", () => {
     expect(parseVtexSimulation(JSON.parse(fx("vtex-simulacao.json")))).toEqual({ price: 23.69, listPrice: 23.69, onSale: false, available: true });
   });
+  it.each([
+    ["200 g de batata a R$ 9,50 o quilo", { price: 950, listPrice: 950, sellingPrice: 190, unitMultiplier: 0.2 }, 9.5, false],
+    ["porção arredondada (150 g de cenoura)", { price: 875, listPrice: 875, sellingPrice: 131, unitMultiplier: 0.15 }, 8.75, false],
+    ["vendido por peso com desconto", { price: 1000, listPrice: 1000, sellingPrice: 160, unitMultiplier: 0.2 }, 8, true],
+    ["por unidade com desconto", { price: 1000, listPrice: 1000, sellingPrice: 900, unitMultiplier: 1 }, 9, true],
+  ])("preço do quilo, não o da porção mínima: %s", (_, item, price, onSale) => {
+    expect(parseVtexSimulation({ items: [{ ...item, availability: "available" }] })).toMatchObject({ price, onSale });
+  });
   it("busca pelo CEP: pega a região e manda o regionId", async () => {
     const urls: string[] = [];
     const fetchFn: FetchLike = async (url) => {
