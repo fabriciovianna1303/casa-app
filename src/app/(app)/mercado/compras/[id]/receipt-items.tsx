@@ -96,10 +96,10 @@ export function ReceiptItem({
 
       {!c.fee && (
         <div className="flex gap-1">
-          <button type="button" className="btn-ghost min-h-9 gap-1 px-2 text-xs" aria-expanded={open} onClick={() => setOpen(!open)} aria-label={`Editar marca, tipo e tamanho de ${p.item_name}`}>
+          <button type="button" className="btn-ghost gap-1 px-2 text-xs" aria-expanded={open} onClick={() => setOpen(!open)} aria-label={`Editar marca, tipo e tamanho de ${p.item_name}`}>
             <Pencil className="size-3.5" aria-hidden /> {open ? "Fechar" : "Editar"}
           </button>
-          <button type="button" className="btn-ghost min-h-9 gap-1 px-2 text-xs" onClick={onAddToList} aria-label={`Pôr ${p.item_name} numa lista`}>
+          <button type="button" className="btn-ghost gap-1 px-2 text-xs" onClick={onAddToList} aria-label={`Pôr ${p.item_name} numa lista`}>
             <ListPlus className="size-3.5" aria-hidden /> Pôr na lista
           </button>
         </div>
@@ -141,16 +141,17 @@ function DetailsForm({
     >
       <label className="text-xs">
         <span className="label">Marca</span>
-        <input className="input" value={f.brand} onChange={(e) => setF({ ...f, brand: e.target.value })} maxLength={60} placeholder="Ex.: Perdigão" />
+        <input className="input" value={f.brand} onChange={(e) => setF({ ...f, brand: e.target.value })} maxLength={60} />
       </label>
       <label className="text-xs">
         <span className="label">Tipo</span>
-        <input className="input" value={f.variety} onChange={(e) => setF({ ...f, variety: e.target.value })} maxLength={40} placeholder="Ex.: hot dog" />
+        <input className="input" value={f.variety} onChange={(e) => setF({ ...f, variety: e.target.value })} maxLength={40} />
       </label>
       {!byWeight && (
         <label className="col-span-2 text-xs">
           <span className="label">Tamanho da embalagem</span>
-          <input className="input" value={f.size} onChange={(e) => setF({ ...f, size: e.target.value })} maxLength={20} placeholder="Ex.: 500 g, 1 L, 12 un" />
+          <input className="input" value={f.size} onChange={(e) => setF({ ...f, size: e.target.value })} maxLength={20} />
+          <span className="help">Como 500 g, 1 L ou 12 un.</span>
         </label>
       )}
       <button className="btn-primary col-span-2" disabled={busy}>
@@ -177,7 +178,7 @@ export function ListPicker({
   return (
     <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/40 p-4 md:items-center" role="dialog" aria-modal="true" aria-labelledby="list-picker-title" onClick={onClose}>
       <div className="card w-full max-w-md space-y-3 p-5" onClick={(e) => e.stopPropagation()}>
-        <h2 id="list-picker-title" className="text-lg font-medium tracking-[-0.02em]">
+        <h2 id="list-picker-title" className="card-title">
           Pôr {what} em qual lista?
         </h2>
         {lists.length === 0 ? (

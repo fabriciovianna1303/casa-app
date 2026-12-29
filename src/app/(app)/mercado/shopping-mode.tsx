@@ -110,10 +110,10 @@ export function ShoppingMode({ listName, items, sections, prices, stores, storeO
 
       {storeIds.length > 0 && (
         <div className="px-4 pb-2">
-          <div role="group" aria-label="Preços de qual loja" className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1">
-            <button onClick={() => pickStore(null)} aria-pressed={storeId === null} className={`chip min-h-11 shrink-0 ${storeId === null ? "border-transparent bg-accent text-accent-fg" : "bg-surface"}`}>{divided ? "Todos" : "Menor preço"}</button>
+          <div role="group" aria-label="Preços de qual loja" className="flex flex-wrap gap-2">
+            <button onClick={() => pickStore(null)} aria-pressed={storeId === null} className={`pill ${storeId === null ? "pill-on" : ""}`}>{divided ? "Todos" : "Menor preço"}</button>
             {storeIds.filter((id) => !divided || id === storeId || items.some((i) => i.on_list && cartOf(i) === id)).map((id) => (
-              <button key={id} onClick={() => pickStore(id)} aria-pressed={storeId === id} className={`chip min-h-11 shrink-0 ${storeId === id ? "border-transparent bg-accent text-accent-fg" : "bg-surface"}`}>{stores.get(id)?.name}{divided && ` · ${items.filter((i) => i.on_list && !i.checked && cartOf(i) === id).length}`}</button>
+              <button key={id} onClick={() => pickStore(id)} aria-pressed={storeId === id} className={`pill ${storeId === id ? "pill-on" : ""}`}>{stores.get(id)?.name}{divided && ` · ${items.filter((i) => i.on_list && !i.checked && cartOf(i) === id).length}`}</button>
             ))}
           </div>
           <p className="mt-1 text-sm" data-testid="cart-totals">
@@ -129,7 +129,7 @@ export function ShoppingMode({ listName, items, sections, prices, stores, storeO
         ) : (
           groups.map(({ section, items: list }) => (
             <section key={section?.id ?? "none"} aria-label={section?.name ?? "Sem setor"} className="mb-4">
-              <h2 className="sticky top-0 z-10 flex items-center gap-2 bg-background px-2 py-2 text-lg font-medium tracking-[-0.02em]">
+              <h2 className="sticky top-0 z-10 flex items-center gap-2 bg-background px-2 py-2 card-title">
                 <span className="size-3 rounded-full" style={{ background: sectionTone(section?.position).dot }} aria-hidden />
                 {section?.name ?? "Sem setor"}
                 <span className="text-sm font-normal text-muted">{list.filter((i) => !i.checked).length}</span>

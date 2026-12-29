@@ -21,7 +21,7 @@ export function RecipeVideo({ video, title, photoPath }: { video: VideoPlayer; t
   return (
     <section className="card space-y-4 p-5 md:p-6" aria-label="Vídeo da receita" data-testid="recipe-video">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-        <h3 className="text-lg font-medium tracking-[-0.02em]">Vídeo</h3>
+        <h3 className="card-title">Vídeo</h3>
         {!outside && <a href={video.url} target="_blank" rel="noreferrer" className="flex min-h-9 items-center gap-1.5 text-sm text-muted underline-offset-4 hover:underline">
           <ExternalLink className="size-4 shrink-0" aria-hidden /> {video.kind === "file" ? "Abrir o vídeo" : `Abrir no ${video.name}`}
         </a>}

@@ -159,9 +159,9 @@ function WeekInner() {
   const thisWeek = weekStart(today);
   return (
     <>
-      <PageHeader title="Semana" />
+      <PageHeader title="Semana" back={{ href: "/receitas", label: "Receitas" }} />
       <div className="mx-auto max-w-5xl space-y-4 px-4 pt-1 pb-6 md:px-6">
-        {error && <p role="alert" className="rounded-2xl bg-peach p-3 text-sm">{error}</p>}
+        {error && <p role="alert" className="alert-error">{error}</p>}
         {done && (
           <p role="status" className="flex items-center gap-3 rounded-2xl bg-lime p-3 text-sm">
             <span className="flex-1">{done.text}</span>
@@ -191,8 +191,8 @@ function WeekInner() {
                 return (
                   <li key={day} className={`card p-4 ${day < today ? "opacity-60" : ""}`} aria-label={`${name}, ${formatShortDay(day)}`}>
                     <div className="flex items-center gap-2">
-                      <p className="flex-1"><span className="text-lg font-medium tracking-[-0.02em]">{name}</span> <span className="text-sm text-muted">{day === today ? "hoje" : formatShortDay(day)}</span></p>
-                      <button className="btn-ghost size-11 px-0" onClick={() => setAdding(day)} aria-label={`Planejar refeição de ${name}`}><Plus className="size-5" /></button>
+                      <p className="flex-1"><span className="card-title">{name}</span> <span className="text-sm text-muted">{day === today ? "hoje" : formatShortDay(day)}</span></p>
+                      <button className="btn-icon" onClick={() => setAdding(day)} aria-label={`Planejar refeição de ${name}`}><Plus className="size-5" /></button>
                     </div>
                     {meals.length > 0 && (
                       <ul className="mt-2 space-y-3">
@@ -203,7 +203,7 @@ function WeekInner() {
                                 <p className="text-sm text-muted">{mealLabel(p.meal)}{p.listed_at ? " · já na lista" : ""}</p>
                                 <Link href={`/receitas/${p.recipe_id}`} className="break-words underline-offset-2 hover:underline">{byId.get(p.recipe_id)?.title ?? "Receita"}</Link>
                               </div>
-                              <button className="btn-ghost size-11 px-0" onClick={() => remove(p)} aria-label={`Tirar ${byId.get(p.recipe_id)?.title ?? "receita"} de ${name}`}><X className="size-4" /></button>
+                              <button className="btn-icon" onClick={() => remove(p)} aria-label={`Tirar ${byId.get(p.recipe_id)?.title ?? "receita"} de ${name}`}><X className="size-4" /></button>
                             </div>
                             {/* Depois de ir para a lista, mudar as porções aqui não mudaria a compra */}
                             {p.servings != null && (p.listed_at ? <p className="text-sm text-muted">{p.servings} {p.servings === 1 ? "porção" : "porções"}</p> : <div className="mt-1 inline-block"><Portions value={p.servings} onChange={(n) => setServings(p, n)} /></div>)}

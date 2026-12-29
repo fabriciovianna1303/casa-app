@@ -70,7 +70,7 @@ export function BasketCompare({ lines, storeName }: { lines: BasketLine[]; store
 
       <div className="flex flex-wrap gap-2" role="group" aria-label="Quais produtos entram">
         {[false, true].map((only) => (
-          <button key={String(only)} type="button" aria-pressed={onlyIdentical === only} onClick={() => setOnlyIdentical(only)} className={`chip min-h-11 ${onlyIdentical === only ? "border-transparent bg-accent text-accent-fg" : ""}`}>
+          <button key={String(only)} type="button" aria-pressed={onlyIdentical === only} onClick={() => setOnlyIdentical(only)} className={`pill pill-soft ${onlyIdentical === only ? "pill-on" : ""}`}>
             {onlyIdentical === only && <Check className="size-3.5" aria-hidden />}
             {only ? "Só idênticos" : "Com similares"}
           </button>

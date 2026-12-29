@@ -80,7 +80,7 @@ export function Sheet({
       <div className="pb-safe max-h-[85dvh] overflow-y-auto">
         <div className="sticky top-0 z-10 flex items-center gap-2 bg-surface px-5 pt-4 pb-2">
           <h2 className="flex-1 text-xl font-medium tracking-[-0.03em]">{title}</h2>
-          <button onClick={askClose} className="btn-ghost size-11 px-0" aria-label="Fechar">
+          <button onClick={askClose} className="btn-icon" aria-label="Fechar">
             <X className="size-5" />
           </button>
         </div>

@@ -35,7 +35,7 @@ export function DayCard({ day, onEditRoutine, ...shared }: Shared & { day: Day; 
       <div className="mb-3 flex items-baseline justify-between gap-3">
         <div>
           <p className="text-sm text-muted">{greeting()}</p>
-          <h2 className="text-lg font-medium tracking-[-0.02em]">{title.charAt(0).toUpperCase() + title.slice(1)}</h2>
+          <h2 className="card-title">{title.charAt(0).toUpperCase() + title.slice(1)}</h2>
         </div>
         <p className="shrink-0 text-sm text-muted">{day.left ? (day.left === 1 ? "Falta 1" : `Faltam ${day.left}`) : ""}</p>
       </div>
@@ -57,7 +57,7 @@ export function DayCard({ day, onEditRoutine, ...shared }: Shared & { day: Day; 
             </button>
             {open && before.map((e) => <Entry key={entryKey(e)} entry={e} onEditRoutine={onEditRoutine} {...shared} />)}
             {i === current && (
-              <p className="flex items-center gap-2.5 py-1 text-sm font-medium"><span className="w-11 shrink-0">{clock}</span><span className="h-0.5 flex-1 rounded-full bg-foreground" aria-hidden /><span className="text-xs">Agora</span></p>
+              <p className="flex items-center gap-2.5 py-1 text-sm font-medium"><span className="shrink-0">{clock}</span><span className="h-0.5 flex-1 rounded-full bg-foreground" aria-hidden /><span>Agora</span></p>
             )}
             {open && entries.slice(before.length).map((e) => <Entry key={entryKey(e)} entry={e} onEditRoutine={onEditRoutine} {...shared} />)}
           </div>
@@ -70,56 +70,49 @@ export function DayCard({ day, onEditRoutine, ...shared }: Shared & { day: Day; 
 export const entryKey = (e: DayEntry) => (e.kind === "task" ? (e.item.completion?.id ?? e.item.task.id) : e.kind === "routine" ? e.routine.id : e.meal.id);
 
 export function Entry({ entry: e, onEditRoutine, untimed, ...shared }: Shared & { entry: DayEntry; onEditRoutine: (r: Routine) => void; untimed?: boolean }) {
-  // Refeição não tem hora marcada: a coluna fica vazia
-  const time = !untimed && <span className="w-11 shrink-0 pt-4 text-sm text-muted">{e.kind === "meal" ? "" : e.time}</span>;
   if (e.kind === "meal") {
     return (
-      <div className="flex gap-2.5">
-        {time}
-        <Link href={`/receitas/${e.meal.recipe_id}`} className="flex min-h-14 min-w-0 flex-1 items-center gap-3">
-          <span className="grid size-10 shrink-0 place-items-center rounded-full bg-peach"><ChefHat className="size-5" aria-hidden /></span>
-          <span className="min-w-0 flex-1"><span className="block font-medium break-words">{e.meal.title}</span><span className="block text-sm text-muted">{mealLabel(e.meal.meal)}, do cardápio</span></span>
-          <ChevronRight className="size-4.5 shrink-0 text-muted" aria-hidden />
-        </Link>
-      </div>
+      <Link href={`/receitas/${e.meal.recipe_id}`} className="flex min-h-15 items-center gap-3">
+        <span className="grid size-10 shrink-0 place-items-center rounded-full bg-peach"><ChefHat className="size-5" aria-hidden /></span>
+        <span className="min-w-0 flex-1"><span className="block font-medium break-words">{e.meal.title}</span><span className="block text-sm text-muted">{mealLabel(e.meal.meal)}, do cardápio</span></span>
+        <ChevronRight className="size-5 shrink-0 text-muted" aria-hidden />
+      </Link>
     );
   }
-  if (e.kind === "task") return <div className="flex gap-2.5">{time}<TaskLine item={e.item} {...shared} /></div>;
+  if (e.kind === "task") return <TaskLine item={e.item} time={untimed ? "" : e.time} {...shared} />;
   const done = e.items.filter((i) => i.completion).length;
   return (
-    <div className="flex gap-2.5 py-1.5">
-      {time}
-      <section className="min-w-0 flex-1 rounded-[22px] bg-lilac px-4 pt-1.5 pb-2" aria-label={e.routine.name}>
-        <div className="flex items-center gap-2">
-          <h3 className="min-w-0 flex-1 font-medium break-words">{e.routine.name}</h3>
-          <span className="text-sm">{done} de {e.items.length}</span>
-          <button className="-mr-2.5 grid size-11 shrink-0 place-items-center rounded-full" aria-label={`Editar a rotina ${e.routine.name}`} onClick={() => onEditRoutine(e.routine)}><Pencil className="size-4" aria-hidden /></button>
-        </div>
-        <div className="mb-1 h-1.5 overflow-hidden rounded-full bg-foreground/15" aria-hidden><div className="h-full rounded-full bg-foreground transition-[width]" style={{ width: `${(done / e.items.length) * 100}%` }} /></div>
-        {e.items.map((i) => <TaskLine key={i.completion?.id ?? i.task.id} item={i} compact {...shared} />)}
-      </section>
-    </div>
+    <section className="my-2 rounded-[20px] bg-lilac px-4 pt-1.5 pb-2" aria-label={e.routine.name}>
+      <div className="flex items-center gap-2">
+        <h3 className="min-w-0 flex-1 font-medium break-words">{e.routine.name}{!untimed && e.time && <span className="ml-2 text-sm font-normal">{e.time}</span>}</h3>
+        <span className="text-sm">{done} de {e.items.length}</span>
+        <button className="btn-icon -mr-2.5" aria-label={`Editar a rotina ${e.routine.name}`} onClick={() => onEditRoutine(e.routine)}><Pencil className="size-4.5" aria-hidden /></button>
+      </div>
+      <div className="mb-1 h-1.5 overflow-hidden rounded-full bg-foreground/15" aria-hidden><div className="h-full rounded-full bg-foreground transition-[width]" style={{ width: `${(done / e.items.length) * 100}%` }} /></div>
+      {e.items.map((i) => <TaskLine key={i.completion?.id ?? i.task.id} item={i} compact {...shared} />)}
+    </section>
   );
 }
 
-function TaskLine({ item: { task, completion }, compact, api, data, today, onEdit }: Shared & { item: DayTask; compact?: boolean }) {
+function TaskLine({ item: { task, completion }, time = "", compact, api, data, today, onEdit }: Shared & { item: DayTask; time?: string; compact?: boolean }) {
   const late = !completion && task.due_on < today;
   const room = data.rooms.find((r) => r.id === task.room_id)?.name;
-  const about = [task.minutes ? `${task.minutes} min` : "", room ?? "", !room && task.repeat_unit ? repeatLabel(task) : ""].filter(Boolean).join(", ");
+  const about = [time, task.minutes ? `${task.minutes} min` : "", room ?? "", !room && task.repeat_unit ? repeatLabel(task) : ""].filter(Boolean).join(", ");
   return (
-    <div className="flex min-w-0 flex-1 items-center gap-2">
-      <button onClick={() => onEdit(task)} aria-label={`Editar ${task.name}`} className={`min-w-0 flex-1 text-left ${compact ? "min-h-11" : "min-h-14"} ${completion ? "line-through decoration-foreground/40" : ""}`}>
-        <span className={`block break-words ${compact ? "text-sm" : "font-medium"}`}>{task.name}</span>
-        {late ? <span className="block text-sm font-medium text-danger">{dueLabel(task.due_on, today)}</span> : !compact && about && <span className="block text-sm text-muted">{about}</span>}
-      </button>
-      {/* Feita: mostra quem fez; aberta: de quem é a vez */}
-      <Avatar people={data.people} id={completion ? completion.done_by : task.turn_user} />
+    <div className="flex items-center gap-2">
       <CheckButton
         done={!!completion}
         busy={!!api.busy}
         label={completion ? `Desmarcar ${task.name}` : `Concluir ${task.name}`}
         onClick={() => (completion ? api.undo(completion.id) : api.complete(task))}
       />
+      <button onClick={() => onEdit(task)} aria-label={`Editar ${task.name}`} className={`min-w-0 flex-1 text-left ${compact ? "min-h-11" : "min-h-15 py-2"}`}>
+        <span className={`block font-medium break-words ${completion ? `line-through ${compact ? "text-foreground/75" : "text-muted"}` : ""}`}>{task.name}</span>
+        {late && <span className="block text-sm font-medium text-danger">{dueLabel(task.due_on, today)}{time && `, ${time}`}</span>}
+        {!late && !compact && about && <span className="block text-sm text-muted">{about}</span>}
+      </button>
+      {/* Feita: mostra quem fez; aberta: de quem é a vez */}
+      <Avatar people={data.people} id={completion ? completion.done_by : task.turn_user} />
     </div>
   );
 }
@@ -129,7 +122,7 @@ export function NextCard({ next, api, data }: { next: DayTask; api: TasksApi; da
   const routine = data.routines.find((r) => r.id === task.routine_id);
   const time = hhmm(routine ? routine.start_time : task.start_time);
   return (
-    <section className="card bg-lime p-5" aria-label="A seguir">
+    <section className="card bg-lime p-5 md:p-6" aria-label="A seguir">
       <div className="flex min-h-7 items-center justify-between gap-2 text-sm"><p>A seguir{time ? `, ${time}` : ""}</p><Avatar people={data.people} id={task.turn_user} /></div>
       <p className="mt-2 text-2xl font-medium tracking-[-0.03em] break-words">{task.name}</p>
       {(task.minutes || routine) && <p className="mt-1 text-sm">{[routine?.name, task.minutes ? `cerca de ${task.minutes} min` : ""].filter(Boolean).join(", ")}</p>}

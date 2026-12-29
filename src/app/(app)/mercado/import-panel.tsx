@@ -154,12 +154,12 @@ export function ImportPanel({
             setText(e.target.value);
             setSource("");
           }}
-          placeholder={"Hortifrúti:\n6 bananas\n1 kg tomate\nLimpeza:\ndetergente, esponja"}
           aria-label="Texto da lista"
         />
+        <span className="help">Um item por linha. Para separar por setor, escreva o nome dele com dois pontos, como “Limpeza:”.</span>
       </label>
       {error && (
-        <p role="alert" className="rounded-2xl bg-peach p-3 text-sm">
+        <p role="alert" className="alert-error">
           {error}
         </p>
       )}

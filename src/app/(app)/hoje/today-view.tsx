@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, Bell, Cat, ChefHat, Home, Plus, ShoppingCart } from "lucide-react";
+import { ArrowRight, Bell, Cat, Home, ShoppingCart } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { formatBRL } from "@/lib/format";
 import { relativeDays, todaySP } from "@/lib/dates";
@@ -14,7 +14,7 @@ import { useHousehold } from "@/components/household-provider";
 import { PageHeader } from "@/components/page-header";
 import { useLists } from "../mercado/use-lists";
 import { DayCard, Entry, entryKey, NextCard, useClock } from "./day-card";
-import { HojeTabs, LoadError, NoticeBar } from "./parts";
+import { HojeTabs, LoadError } from "./parts";
 import { RoutineSheet, TaskSheet, type Draft } from "./task-editor";
 import { useTasks } from "./use-tasks";
 
@@ -77,15 +77,14 @@ function TodayInner() {
 
   return (
     <>
-      <PageHeader title="Hoje">
-        {data && <button className="btn-primary max-md:size-11 max-md:px-0" onClick={() => setDraft({})}><Plus className="size-4" aria-hidden /><span className="max-md:sr-only">Nova tarefa</span></button>}
-      </PageHeader>
+      <PageHeader title="Hoje" />
       <div className="mx-auto max-w-5xl space-y-4 px-4 pt-1 pb-6 md:px-6">
         <HojeTabs />
         <LoadError api={api} />
-        <NoticeBar api={api} />
-        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[1fr_20rem]">
-          <div className="space-y-4">
+        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] lg:grid-rows-[auto_1fr]">
+          {/* No celular, "A seguir" vem primeiro; no computador, fica no alto da coluna ao lado */}
+          {day?.next && data && <div className="lg:col-start-2 lg:row-start-1"><NextCard next={day.next} api={api} data={data} /></div>}
+          <div className="space-y-4 lg:col-start-1 lg:row-span-2 lg:row-start-1">
             {day && shared ? <DayCard day={day} onEditRoutine={setRoutine} {...shared} /> : !api.error && <div className="card h-96 animate-pulse" aria-busy="true" />}
             {data && data.tasks.length === 0 && (
               <Link href="/hoje/tarefas" className="card flex items-center gap-3 p-5">
@@ -95,11 +94,10 @@ function TodayInner() {
             )}
           </div>
 
-          <div className="space-y-4">
-            {day?.next && data && <NextCard next={day.next} api={api} data={data} />}
+          <div className={`space-y-4 lg:col-start-2 ${day?.next ? "lg:row-start-2" : "lg:row-span-2 lg:row-start-1"}`}>
             {day && shared && (day.untimed.length > 0 || !!around?.pets.length) && (
               <section className="card px-5 pt-5 pb-3" aria-label="Sem horário">
-                <h2 className="mb-1 text-lg font-medium tracking-[-0.02em]">Sem horário</h2>
+                <h2 className="mb-1 card-title">Sem horário</h2>
                 {day.untimed.map((e) => <Entry key={entryKey(e)} entry={e} untimed onEditRoutine={setRoutine} {...shared} />)}
                 {around?.pets.map((p) => (
                   <Link key={p.event_id} href="/salem" className="flex min-h-14 items-center gap-3">
@@ -128,9 +126,9 @@ function TodayInner() {
             </div>
 
             <section className="card p-2" aria-label="Alertas recentes">
-              <h2 className="flex items-center gap-2 px-3 pt-3 pb-2 text-lg font-medium tracking-[-0.02em]">
+              <h2 className="flex items-center gap-2 px-3 pt-1 card-title">
                 <Bell className="size-4" aria-hidden /> <span className="flex-1">Alertas</span>
-                <Link href="/alertas" className="text-sm font-normal text-muted underline-offset-4 hover:underline">Ver todos</Link>
+                <Link href="/alertas" className="inline-flex min-h-11 items-center text-sm font-normal underline underline-offset-4">Ver todos</Link>
               </h2>
               {!around ? (
                 <div className="m-3 h-16 animate-pulse rounded-2xl bg-surface-2" />
@@ -149,12 +147,6 @@ function TodayInner() {
                 </ul>
               )}
             </section>
-
-            <nav className="grid gap-2" aria-label="Atalhos">
-              <Link href="/receitas/nova" className="chip min-h-12 justify-center bg-surface"><ChefHat className="size-4" aria-hidden /> Nova receita</Link>
-              <Link href="/salem" className="chip min-h-12 justify-center bg-surface"><Cat className="size-4" aria-hidden /> Cuidados do Salem</Link>
-              <Link href="/mercado/precos" className="chip min-h-12 justify-center bg-surface">Preços monitorados</Link>
-            </nav>
           </div>
         </div>
       </div>

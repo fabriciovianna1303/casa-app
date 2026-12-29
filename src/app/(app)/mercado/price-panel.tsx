@@ -222,7 +222,7 @@ export function PricePanel({ item, last }: { item: GroceryItem; last: LastPurcha
       <div className="flex items-center gap-3 px-1">
         <p className="flex-1 font-medium tracking-[-0.02em]">Preços nas lojas</p>
         {products.length > 0 && (
-          <button type="button" onClick={async () => { if (autoPrice) await runAuto(true); refresh(true); }} disabled={refreshing} className="btn-ghost min-h-10 gap-1.5 px-3 text-sm">
+          <button type="button" onClick={async () => { if (autoPrice) await runAuto(true); refresh(true); }} disabled={refreshing} className="btn-ghost gap-1.5 px-3 text-sm">
             <RefreshCw className={`size-4 ${refreshing ? "animate-spin" : ""}`} aria-hidden /> {refreshing ? "Atualizando…" : "Atualizar"}
           </button>
         )}
@@ -242,7 +242,6 @@ export function PricePanel({ item, last }: { item: GroceryItem; last: LastPurcha
           <input
             id="pacc"
             className="input"
-            placeholder="Ex.: Camil, Prato Fino"
             value={accepted}
             onChange={(e) => setAccepted(e.target.value)}
             onKeyDown={onEnter}
@@ -266,12 +265,12 @@ export function PricePanel({ item, last }: { item: GroceryItem; last: LastPurcha
               <input
                 id="pquery"
                 className="input"
-                placeholder={item.name}
                 value={query}
                 maxLength={80}
                 onChange={(e) => setQuery(e.target.value)}
                 onKeyDown={onEnter}
               />
+               <span className="help">Em branco, procura por {item.name}.</span>
             </div>
           )}
         </div>
@@ -349,7 +348,7 @@ export function PricePanel({ item, last }: { item: GroceryItem; last: LastPurcha
               {stores.find((s) => s.store_id === removing.store_id)?.store.name ?? "mercado"}.
             </p>
             <p className="text-sm text-muted">O histórico de preços dele nesse mercado também é apagado.</p>
-            {removeErr && <p role="alert" className="rounded-xl bg-peach p-2.5 text-sm">{removeErr}</p>}
+            {removeErr && <p role="alert" className="alert-error">{removeErr}</p>}
             <div className="grid grid-cols-2 gap-2">
               <button type="button" onClick={() => setRemoving(null)} disabled={removeBusy} className="btn-secondary min-h-12">Não</button>
               <button type="button" onClick={() => unlink(removing)} disabled={removeBusy} className="btn-primary min-h-12">{removeBusy ? "Desvinculando…" : "Sim, desvincular"}</button>
@@ -567,7 +566,7 @@ function ProductSearch({
         </button>
       </form>
       {busy && <div className="h-16 animate-pulse rounded-2xl bg-surface-2" />}
-      {err && <p role="alert" className="rounded-xl bg-peach p-2.5 text-sm text-foreground">{err}</p>}
+      {err && <p role="alert" className="alert-error">{err}</p>}
       {results && !busy && ordered.length === 0 && <p className="text-sm text-muted">Nada encontrado. Tente outro nome.</p>}
       <ul className="max-h-80 space-y-1.5 overflow-y-auto" aria-label={`Resultados no ${store.store.name}`}>
         {ordered.map(({ c, match }) => {
@@ -593,7 +592,7 @@ function ProductSearch({
                   </span>
                 )}
               </div>
-              <button type="button" onClick={() => { setErr(""); setAsking({ c, match }); }} disabled={saving !== null} className="btn-secondary min-h-10 shrink-0 px-3 text-sm">
+              <button type="button" onClick={() => { setErr(""); setAsking({ c, match }); }} disabled={saving !== null} className="btn-secondary shrink-0 px-3 text-sm">
                 {saving === c.externalId ? "…" : "Vincular"}
               </button>
             </li>
@@ -608,7 +607,7 @@ function ProductSearch({
               Vincular <strong className="font-medium">{asking.c.name}</strong>
               {asking.c.price != null && ` (${formatBRL(asking.c.price)})`} a {item.name} no {store.store.name}.
             </p>
-            {err && <p role="alert" className="rounded-xl bg-peach p-2.5 text-sm">{err}</p>}
+            {err && <p role="alert" className="alert-error">{err}</p>}
             <div className="grid grid-cols-2 gap-2">
               <button type="button" onClick={() => setAsking(null)} disabled={saving !== null} className="btn-secondary min-h-12">Não</button>
               <button type="button" onClick={() => link(asking.c, asking.match)} disabled={saving !== null} className="btn-primary min-h-12">{saving !== null ? "Salvando…" : "Sim, salvar"}</button>

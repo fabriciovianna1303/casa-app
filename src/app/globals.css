@@ -16,7 +16,12 @@
   --lime: #e3f58a;
   --slate: #cdcdd8;
   --sky: #dbe7f5;
-  --danger: #c2412d;
+  --danger: #b83a27;
+  --danger-soft: #f6e0da;
+  --danger-fg: #8f2a1a;
+  --field: #ffffff;
+  --glass: rgba(245, 245, 243, 0.58);
+  --glass-edge: rgba(255, 255, 255, 0.75);
   --star: #b86a00;
   --up: #c2412d;
   --down: #3f7d3a;
@@ -43,7 +48,12 @@
     --slate: #34343d;
     --sky: #26344a;
     --danger: #f08a78;
-  --star: #ffc53d;
+    --danger-soft: #45241e;
+    --danger-fg: #f7b9ac;
+    --field: #111113;
+    --glass: rgba(26, 26, 29, 0.6);
+    --glass-edge: rgba(255, 255, 255, 0.1);
+    --star: #ffc53d;
     --up: #f08a78;
     --down: #a6d88f;
     --series-1: #338ced;
@@ -68,6 +78,9 @@
   --color-slate: var(--slate);
   --color-sky: var(--sky);
   --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-danger-fg: var(--danger-fg);
+  --color-field: var(--field);
   --color-star: var(--star);
   --color-up: var(--up);
   --color-down: var(--down);
@@ -94,29 +107,80 @@ body {
   padding-top: env(safe-area-inset-top);
 }
 
+/*
+ * Padrões do app
+ * Toque: 44 px em qualquer botão; 48 px em campos e no botão principal de um formulário.
+ * Espaço: 4, 8, 12, 16, 24, 32. Entre cartões 16; dentro do cartão 20 (24 no computador).
+ * Texto: título da página 24/28, título do cartão 18, texto 16, apoio 14.
+ */
 @utility btn {
-  @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-5 text-sm font-medium tracking-tight transition active:scale-[0.98] disabled:opacity-40;
+  @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-5 text-[0.9375rem] font-medium tracking-tight whitespace-nowrap transition active:scale-[0.98] disabled:opacity-40;
 }
 @utility btn-primary {
   @apply btn bg-accent text-accent-fg;
 }
 @utility btn-secondary {
-  @apply btn border border-foreground/15 bg-transparent text-foreground hover:bg-surface-2;
+  @apply btn bg-foreground/[0.07] text-foreground hover:bg-foreground/[0.11];
 }
 @utility btn-ghost {
-  @apply btn text-foreground hover:bg-surface-2;
+  @apply btn text-foreground hover:bg-foreground/[0.07];
+}
+@utility btn-danger {
+  @apply btn bg-danger-soft text-danger-fg;
+}
+/* Botão só com ícone: sempre 44 x 44 e com aria-label */
+@utility btn-icon {
+  @apply inline-flex size-11 shrink-0 items-center justify-center rounded-full text-foreground transition hover:bg-foreground/[0.07] active:scale-[0.96] disabled:opacity-40;
 }
 @utility input {
-  @apply min-h-12 w-full rounded-2xl border border-transparent bg-surface-2 px-4 text-base text-foreground outline-none placeholder:text-muted focus:border-foreground/20 focus:bg-surface;
+  @apply min-h-12 w-full min-w-0 rounded-2xl border border-foreground/20 bg-field px-4 text-base text-foreground placeholder:text-muted;
 }
 @utility label {
-  @apply mb-1.5 block text-sm text-muted;
+  @apply mb-2 block text-sm font-medium text-foreground;
+}
+/* Ajuda embaixo do campo, nunca dentro dele */
+@utility help {
+  @apply mt-2 block text-sm font-normal text-muted;
 }
 @utility card {
   @apply rounded-[var(--radius-card)] bg-surface;
 }
+@utility card-title {
+  @apply text-lg font-medium tracking-[-0.02em];
+}
+/* Etiqueta de leitura. Para escolher ou filtrar, use pill. */
 @utility chip {
   @apply inline-flex min-h-9 items-center gap-1.5 rounded-full border border-foreground/15 px-3.5 text-sm;
+}
+/* Opção de filtro ou escolha. pill-soft: dentro de cartão. pill-on: escolhida. */
+@utility pill {
+  @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-4 text-sm font-medium transition disabled:opacity-40;
+  background-color: var(--pill-on, var(--pill-bg, var(--surface)));
+  color: var(--pill-on-fg, var(--foreground));
+}
+@utility pill-soft {
+  --pill-bg: var(--surface-2);
+}
+@utility pill-on {
+  --pill-on: var(--accent);
+  --pill-on-fg: var(--accent-fg);
+}
+@utility alert-error {
+  @apply rounded-2xl bg-danger-soft px-4 py-3 text-sm text-danger-fg;
+}
+@utility alert-info {
+  @apply rounded-2xl bg-sky px-4 py-3 text-sm text-foreground;
+}
+/* Botões no fim de um formulário de painel: ficam à vista enquanto a pessoa rola */
+@utility sheet-actions {
+  @apply sticky bottom-0 z-10 -mx-5 -mb-5 flex gap-2 bg-surface px-5 pt-3 pb-5;
+}
+@utility glass {
+  background: var(--glass);
+  border: 1px solid var(--glass-edge);
+  box-shadow: 0 8px 30px rgb(20 20 20 / 0.08);
+  -webkit-backdrop-filter: blur(24px) saturate(1.4);
+  backdrop-filter: blur(24px) saturate(1.4);
 }
 @utility headline {
   @apply font-medium tracking-[-0.04em] leading-[0.95];
@@ -124,6 +188,7 @@ body {
 
 /* Seta própria nas caixas de escolha: a do navegador encosta na borda arredondada */
 select.input,
+select.pill,
 select.chip {
   appearance: none;
   padding-right: 2.5rem;
@@ -132,4 +197,36 @@ select.chip {
   background-position: right 0.9rem center;
   background-size: 1rem;
   text-overflow: ellipsis;
+}
+
+:where(a, button, input, select, textarea, summary):focus-visible {
+  outline: 2px solid var(--foreground);
+  outline-offset: 2px;
+}
+
+/* Quem pede menos transparência no aparelho recebe o menu sólido */
+@media (prefers-reduced-transparency: reduce) {
+  .glass {
+    background: var(--surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}
+
+/* O iPhone dá zoom sozinho em campo com letra menor que 16 px */
+@media (pointer: coarse) {
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
 }

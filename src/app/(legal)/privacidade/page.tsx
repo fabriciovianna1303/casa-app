@@ -1,4 +1,4 @@
-export const metadata = { title: "Privacidade" };
+export const metadata = { title: "Privacidade", description: "Quais dados o Hestia guarda e como eles são usados." };
 
 export default function Privacy() {
   return (

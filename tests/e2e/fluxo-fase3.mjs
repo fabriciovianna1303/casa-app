@@ -39,7 +39,7 @@ await p.waitForURL(/\/casa/);
 await p.getByText("Nada anotado ainda").waitFor();
 await p.screenshot({ path: `${OUT}/casa-01-vazia.png` });
 async function addHome(name, room, priority, price, url) {
-  await p.getByRole("button", { name: "Novo item da casa" }).click();
+  await p.getByRole("button", { name: "Adicionar", exact: true }).click();
   await p.getByLabel("O que comprar").fill(name);
   await p.getByLabel("Cômodo", { exact: true }).selectOption({ label: room });
   await p.getByRole("radio", { name: priority }).click();
@@ -83,7 +83,7 @@ await p.getByRole("link", { name: /Clínica Miau/ }).waitFor();
 log("ficha do Salem com veterinário (toque para ligar)");
 
 async function newEvent(kind, fill) {
-  await p.getByRole("button", { name: "Novo registro de saúde" }).click();
+  await p.getByRole("button", { name: "Registro", exact: true }).click();
   await p.getByRole("radio", { name: kind }).click();
   await fill();
   await p.getByRole("button", { name: "Salvar" }).click();

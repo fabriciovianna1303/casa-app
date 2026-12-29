@@ -135,7 +135,7 @@ function Inner() {
         <Settings householdId={household.id} userId={user.id} isOwner={role === "owner"} threshold={household.alert_threshold ?? 5} onThreshold={reload} />
 
         {error && (
-          <p role="alert" className="rounded-2xl bg-peach p-3 text-sm" onClick={() => setError("")}>
+          <p role="alert" className="alert-error" onClick={() => setError("")}>
             {error}
           </p>
         )}
@@ -144,7 +144,7 @@ function Inner() {
           <div className="h-32 animate-pulse rounded-[28px] bg-surface" />
         ) : alerts.length === 0 ? (
           <div className="card space-y-2 p-6">
-            <p className="text-lg font-medium tracking-[-0.02em]">Nenhum alerta ainda</p>
+            <p className="card-title">Nenhum alerta ainda</p>
             <p className="text-sm text-muted">
               Aparecem aqui quedas e altas de {String(household.alert_threshold ?? 5).replace(".", ",")}% ou mais em relação ao preço que vocês pagaram, nos itens com
               preço monitorado, quando a soma de um setor inteiro muda nessa proporção, e os lembretes do Salem.
@@ -153,7 +153,7 @@ function Inner() {
         ) : (
           groups.map(([day, list]) => (
             <section key={day} className="card p-2" aria-label={dayLabel(day)}>
-              <h2 className="px-3 pt-3 pb-2 text-lg font-medium tracking-[-0.02em]">{dayLabel(day)}</h2>
+              <h2 className="px-3 pt-3 pb-2 card-title">{dayLabel(day)}</h2>
               <ul>
                 {list.map((a) => (
                   <li key={a.id} className="flex items-start gap-1 rounded-2xl hover:bg-surface-2" data-testid="alert">
@@ -171,7 +171,7 @@ function Inner() {
                       </span>
                       <span className="shrink-0 pt-0.5 text-xs text-muted">{timeText(a.created_at)}</span>
                     </Link>
-                    <button onClick={() => remove(a.id)} className="btn-ghost size-11 shrink-0 px-0 text-muted" aria-label={`Apagar alerta ${a.title}`}>
+                    <button onClick={() => remove(a.id)} className="btn-icon text-muted" aria-label={`Excluir alerta ${a.title}`}>
                       <X className="size-4" />
                     </button>
                   </li>
@@ -230,7 +230,7 @@ function DeviceCard({ className = "" }: { className?: string }) {
 
   return (
     <section className={`card flex flex-col gap-3 p-5 ${className}`} aria-label="Avisos neste aparelho" data-testid="device-card">
-      <p className="flex items-center gap-2 text-lg font-medium tracking-[-0.02em]">
+      <p className="flex items-center gap-2 card-title">
         {on ? <Bell className="size-5" aria-hidden /> : <BellOff className="size-5" aria-hidden />} Avisos neste aparelho
       </p>
       {support === null ? null : support === "ios-browser" ? (
@@ -345,7 +345,7 @@ function Settings({
               aria-checked={limit === v}
               disabled={!isOwner}
               onClick={() => pick(v)}
-              className={`chip min-h-10 px-4 ${limit === v ? "border-transparent bg-[#141414] text-white" : ""}`}
+              className={`pill pill-soft ${limit === v ? "pill-on" : ""}`}
             >
               {v}%
             </button>
@@ -355,7 +355,7 @@ function Settings({
           {isOwner ? "Vale para a casa toda. Compara o preço atual com o último preço pago." : "Só quem criou a casa muda este limite."}
         </p>
       </div>
-      {error && <p role="alert" className="rounded-2xl bg-peach p-3 text-sm lg:col-span-2">{error}</p>}
+      {error && <p role="alert" className="alert-error lg:col-span-2">{error}</p>}
     </section>
   );
 }

@@ -9,6 +9,7 @@ import { RECIPE_CATEGORIES, guessCategory } from "@/lib/recipes/categories";
 import { remapSteps } from "@/lib/recipes/parts";
 import { itemKey } from "@/lib/recipes/shopping";
 import { videoPlayer } from "@/lib/recipes/video";
+import { PeriodPicker } from "./period-picker";
 import type { IngredientDraft, RecipeForm } from "@/lib/recipes/save";
 
 type Field = "title" | "servings" | "total_minutes" | "ingredients" | "steps";
@@ -91,11 +92,11 @@ export function RecipeEditor({
       <div className="grid grid-cols-2 gap-3">
         <div>
           <label htmlFor="rserv" className="label">Porções</label>
-          <input id="rserv" type="number" inputMode="numeric" min={1} max={100} placeholder="Ex.: 8" className={`input ${flag("servings")}`} value={f.servings ?? ""} onChange={(e) => set("servings", e.target.value ? Math.max(1, Number(e.target.value)) : null)} />
+          <input id="rserv" type="number" inputMode="numeric" min={1} max={100} className={`input ${flag("servings")}`} value={f.servings ?? ""} onChange={(e) => set("servings", e.target.value ? Math.max(1, Number(e.target.value)) : null)} />
         </div>
         <div>
           <label htmlFor="rmin" className="label">Tempo (min)</label>
-          <input id="rmin" type="number" inputMode="numeric" min={1} placeholder="Ex.: 45" className={`input ${flag("total_minutes")}`} value={f.total_minutes ?? ""} onChange={(e) => set("total_minutes", e.target.value ? Math.max(1, Number(e.target.value)) : null)} />
+          <input id="rmin" type="number" inputMode="numeric" min={1} className={`input ${flag("total_minutes")}`} value={f.total_minutes ?? ""} onChange={(e) => set("total_minutes", e.target.value ? Math.max(1, Number(e.target.value)) : null)} />
         </div>
       </div>
 
@@ -108,14 +109,22 @@ export function RecipeEditor({
           {ingText.map((ing, idx) => (
             <li
               key={idx}
-              className={`grid grid-cols-[5rem_minmax(0,1fr)_auto] gap-2 rounded-3xl p-2 @2xl:grid-cols-[4.5rem_9rem_minmax(0,1fr)_13rem_auto] ${ing.uncertain ? "bg-peach/60" : "bg-surface-2"}`}
+              className={`grid grid-cols-[6rem_minmax(0,1fr)_auto] items-end gap-2 rounded-3xl p-3 @2xl:grid-cols-[6rem_9rem_minmax(0,1fr)_12rem_auto] ${ing.uncertain ? "bg-peach/60" : "bg-surface-2"}`}
               data-testid="ingredient-row"
             >
-              <input className="input min-h-11 bg-surface px-3 text-sm" inputMode="decimal" aria-label={`Quantidade do ingrediente ${idx + 1}`} placeholder="Qtd." value={ing.qtyText} onChange={(e) => updateIng(idx, { qtyText: e.target.value })} />
-              <input className="input min-h-11 bg-surface px-3 text-sm" aria-label={`Unidade do ingrediente ${idx + 1}`} placeholder="Unidade" list="recipe-units" value={ing.unit ?? ""} onChange={(e) => updateIng(idx, { unit: e.target.value || null })} />
-              <input className="input col-span-3 min-h-11 bg-surface px-3 text-sm order-4 @2xl:order-none @2xl:col-span-1" aria-label={`Ingrediente ${idx + 1}`} placeholder="Ingrediente" value={ing.item} onChange={(e) => updateIng(idx, { item: e.target.value })} />
-              <input className="input col-span-3 min-h-11 bg-surface px-3 text-sm order-5 @2xl:order-none @2xl:col-span-1" aria-label={`Observação do ingrediente ${idx + 1}`} placeholder="Observação (opcional)" value={ing.note ?? ""} onChange={(e) => updateIng(idx, { note: e.target.value || null })} />
-              <button type="button" className="btn-ghost size-11 px-0 text-danger order-3 @2xl:order-none" aria-label={`Remover ingrediente ${idx + 1}`} onClick={() => { setIngText((l) => l.filter((_, i) => i !== idx)); setParts((p) => new Set([...p].filter((n) => n !== idx).map((n) => (n > idx ? n - 1 : n)))); }}>
+              <label className="block min-w-0 "><span className="mb-1 block px-1 text-sm">Quantidade</span>
+                <input className="input px-3" aria-label={`Quantidade do ingrediente ${idx + 1}`} inputMode="decimal" value={ing.qtyText} onChange={(e) => updateIng(idx, { qtyText: e.target.value })} />
+              </label>
+              <label className="block min-w-0 "><span className="mb-1 block px-1 text-sm">Unidade</span>
+                <input className="input px-3" aria-label={`Unidade do ingrediente ${idx + 1}`} list="recipe-units" value={ing.unit ?? ""} onChange={(e) => updateIng(idx, { unit: e.target.value || null })} />
+              </label>
+              <label className="block min-w-0 order-4 col-span-3 @2xl:order-none @2xl:col-span-1"><span className="mb-1 block px-1 text-sm">Ingrediente</span>
+                <input className="input px-3" aria-label={`Ingrediente ${idx + 1}`} value={ing.item} onChange={(e) => updateIng(idx, { item: e.target.value })} />
+              </label>
+              <label className="block min-w-0 order-5 col-span-3 @2xl:order-none @2xl:col-span-1"><span className="mb-1 block px-1 text-sm">Observação</span>
+                <input className="input px-3" aria-label={`Observação do ingrediente ${idx + 1}`} value={ing.note ?? ""} onChange={(e) => updateIng(idx, { note: e.target.value || null })} />
+              </label>
+              <button type="button" className="btn-icon order-3 mb-0.5 text-danger @2xl:order-none" aria-label={`Remover ingrediente ${idx + 1}`} onClick={() => { setIngText((l) => l.filter((_, i) => i !== idx)); setParts((p) => new Set([...p].filter((n) => n !== idx).map((n) => (n > idx ? n - 1 : n)))); }}>
                 <Trash2 className="size-4" aria-hidden />
               </button>
               <div className="order-6 col-span-3 space-y-2 @2xl:order-none @2xl:col-span-5">
@@ -133,7 +142,10 @@ export function RecipeEditor({
                 </button>
                 {parts.has(idx) && (
                   <div className="space-y-2">
-                    <input className="input min-h-11 bg-surface px-3 text-sm" aria-label={`Parte da receita do ingrediente ${idx + 1}`} placeholder="Parte (ex.: Massa, Recheio)" maxLength={60} list="recipe-sections" value={ing.section ?? ""} onChange={(e) => updateIng(idx, { section: e.target.value || null })} />
+                    <label className="block"><span className="mb-1 block px-1 text-sm">Parte da receita</span>
+                      <input className="input px-3" aria-label={`Parte da receita do ingrediente ${idx + 1}`} maxLength={60} list="recipe-sections" value={ing.section ?? ""} onChange={(e) => updateIng(idx, { section: e.target.value || null })} />
+                      <span className="help px-1">Como massa ou recheio.</span>
+                    </label>
                     {f.steps.some((s) => s.trim()) && (
                       <div role="group" aria-label={`Passos do ingrediente ${idx + 1}`} className="flex flex-wrap items-center gap-1.5">
                         <span className="px-1 text-sm">Usado no passo</span>
@@ -157,7 +169,7 @@ export function RecipeEditor({
         <datalist id="recipe-units">
           {["g", "kg", "ml", "l", "xícara", "colher de sopa", "colher de chá", "un", "dente", "pitada", "lata", "pacote", "maço", "fatia"].map((u) => <option key={u} value={u} />)}
         </datalist>
-        <button type="button" className="chip min-h-11" onClick={() => setIngText((l) => [...l, { quantity: null, unit: null, item: "", note: null, section: null, used_in: [], qtyText: "" }])}>
+        <button type="button" className="btn-secondary" onClick={() => setIngText((l) => [...l, { quantity: null, unit: null, item: "", note: null, section: null, used_in: [], qtyText: "" }])}>
           <Plus className="size-4" aria-hidden /> Ingrediente
         </button>
       </section>
@@ -173,25 +185,31 @@ export function RecipeEditor({
             <li key={idx} className="space-y-1 rounded-3xl bg-surface-2 p-2">
               <div className="flex items-start gap-2">
                 <span className="mt-3 flex size-6 shrink-0 items-center justify-center rounded-full bg-lime text-xs font-medium text-[#141414]" aria-hidden>{idx + 1}</span>
-                <textarea className="input min-h-20 flex-1 bg-surface py-2.5 text-sm" aria-label={`Passo ${idx + 1}`} placeholder="Descreva o passo" value={s} onChange={(e) => set("steps", f.steps.map((x, i) => (i === idx ? e.target.value : x)))} />
+                <textarea className="input min-h-24 flex-1 py-3" aria-label={`Passo ${idx + 1}`} value={s} onChange={(e) => set("steps", f.steps.map((x, i) => (i === idx ? e.target.value : x)))} />
               </div>
               <div className="flex justify-end gap-1">
-                <button type="button" className="btn-ghost size-10 px-0" disabled={idx === 0} aria-label={`Subir passo ${idx + 1}`} onClick={() => swapSteps(idx, idx - 1)}><ArrowUp className="size-4" aria-hidden /></button>
-                <button type="button" className="btn-ghost size-10 px-0" disabled={idx === f.steps.length - 1} aria-label={`Descer passo ${idx + 1}`} onClick={() => swapSteps(idx, idx + 1)}><ArrowDown className="size-4" aria-hidden /></button>
-                <button type="button" className="btn-ghost size-10 px-0 text-danger" aria-label={`Remover passo ${idx + 1}`} onClick={() => setSteps(f.steps.filter((_, i) => i !== idx), (n) => (n === idx + 1 ? null : n > idx + 1 ? n - 1 : n))}><Trash2 className="size-4" aria-hidden /></button>
+                <button type="button" className="btn-icon" disabled={idx === 0} aria-label={`Subir passo ${idx + 1}`} onClick={() => swapSteps(idx, idx - 1)}><ArrowUp className="size-4" aria-hidden /></button>
+                <button type="button" className="btn-icon" disabled={idx === f.steps.length - 1} aria-label={`Descer passo ${idx + 1}`} onClick={() => swapSteps(idx, idx + 1)}><ArrowDown className="size-4" aria-hidden /></button>
+                <button type="button" className="btn-icon text-danger" aria-label={`Remover passo ${idx + 1}`} onClick={() => setSteps(f.steps.filter((_, i) => i !== idx), (n) => (n === idx + 1 ? null : n > idx + 1 ? n - 1 : n))}><Trash2 className="size-4" aria-hidden /></button>
               </div>
             </li>
           ))}
         </ol>
-        <button type="button" className="chip min-h-11" onClick={() => set("steps", [...f.steps, ""])}>
+        <button type="button" className="btn-secondary" onClick={() => set("steps", [...f.steps, ""])}>
           <Plus className="size-4" aria-hidden /> Passo
         </button>
       </section>
 
       <div>
-        <label htmlFor="rtips" className="label">Dicas (uma por linha)</label>
-        <textarea id="rtips" className="input min-h-16 py-2 text-sm" value={f.tips.join("\n")} onChange={(e) => set("tips", e.target.value.split("\n"))} />
+        <label htmlFor="rtips" className="label">Dicas</label>
+        <textarea id="rtips" className="input min-h-24 py-3" value={f.tips.join("\n")} onChange={(e) => set("tips", e.target.value.split("\n"))} />
+        <p className="help">Uma por linha.</p>
       </div>
+      <fieldset className="min-w-0">
+        <legend className="label">Quando servir</legend>
+        <PeriodPicker value={f.periods} onChange={(v) => set("periods", v)} />
+        <p className="help">Dá para marcar mais de um.</p>
+      </fieldset>
       <div>
         <label htmlFor="rcat" className="label">Tipo de receita</label>
         <select
@@ -206,12 +224,14 @@ export function RecipeEditor({
         </select>
       </div>
       <div>
-        <label htmlFor="rtags" className="label">Tags (separadas por vírgula)</label>
-        <input id="rtags" className="input" placeholder="jantar, airfryer, doce" value={f.tags.join(", ")} onChange={(e) => set("tags", e.target.value.split(","))} />
+        <label htmlFor="rtags" className="label">Tags</label>
+        <input id="rtags" className="input" value={f.tags.join(", ")} onChange={(e) => set("tags", e.target.value.split(","))} />
+        <p className="help">Separe por vírgula, como airfryer, doce.</p>
       </div>
       <div>
         <label htmlFor="rvideo" className="label">Link do vídeo (opcional)</label>
-        <input id="rvideo" className="input" inputMode="url" placeholder="https://www.youtube.com/watch?v=…" value={f.video_url ?? ""} onChange={(e) => { set("video_url", e.target.value); setMsg(""); }} />
+        <input id="rvideo" className="input" inputMode="url" value={f.video_url ?? ""} onChange={(e) => { set("video_url", e.target.value); setMsg(""); }} />
+        <p className="help">YouTube, Instagram, TikTok, Vimeo ou Dailymotion.</p>
       </div>
       <AttachmentField householdId={householdId} folder="receitas" value={f.photo_path} onChange={(v) => set("photo_path", v)} label="Foto" accept="image/*" />
       {f.source_text && (
@@ -220,10 +240,10 @@ export function RecipeEditor({
           <p className="mt-2 whitespace-pre-wrap text-muted">{f.source_text}</p>
         </details>
       )}
-      {msg && <p role="alert" className="text-sm text-danger">{msg}</p>}
+      {msg && <p role="alert" className="alert-error">{msg}</p>}
       <div className="flex gap-2">
-        {onCancel && <button type="button" onClick={onCancel} className="btn-secondary flex-1">Cancelar</button>}
-        <button type="submit" className="btn-primary flex-1" disabled={saving}>{saving ? "Salvando…" : "Salvar receita"}</button>
+        {onCancel && <button type="button" onClick={onCancel} className="btn-secondary min-h-12 flex-1">Cancelar</button>}
+        <button type="submit" className="btn-primary min-h-12 flex-1" disabled={saving}>{saving ? "Salvando…" : "Salvar receita"}</button>
       </div>
     </form>
   );

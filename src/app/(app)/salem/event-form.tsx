@@ -70,7 +70,7 @@ export function EventForm({
               role="radio"
               aria-checked={kind === k.id}
               onClick={() => setKind(k.id)}
-              className={`chip min-h-10 ${kind === k.id ? "border-transparent bg-accent text-accent-fg" : ""}`}
+              className={`pill pill-soft ${kind === k.id ? "pill-on" : ""}`}
             >
               <span aria-hidden>{k.icon}</span> {k.label}
             </button>
@@ -85,7 +85,6 @@ export function EventForm({
             className="input"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            placeholder={kind === "vacina" ? "V4, V5, antirrábica…" : kind === "exame" ? "Hemograma, ultrassom…" : kind === "consulta" ? "Check-up" : "Nome do produto"}
           />
         </div>
       )}
@@ -96,7 +95,7 @@ export function EventForm({
         </div>
         <div>
           <label htmlFor="eweight" className="label">Peso (kg){isWeight ? "" : ", se pesou"}</label>
-          <input id="eweight" className="input" inputMode="decimal" value={weight} onChange={(e) => setWeight(e.target.value)} placeholder="4,2" required={isWeight} />
+          <input id="eweight" className="input" inputMode="decimal" value={weight} onChange={(e) => setWeight(e.target.value)} required={isWeight} />
         </div>
       </div>
       {!isWeight && (
@@ -104,7 +103,7 @@ export function EventForm({
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label htmlFor="edose" className="label">Dose</label>
-              <input id="edose" className="input" value={dose} onChange={(e) => setDose(e.target.value)} placeholder="1 comprimido" />
+              <input id="edose" className="input" value={dose} onChange={(e) => setDose(e.target.value)} />
             </div>
             <div>
               <label htmlFor="evet" className="label">Veterinário</label>
@@ -115,11 +114,11 @@ export function EventForm({
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label htmlFor="enext" className="label">Próxima data</label>
-                <input id="enext" type="date" className="input bg-surface" value={next} min={date} onChange={(e) => setNext(e.target.value)} />
+                <input id="enext" type="date" className="input" value={next} min={date} onChange={(e) => setNext(e.target.value)} />
               </div>
               <div>
                 <label htmlFor="eremind" className="label">Lembrar dias antes</label>
-                <input id="eremind" type="number" min={0} max={90} className="input bg-surface" value={remind} onChange={(e) => setRemind(e.target.value)} />
+                <input id="eremind" type="number" min={0} max={90} className="input" value={remind} onChange={(e) => setRemind(e.target.value)} />
               </div>
             </div>
             {suggestion && !next && (
@@ -135,9 +134,9 @@ export function EventForm({
         <label htmlFor="enotes" className="label">Observações</label>
         <textarea id="enotes" className="input min-h-20 py-3" value={notes} onChange={(e) => setNotes(e.target.value)} />
       </div>
-      {msg && <p role="alert" className="text-sm text-danger">{msg}</p>}
+      {msg && <p role="alert" className="alert-error">{msg}</p>}
       <div className="flex gap-2">
-        {onDelete && <button type="button" onClick={onDelete} className="btn-secondary flex-1 text-danger">Apagar</button>}
+        {onDelete && <button type="button" onClick={onDelete} className="btn-danger min-h-12">Excluir</button>}
         <button type="submit" className="btn-primary flex-1">Salvar</button>
       </div>
     </form>

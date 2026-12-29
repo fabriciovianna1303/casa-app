@@ -46,9 +46,10 @@ export function StepTimers({ step, times, timers, setTimers }: { step: number; t
             setMinutes("");
           }}
         >
-          <input className="input w-24" inputMode="decimal" autoFocus value={minutes} onChange={(e) => setMinutes(e.target.value)} aria-label="Minutos" placeholder="min" />
+          <span className="text-sm font-medium" aria-hidden>Minutos</span>
+          <input className="input w-24" inputMode="decimal" autoFocus value={minutes} onChange={(e) => setMinutes(e.target.value)} aria-label="Minutos" />
           <button className="btn-primary min-h-12" disabled={!valid}>Iniciar</button>
-          <button type="button" className="btn-ghost size-11 px-0" onClick={() => setCustom(false)} aria-label="Cancelar cronômetro"><X className="size-5" /></button>
+          <button type="button" className="btn-icon" onClick={() => setCustom(false)} aria-label="Cancelar cronômetro"><X className="size-5" /></button>
         </form>
       ) : (
         <button className="btn-secondary min-h-12" onClick={() => setCustom(true)}>
@@ -112,10 +113,10 @@ export function RunningTimers({ timers, setTimers }: { timers: KitchenTimer[]; s
                 <span className="block text-sm text-muted">Passo {t.step + 1}{t.endsAt == null ? ", pausado" : ""}</span>
               </span>
               <button className="btn-ghost min-h-11 px-3" onClick={() => change(t.id, addMinute)} aria-label={`Mais 1 minuto no ${name}`}>+1 min</button>
-              <button className="btn-ghost size-11 px-0" onClick={() => change(t.id, togglePause)} aria-label={`${t.endsAt == null ? "Continuar" : "Pausar"} cronômetro do ${name}`}>
+              <button className="btn-icon" onClick={() => change(t.id, togglePause)} aria-label={`${t.endsAt == null ? "Continuar" : "Pausar"} cronômetro do ${name}`}>
                 {t.endsAt == null ? <Play className="size-5" /> : <Pause className="size-5" />}
               </button>
-              <button className="btn-ghost size-11 px-0" onClick={() => remove(t.id)} aria-label={`Tirar cronômetro do ${name}`}><X className="size-5" /></button>
+              <button className="btn-icon" onClick={() => remove(t.id)} aria-label={`Tirar cronômetro do ${name}`}><X className="size-5" /></button>
             </li>
           );
         })}

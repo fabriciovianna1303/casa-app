@@ -36,7 +36,7 @@ export function RoomsEditor({ householdId, rooms, onChange }: { householdId: str
   }
 
   async function remove(r: Room) {
-    if (!confirm(`Apagar o cômodo “${r.name}”? Os itens dele ficam sem cômodo.`)) return;
+    if (!confirm(`Excluir o cômodo “${r.name}”? Os itens dele ficam sem cômodo.`)) return;
     const { error } = await createClient().from("rooms").delete().eq("id", r.id);
     if (error) return setMsg(ptError(error));
     setList((l) => l.filter((x) => x.id !== r.id));
@@ -63,18 +63,19 @@ export function RoomsEditor({ householdId, rooms, onChange }: { householdId: str
         {list.map((r, idx) => (
           <li key={r.id} className="flex items-center gap-1">
             <span className="w-6 text-center" aria-hidden>{r.icon}</span>
-            <input defaultValue={r.name} onBlur={(e) => rename(r, e.target.value)} className="input min-h-10 flex-1 text-sm" aria-label={`Nome do cômodo ${idx + 1}`} />
-            <button onClick={() => move(idx, -1)} disabled={idx === 0} className="btn-ghost size-10 px-0" aria-label={`Subir ${r.name}`}><ArrowUp className="size-4" /></button>
-            <button onClick={() => move(idx, 1)} disabled={idx === list.length - 1} className="btn-ghost size-10 px-0" aria-label={`Descer ${r.name}`}><ArrowDown className="size-4" /></button>
-            <button onClick={() => remove(r)} className="btn-ghost size-10 px-0 text-danger" aria-label={`Apagar ${r.name}`}><Trash2 className="size-4" /></button>
+            <input defaultValue={r.name} onBlur={(e) => rename(r, e.target.value)} className="input flex-1" aria-label={`Nome do cômodo ${idx + 1}`} />
+            <button onClick={() => move(idx, -1)} disabled={idx === 0} className="btn-icon" aria-label={`Subir ${r.name}`}><ArrowUp className="size-4" /></button>
+            <button onClick={() => move(idx, 1)} disabled={idx === list.length - 1} className="btn-icon" aria-label={`Descer ${r.name}`}><ArrowDown className="size-4" /></button>
+            <button onClick={() => remove(r)} className="btn-icon text-danger" aria-label={`Excluir ${r.name}`}><Trash2 className="size-4" /></button>
           </li>
         ))}
       </ol>
+      <p className="label" aria-hidden>Novo cômodo</p>
       <form onSubmit={add} className="flex gap-2">
-        <input className="input" placeholder="Novo cômodo" value={newName} onChange={(e) => setNewName(e.target.value)} aria-label="Nome do novo cômodo" />
+        <input className="input" value={newName} onChange={(e) => setNewName(e.target.value)} aria-label="Nome do novo cômodo" />
         <button className="btn-secondary shrink-0">Adicionar</button>
       </form>
-      {msg && <p role="alert" className="text-sm text-danger">{msg}</p>}
+      {msg && <p role="alert" className="alert-error">{msg}</p>}
     </div>
   );
 }

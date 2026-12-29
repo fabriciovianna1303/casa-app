@@ -52,7 +52,7 @@ export function AttachmentField({
       {value ? (
         <div className="flex items-center gap-3">
           <AttachmentPreview path={value} className="size-20" />
-          <button type="button" className="btn-ghost min-h-10 text-sm" onClick={() => onChange(null)}>
+          <button type="button" className="btn-ghost text-sm" onClick={() => onChange(null)}>
             <X className="size-4" aria-hidden /> Remover
           </button>
         </div>

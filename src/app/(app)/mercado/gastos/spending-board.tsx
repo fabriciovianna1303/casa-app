@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, ReceiptText, Trash2, Wallet } from "lucide-react";
+import { ReceiptText, Trash2, Wallet } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { ptError } from "@/lib/errors";
 import { formatBRL } from "@/lib/format";
@@ -73,9 +73,7 @@ export function SpendingBoard() {
 
   return (
     <>
-      <PageHeader title="Gastos">
-        <Link href="/mercado" className="btn-ghost min-h-11 gap-1.5 px-3 text-sm"><ArrowLeft className="size-4" aria-hidden /> Lista</Link>
-      </PageHeader>
+      <PageHeader title="Gastos" back={{ href: "/mercado", label: "Mercado" }} />
       <div className="mx-auto max-w-5xl space-y-3 px-4 pb-8 md:px-6">
         <section className="card space-y-5 bg-lime p-5 text-foreground md:p-6" aria-label="Resumo do mês">
           <p className="flex items-center gap-2 text-sm"><Wallet className="size-4" aria-hidden /> Mercado em {long(month)}</p>
@@ -90,7 +88,7 @@ export function SpendingBoard() {
           <p className="text-sm text-foreground/80">Soma das compras registradas (preço pago × quantidade). Toque num mês para ver o detalhe.</p>
         </section>
 
-        {msg && <p role="alert" className="rounded-2xl bg-peach p-3 text-sm">{msg}</p>}
+        {msg && <p role="alert" className="alert-error">{msg}</p>}
 
         {loading ? (
           <div className="h-56 animate-pulse rounded-[28px] bg-surface" />
@@ -102,7 +100,7 @@ export function SpendingBoard() {
         ) : (
           <>
             <section className="card p-5 md:p-6" aria-labelledby="gastos-mes">
-              <h2 id="gastos-mes" className="mb-4 text-lg font-medium tracking-[-0.02em]">Últimos 12 meses</h2>
+              <h2 id="gastos-mes" className="mb-4 card-title">Últimos 12 meses</h2>
               <BarChart
                 data={s.months.map((m) => ({ key: m.key, label: short(m.key), long: long(m.key), value: m.value }))}
                 highlight={month}
@@ -121,7 +119,7 @@ export function SpendingBoard() {
 
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
               <section className="card p-5 md:p-6" aria-labelledby="gastos-loja">
-                <h2 id="gastos-loja" className="mb-3 text-lg font-medium tracking-[-0.02em]">Por loja</h2>
+                <h2 id="gastos-loja" className="mb-3 card-title">Por loja</h2>
                 {stores.length === 0 ? (
                   <p className="text-sm text-muted">Sem compras em {long(month)}.</p>
                 ) : (
@@ -142,7 +140,7 @@ export function SpendingBoard() {
               </section>
 
               <section className="card p-5 md:p-6" aria-labelledby="gastos-itens">
-                <h2 id="gastos-itens" className="mb-3 text-lg font-medium tracking-[-0.02em]">Itens que mais pesaram</h2>
+                <h2 id="gastos-itens" className="mb-3 card-title">Itens que mais pesaram</h2>
                 {items.length === 0 ? (
                   <p className="text-sm text-muted">Sem compras em {long(month)}.</p>
                 ) : (
@@ -163,7 +161,7 @@ export function SpendingBoard() {
 
         {receipts.length > 0 && (
           <section className="card p-5 md:p-6" aria-labelledby="gastos-cupons">
-            <h2 id="gastos-cupons" className="mb-2 text-lg font-medium tracking-[-0.02em]">Cupons lidos</h2>
+            <h2 id="gastos-cupons" className="mb-2 card-title">Cupons lidos</h2>
             <ul className="divide-y divide-border">
               {receipts.map((r) => (
                 <li key={r.id} className="flex min-h-14 items-center gap-3" data-testid="receipt">
@@ -177,7 +175,7 @@ export function SpendingBoard() {
                     </span>
                     {r.total != null && <span className="text-sm font-medium">{formatBRL(Number(r.total))}</span>}
                   </Link>
-                  <button onClick={() => removeReceipt(r)} className="btn-ghost size-11 shrink-0 px-0 text-muted" aria-label={`Apagar cupom de ${r.issued_at.split("-").reverse().join("/")} e os preços dele`}>
+                  <button onClick={() => removeReceipt(r)} className="btn-icon text-muted" aria-label={`Excluir cupom de ${r.issued_at.split("-").reverse().join("/")} e os preços dele`}>
                     <Trash2 className="size-4" aria-hidden />
                   </button>
                 </li>

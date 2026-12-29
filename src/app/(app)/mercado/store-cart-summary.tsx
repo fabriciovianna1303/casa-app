@@ -81,7 +81,7 @@ export function BasePicker({ totals, count, split, storeName, onPick }: { totals
   return (
     <div>
       <p className="mb-2 text-sm text-foreground/75" id="base-picker">Colocar tudo no mesmo mercado</p>
-      <div role="group" aria-labelledby="base-picker" className="-mx-5 flex gap-2 overflow-x-auto px-5 pb-1 md:mx-0 md:flex-wrap md:px-0">
+      <div role="group" aria-labelledby="base-picker" className="flex flex-wrap gap-2">
         {totals.map((t) => {
           const on = together && split.base === t.storeId;
           return (
@@ -148,7 +148,7 @@ export function SwapList({ split, offerOf, storeName, onMove }: { split: CartSpl
                 <p>{u.name}</p>
                 <div className="flex flex-wrap gap-2">
                   {u.elsewhere.map((to) => (
-                    <button key={to} type="button" onClick={() => onMove([{ id: u.id, to }])} className="chip min-h-11">
+                    <button key={to} type="button" onClick={() => onMove([{ id: u.id, to }])} className="pill pill-soft">
                       {storeName(to)} · {formatBRL(offerOf(u.id, to)?.pay ?? 0)}
                     </button>
                   ))}

@@ -273,11 +273,7 @@ try {
   await d.screenshot({ path: `${OUT}/carrinho-8-desktop-inicio.png` });
   must(await d.getByTestId("price-reference").isVisible(), "referência deveria aparecer no computador");
   const nav = d.getByRole("group", { name: "Mostrar" });
-  must((await nav.boundingBox()).height < 60 && (await d.getByTestId("price-reference").boundingBox()).height < 60, "os botões deveriam ficar em uma linha");
-  must(await nav.evaluate((e) => e.scrollWidth > e.clientWidth), "o teste precisa de filtros além da largura");
-  await nav.locator("xpath=..").locator("button[tabindex='-1']").last().click();
-  await d.waitForTimeout(700);
-  must(await nav.evaluate((e) => e.scrollLeft > 50), "a seta não moveu os filtros");
+  for (const g of [nav, d.getByTestId("price-reference")]) must(await g.evaluate((e) => e.scrollWidth <= e.clientWidth), "os botões deveriam caber sem rolar para o lado");
   await d.getByTestId("filter-diferenca").click();
   await d.getByTestId("spread").first().waitFor();
   await d.waitForTimeout(400);

@@ -3,7 +3,7 @@ import type { Recipe, RecipeIngredient } from "../types";
 import { remapSteps } from "./parts";
 
 export type IngredientDraft = { quantity: number | null; unit: string | null; item: string; note: string | null; section: string | null; used_in: number[]; uncertain?: boolean };
-export type RecipeForm = Pick<Recipe, "title" | "source_url" | "source_platform" | "source_author" | "source_text" | "photo_path" | "servings" | "total_minutes" | "steps" | "tips" | "tags" | "category" | "video_url"> & {
+export type RecipeForm = Pick<Recipe, "title" | "source_url" | "source_platform" | "source_author" | "source_text" | "photo_path" | "servings" | "total_minutes" | "steps" | "tips" | "tags" | "category" | "periods" | "video_url"> & {
   ingredients: IngredientDraft[];
 };
 
@@ -56,6 +56,7 @@ export function toForm(recipe: Recipe, ingredients: RecipeIngredient[]): RecipeF
     tips: recipe.tips,
     tags: recipe.tags,
     category: recipe.category ?? null,
+    periods: recipe.periods ?? [],
     video_url: recipe.video_url ?? null,
     ingredients: ingredients.map((i) => ({ quantity: i.quantity, unit: i.unit, item: i.item, note: i.note, section: i.section ?? null, used_in: i.used_in ?? [] })),
   };

@@ -1,9 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { ArrowLeft, ExternalLink, FileSearch, ListPlus, RefreshCw, Trash2 } from "lucide-react";
+import { ExternalLink, FileSearch, ListPlus, RefreshCw, Trash2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { ptError } from "@/lib/errors";
 import { formatBRL } from "@/lib/format";
@@ -200,22 +199,18 @@ export function ReceiptDetail() {
   }
 
   async function remove() {
-    if (!receipt || !confirm("Apagar esta compra e os preços dela?")) return;
+    if (!receipt || !confirm("Excluir esta compra e os preços dela?")) return;
     const { error } = await createClient().from("receipts").delete().eq("id", receipt.id);
     if (error) return setMsg(ptError(error));
     router.push("/mercado?aba=compras");
   }
 
-  const back = (
-    <Link href="/mercado?aba=compras" className="btn-ghost min-h-11 gap-1.5 px-3 text-sm">
-      <ArrowLeft className="size-4" aria-hidden /> Compras
-    </Link>
-  );
+  const back = { href: "/mercado?aba=compras", label: "Compras" };
 
   if (receipt === undefined || receipt === null)
     return (
       <>
-        <PageHeader title="Compra">{back}</PageHeader>
+        <PageHeader title="Compra" back={back} />
         <p role="status" className="mx-auto max-w-5xl px-4 text-sm text-muted md:px-6">
           {receipt === undefined ? "Carregando…" : "Compra não encontrada."}
         </p>
@@ -229,7 +224,7 @@ export function ReceiptDetail() {
 
   return (
     <>
-      <PageHeader title={receipt.store_name ?? "Compra"}>{back}</PageHeader>
+      <PageHeader title={receipt.store_name ?? "Compra"} back={back} />
       <div className="mx-auto max-w-5xl space-y-3 px-4 pb-8 md:px-6" data-testid="receipt-detail">
         <section className="card grid grid-cols-2 gap-4 p-5 lg:grid-cols-4 md:p-6" aria-label="Resumo da compra">
           <div>
@@ -268,7 +263,7 @@ export function ReceiptDetail() {
         <section className="card space-y-3 p-5 md:p-6" aria-labelledby="comparativo">
           <div className="flex flex-wrap items-start gap-3">
             <div className="min-w-[14rem] flex-1">
-              <h2 id="comparativo" className="text-lg font-medium tracking-[-0.02em]">Comparativo com hoje</h2>
+              <h2 id="comparativo" className="card-title">Comparativo com hoje</h2>
               <p className="text-sm text-muted">
                 Mesmo produto e mesma marca nas lojas que você usa. A granel, pelo preço do kg; embalado, no mesmo tamanho.
                 {receipt.quoted_at && !progress && ` Preços conferidos em ${when(receipt.quoted_at)}.`}
@@ -283,7 +278,7 @@ export function ReceiptDetail() {
               Buscando os preços de hoje… {progress.done} de {progress.total} itens
             </p>
           )}
-          {msg && <p role="alert" className="rounded-2xl bg-peach p-3 text-sm">{msg}</p>}
+          {msg && <p role="alert" className="alert-error">{msg}</p>}
           {notice && <p role="status" className="rounded-2xl bg-sage p-3 text-sm">{notice}</p>}
           {cmp.found > 0 && diff != null && (
             <div className="space-y-1 rounded-2xl bg-surface-2 p-4 text-sm" data-testid="compare-summary">
@@ -307,8 +302,8 @@ export function ReceiptDetail() {
 
         <section className="card p-5 md:p-6" aria-labelledby="itens-compra">
           <div className="mb-1 flex items-center gap-2">
-            <h2 id="itens-compra" className="flex-1 text-lg font-medium tracking-[-0.02em]">Itens</h2>
-            <button className="btn-ghost min-h-10 gap-1.5 px-2 text-sm" disabled={busy || !products.length} onClick={() => setPicker({ what: "todos os itens", targets: products })}>
+            <h2 id="itens-compra" className="flex-1 card-title">Itens</h2>
+            <button className="btn-ghost gap-1.5 px-2 text-sm" disabled={busy || !products.length} onClick={() => setPicker({ what: "todos os itens", targets: products })}>
               <ListPlus className="size-4" aria-hidden /> Pôr todos numa lista
             </button>
           </div>
@@ -333,7 +328,7 @@ export function ReceiptDetail() {
             </a>
           )}
           <button onClick={remove} className="btn-ghost gap-1.5 text-sm text-muted">
-            <Trash2 className="size-4" aria-hidden /> Apagar compra
+            <Trash2 className="size-4" aria-hidden /> Excluir compra
           </button>
         </div>
       </div>

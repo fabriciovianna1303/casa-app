@@ -148,7 +148,10 @@ export function PurchaseRecorder({
         </div>
       </div>
       {storeId === "outro" && (
-        <input className="input" placeholder="Nome da loja" value={otherStore} onChange={(e) => setOtherStore(e.target.value)} aria-label="Nome da loja" />
+        <div>
+          <p className="label" aria-hidden>Nome da loja</p>
+          <input className="input" value={otherStore} onChange={(e) => setOtherStore(e.target.value)} aria-label="Nome da loja" />
+        </div>
       )}
       {chosen.length === 0 && <p className="rounded-2xl bg-surface-2 p-3 text-sm text-muted">Marque os itens que estão no carrinho, ou escolha abaixo o que comprou.</p>}
       <ul className="space-y-3">
@@ -169,22 +172,23 @@ export function PurchaseRecorder({
                   <label htmlFor={`p-${i.id}`} className="label">Preço da embalagem</label>
                   <div className="relative">
                     <span className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-sm text-muted">R$</span>
-                    <input id={`p-${i.id}`} className="input bg-surface pl-11" inputMode="decimal" placeholder="0,00" value={r.price} onChange={(e) => setRow(i, { price: e.target.value })} />
+                    <input id={`p-${i.id}`} className="input pl-11" inputMode="decimal" value={r.price} onChange={(e) => setRow(i, { price: e.target.value })} />
                   </div>
                 </div>
                 <div>
                   <label htmlFor={`q-${i.id}`} className="label">Qtd.</label>
-                  <input id={`q-${i.id}`} className="input bg-surface text-center" inputMode="decimal" value={r.qty} onChange={(e) => setRow(i, { qty: e.target.value })} />
+                  <input id={`q-${i.id}`} className="input text-center" inputMode="decimal" value={r.qty} onChange={(e) => setRow(i, { qty: e.target.value })} />
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <div>
                   <label htmlFor={`s-${i.id}`} className="label">Peso ou volume</label>
-                  <input id={`s-${i.id}`} className="input bg-surface" placeholder="Ex.: 5 kg, 1 L" value={r.size} onChange={(e) => setRow(i, { size: e.target.value })} />
+                  <input id={`s-${i.id}`} className="input" value={r.size} onChange={(e) => setRow(i, { size: e.target.value })} />
+                  <span className="help">Como 5 kg ou 1 L.</span>
                 </div>
                 <div>
                   <label htmlFor={`b-${i.id}`} className="label">Marca</label>
-                  <input id={`b-${i.id}`} className="input bg-surface" placeholder="Ex.: Camil" value={r.brand} maxLength={80} onChange={(e) => setRow(i, { brand: e.target.value })} />
+                  <input id={`b-${i.id}`} className="input" value={r.brand} maxLength={80} onChange={(e) => setRow(i, { brand: e.target.value })} />
                 </div>
               </div>
               {price ? (
@@ -207,7 +211,7 @@ export function PurchaseRecorder({
         </div>
       )}
       <p className="text-right text-sm">Total: <strong data-testid="purchase-total">{formatBRL(total)}</strong></p>
-      {msg && <p role="alert" className="text-sm text-danger">{msg}</p>}
+      {msg && <p role="alert" className="alert-error">{msg}</p>}
       <div className="flex gap-2">
         <button onClick={() => onDone(false)} className="btn-secondary flex-1">Agora não</button>
         <button onClick={save} disabled={saving} className="btn-primary flex-1">{saving ? "Salvando…" : items.length ? "Salvar e limpar" : "Salvar"}</button>
