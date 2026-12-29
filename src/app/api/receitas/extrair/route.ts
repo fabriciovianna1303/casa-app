@@ -22,7 +22,11 @@ export type ExtractResponse =
   | { status: "ok"; draft: RecipeDraft; source: SourceInfo | null; photoPath: string | null }
   | { status: "needs_text" | "not_recipe" | "unavailable"; source: SourceInfo | null; message: string; photoPath: string | null };
 
+/** Tempo da IA quando o site já entregou a receita pronta */
+const SITE_AI_MS = 20_000;
+
 export async function POST(request: Request) {
+  const started = Date.now();
   const body = (await request.json().catch(() => null)) as { householdId?: string; url?: string; text?: string; videoPath?: string } | null;
   if (!body?.householdId) return NextResponse.json({ message: "Pedido inválido." }, { status: 400 });
 
@@ -126,12 +130,15 @@ export async function POST(request: Request) {
     return NextResponse.json(r);
   }
 
+  // Com a receita já lida do site, a IA só organiza: se demorar, seguimos com os dados do site
+  const simple = !!siteRecipe?.ingredients.length && !pastedText;
+  const budgetMs = simple ? SITE_AI_MS : Math.max(5_000, started + 105_000 - Date.now());
   let draft: RecipeDraft | null = null;
   try {
-    draft = await extractRecipe({ text, title: source?.title, imageUrl, video }).catch((err) => {
+    draft = await extractRecipe({ text, title: source?.title, imageUrl, video, budgetMs, simple }).catch((err) => {
       if (err instanceof ExtractionUnavailable || err instanceof ExtractionBusy) throw err;
       // Vídeo do YouTube privado/longo demais ou capa expirada: tenta de novo só com o texto, se houver
-      if ((video || imageUrl) && text.length >= 20) return extractRecipe({ text, title: source?.title });
+      if ((video || imageUrl) && text.length >= 20) return extractRecipe({ text, title: source?.title, budgetMs: Math.max(5_000, started + 105_000 - Date.now()) });
       throw err;
     });
   } catch (err) {
