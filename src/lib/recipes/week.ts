@@ -2,7 +2,7 @@
 import { UNITS } from "../grocery";
 import type { Meal } from "../types";
 import { addDays } from "../dates";
-import { toGrams, unitMl } from "./grams";
+import { measurable, unitMl } from "./grams";
 import { scaleQuantity } from "./scale";
 import { itemKey, toShopItems, type ShopItem } from "./shopping";
 import { words } from "./words";
@@ -33,56 +33,69 @@ export function weekdayName(day: string): string {
 
 type PlannedRecipe = { base: number | null; servings: number | null; ingredients: { item: string; quantity: number | null; unit: string | null; note: string | null }[] };
 /** `partial`: parte da receita não tem quantidade que dê para somar ("a gosto", "1 xícara de coco ralado") */
-export type WeekItem = ShopItem & { key: string; partial: boolean };
+export type WeekItem = ShopItem & {
+  key: string;
+  partial: boolean;
+  /** Quanto é de cada receita (posição na lista recebida), na unidade do item. Soma exatamente `quantity`. */
+  parts: { from: number; quantity: number | null }[];
+};
 
-const LIQUID = /^(leite|oleo|azeite)\b/;
 const SMALL = 50;
 const FACTOR: Record<string, [string, number]> = { kg: ["g", 1000], g: ["g", 1], L: ["ml", 1000], ml: ["ml", 1], un: ["un", 1], dz: ["un", 12] };
 
-/** Xícaras e colheres viram g (ou ml, nos líquidos) para somar com o resto; o que não converte fica sem quantidade. */
-function measurable(l: { item: string; quantity: number | null; unit: string | null; note: string | null }) {
-  const ml = unitMl(l.unit);
-  if (l.quantity == null || ml == null) return { quantity: l.quantity, unit: l.unit };
-  if (LIQUID.test(words(l.item).join(" ")) && !/ (condensado|po)\b/.test(words(l.item).join(" "))) return { quantity: l.quantity * ml, unit: "ml" };
-  const g = toGrams(l.quantity, l.unit, l.item, l.note);
-  return g == null ? { quantity: l.quantity, unit: l.unit } : { quantity: g, unit: "g" };
-}
-
 /** Uma linha por produto, somada entre as receitas. Unidades que não se somam (2 un e 500 g) ficam em linhas separadas. */
 export function weekItems(recipes: PlannedRecipe[], catalog: string[]): WeekItem[] {
-  const lines = recipes.flatMap((r) =>
+  const lines = recipes.flatMap((r, from) =>
     r.ingredients.map((i) => {
       const m = measurable({ ...i, quantity: scaleQuantity(i.quantity, r.base, r.servings) });
-      return { item: i.item, scaled: m.quantity, unit: m.unit, home: unitMl(i.unit) != null };
+      return { from, item: i.item, scaled: m.quantity, unit: m.unit, home: unitMl(i.unit) != null };
     }),
   ).filter((l) => !/^(agua|gelo)$/.test(words(l.item).filter((w) => !/^(quente|morna|gelada|fria|fervente|filtrada)$/.test(w)).join(" ")));
   const shop = toShopItems(lines, catalog);
-  const groups = new Map<string, { name: string; sums: Map<string, number>; partial: boolean; home: boolean }>();
+  const groups = new Map<string, { name: string; sums: Map<string, Map<number, number>>; from: Set<number>; partial: boolean; home: boolean }>();
   shop.forEach((s, n) => {
     const k = itemKey(s.name);
-    const g = groups.get(k) ?? { name: s.name, sums: new Map(), partial: false, home: true };
+    const g = groups.get(k) ?? { name: s.name, sums: new Map(), from: new Set(), partial: false, home: true };
+    const { from } = lines[n];
+    g.from.add(from);
     if (s.quantity == null) g.partial = true;
     else {
       const [base, f] = FACTOR[UNITS[(s.unit ?? "un").toLowerCase()] ?? ""] ?? [s.unit ?? "un", 1];
-      g.sums.set(base, (g.sums.get(base) ?? 0) + s.quantity * f);
+      const sum = g.sums.get(base) ?? new Map<number, number>();
+      sum.set(from, (sum.get(from) ?? 0) + s.quantity * f);
+      g.sums.set(base, sum);
       if (!lines[n].home) g.home = false;
     }
     groups.set(k, g);
   });
   const out: WeekItem[] = [];
+  const total = (m: Map<number, number>) => [...m.values()].reduce((a, b) => a + b, 0);
   for (const [k, g] of groups) {
     // Só colheradas (sal, fermento): o que importa é ter o produto, não comprar 6 g
-    const tiny = g.home && [...g.sums.values()].every((q) => q < SMALL);
+    const tiny = g.home && [...g.sums.values()].every((m) => total(m) < SMALL);
     if (!g.sums.size || tiny) {
-      out.push({ key: k, name: g.name, quantity: null, unit: null, partial: false });
+      out.push({ key: k, name: g.name, quantity: null, unit: null, partial: false, parts: [...g.from].map((from) => ({ from, quantity: null })) });
       continue;
     }
-    for (const [base, q] of g.sums) {
+    // Receita que só tem "a gosto" deste item entra sem quantidade, na primeira linha
+    let unmeasured = [...g.from].filter((from) => ![...g.sums.values()].some((m) => m.has(from)));
+    for (const [base, m] of g.sums) {
+      const q = total(m);
       const big = q >= 1000 && (base === "g" || base === "ml");
       const unit = big ? (base === "g" ? "kg" : "L") : base;
       const quantity = big ? Math.ceil(q / 10) / 100 : base === "g" || base === "ml" ? Math.ceil(q) : Math.round(q * 100) / 100;
-      out.push({ key: `${k}|${base}`, name: g.name, quantity, unit, partial: g.partial });
+      out.push({ key: `${k}|${base}`, name: g.name, quantity, unit, partial: g.partial, parts: [...split(m, big ? 1000 : 1, quantity), ...unmeasured.map((from) => ({ from, quantity: null }))] });
+      unmeasured = [];
     }
   }
   return out.sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
+}
+
+/** Divide o total pelas receitas; a maior parte absorve o arredondamento, para a soma bater com o total. */
+function split(m: Map<number, number>, factor: number, total: number) {
+  const r3 = (n: number) => Math.round(n * 1000) / 1000;
+  const parts = [...m].map(([from, q]) => ({ from, quantity: r3(q / factor) }));
+  const top = parts.reduce((a, b) => (b.quantity > a.quantity ? b : a));
+  top.quantity = r3(top.quantity + total - parts.reduce((s, p) => s + p.quantity, 0));
+  return parts;
 }

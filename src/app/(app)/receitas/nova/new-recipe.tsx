@@ -20,7 +20,7 @@ type Uncertain = Parameters<typeof RecipeEditor>[0]["uncertain"];
 
 const EMPTY: RecipeForm = {
   title: "", source_url: null, source_platform: "manual", source_author: null, source_text: null, photo_path: null,
-  servings: null, total_minutes: null, steps: [""], tips: [], tags: [], category: null, video_url: null, ingredients: [{ quantity: null, unit: null, item: "", note: null }],
+  servings: null, total_minutes: null, steps: [""], tips: [], tags: [], category: null, video_url: null, ingredients: [{ quantity: null, unit: null, item: "", note: null, section: null, used_in: [] }],
 };
 
 export function NewRecipe() {
@@ -188,7 +188,7 @@ export function NewRecipe() {
             tips: d.tips,
             tags: d.tags,
             category: d.category ?? guessCategory(d.title, d.tags, d.ingredients.map((i) => i.item)),
-            ingredients: d.ingredients.map((i) => ({ quantity: i.quantity, unit: i.unit, item: i.item, note: i.note, uncertain: i.uncertain })),
+            ingredients: d.ingredients.map((i) => ({ quantity: i.quantity, unit: i.unit, item: i.item, note: i.note, section: i.section, used_in: i.used_in, uncertain: i.uncertain })),
           },
         });
       } else if (data.status === "needs_text" || data.status === "not_recipe") {

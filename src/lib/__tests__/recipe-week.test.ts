@@ -3,7 +3,7 @@ import { FOODS, PIECES } from "../recipes/foods";
 import { estimateNutrition, weightOf } from "../recipes/nutrition";
 import { weekDays, weekdayName, weekItems, weekStart } from "../recipes/week";
 
-const ing = (quantity: number | null, unit: string | null, item: string, note: string | null = null) => ({ quantity, unit, item, note });
+const ing = (quantity: number | null, unit: string | null, item: string, note: string | null = null) => ({ quantity, unit, item, note, section: null, used_in: [] as number[] });
 
 describe("semana", () => {
   it("começa na segunda e atravessa o ano", () => {

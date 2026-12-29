@@ -18,7 +18,7 @@ const must = (ok, msg) => { if (!ok) throw new Error(msg); };
 const HH = "00000000-0000-4000-8000-0000000000aa";
 const id = (n) => `00000000-0000-4000-8000-00000000010${n}`;
 const recipe = (n, title, servings, steps) => ({ id: id(n), household_id: HH, title, source_url: null, source_platform: "manual", source_author: null, source_text: null, photo_path: null, servings, total_minutes: null, steps, tips: [], tags: [], category: null, favorite: false, video_url: null, rating: null, created_at: "2026-12-29T00:00:00Z", updated_at: "2026-12-29T00:00:00Z" });
-const ing = (n, list) => list.map(([quantity, unit, item, note = null], position) => ({ id: `${n}-${position}`, recipe_id: id(n), household_id: HH, position, quantity, unit, item, note }));
+const ing = (n, list) => list.map(([quantity, unit, item, note = null], position) => ({ id: `${n}-${position}`, recipe_id: id(n), household_id: HH, position, quantity, unit, item, note, section: null, used_in: [] }));
 const tables = {
   members: [],
   recipes: [recipe(1, "Bolo de cenoura", 8, ["Bata tudo.", "Asse por 40 minutos."]), recipe(2, "Omelete", 2, ["Bata os ovos."]), recipe(3, "Panqueca", null, ["Misture."])],
@@ -29,14 +29,24 @@ const tables = {
   ],
   grocery_lists: [{ id: "lista", household_id: HH, name: "Lista atual", is_default: true, position: 0, created_at: "2026-01-01" }],
   meal_plans: [],
+  recipe_sends: [],
 };
 const sent = [];
 const db = startMockSupabase(tables, {
   rpc: {
-    send_meal_plan_to_list: (a) => {
+    send_recipes_to_list: (a) => {
       sent.push(a);
-      tables.meal_plans.filter((m) => a.p_meals.includes(m.id)).forEach((m) => (m.listed_at = new Date().toISOString()));
-      return a.p_items.map((i) => ({ name: i.name, status: "added" }));
+      for (const s of a.p_sends) {
+        tables.meal_plans.find((m) => m.id === s.meal).listed_at = new Date().toISOString();
+        tables.recipe_sends.push({ id: `envio-${s.meal}`, meal_plan_id: s.meal });
+      }
+      return { sends: a.p_sends.map((s) => `envio-${s.meal}`), items: [...new Set(a.p_sends.flatMap((s) => s.items.map((i) => i.name)))].map((name) => ({ name, status: "added" })) };
+    },
+    undo_recipe_send: (a) => {
+      const send = tables.recipe_sends.find((s) => s.id === a.p_send);
+      tables.recipe_sends = tables.recipe_sends.filter((s) => s !== send);
+      tables.meal_plans.find((m) => m.id === send.meal_plan_id).listed_at = null;
+      return [{ name: "Ovos", status: "reduced" }, { name: "Queijo prato", status: "removed" }];
     },
   },
 });
@@ -106,9 +116,17 @@ try {
   await list.filter({ hasText: "Sal" }).getByRole("checkbox").uncheck();
   await p.getByRole("button", { name: "Enviar 6 para “Lista atual”" }).click();
   await p.getByText("6 ingredientes foram para “Lista atual”.").waitFor();
-  must(sent.length === 1 && sent[0].p_meals.length === 3 && sent[0].p_items.length === 6 && sent[0].p_items.every((i) => !("key" in i)), "envio errado: " + JSON.stringify(sent));
+  must(sent.length === 1 && sent[0].p_sends.length === 3 && sent[0].p_sends.every((s) => s.items.every((i) => !("key" in i) && i.name !== "Sal")), "envio errado: " + JSON.stringify(sent));
+  const eggs = sent[0].p_sends.map((s) => s.items.find((i) => i.name === "Ovos").quantity);
+  must(JSON.stringify(eggs.sort()) === "[1,4,6]", "ovos por receita errados: " + eggs);
   await p.getByText("Tudo o que foi planejado já está na lista.").waitFor();
   log("três refeições viram uma lista única, enviada uma vez só");
+  await p.getByRole("button", { name: "Desfazer envio de Omelete de Sexta" }).click();
+  await p.getByText("O envio de “Omelete” foi desfeito. Saiu da lista: Queijo prato. Diminuiu: Ovos.").waitFor();
+  await p.getByRole("button", { name: "Gerar lista de 1 refeição" }).waitFor();
+  must((await p.getByRole("button", { name: /^Desfazer envio/ }).count()) === 2, "as outras refeições deviam continuar na lista");
+  await p.screenshot({ path: `${OUT}/semana-4-desfeito.png`, fullPage: true });
+  log("desfazer uma refeição mantém as outras");
 
   await p.getByRole("button", { name: "Tirar Omelete de Sexta" }).click();
   await p.getByRole("button", { name: "Próxima semana" }).click();

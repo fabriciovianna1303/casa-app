@@ -77,3 +77,15 @@ export function gramsPerMl(item: string): number | null {
   const plain = name.join(" ").replace(/\b(sem|com) sal\b/, " ").split(" ").filter((w) => w && !NEUTRAL.test(w)).join(" ");
   return DENSITY.get(plain) ?? null;
 }
+
+const LIQUID = /^(leite|oleo|azeite)\b/;
+
+/** Xícaras e colheres viram g (ou ml, nos líquidos) para somar e calcular preço; o que não converte fica como está. */
+export function measurable(l: { item: string; quantity: number | null; unit: string | null; note: string | null }): { quantity: number | null; unit: string | null } {
+  const ml = unitMl(l.unit);
+  if (l.quantity == null || ml == null) return { quantity: l.quantity, unit: l.unit };
+  const name = words(l.item).join(" ");
+  if (LIQUID.test(name) && !/ (condensado|po)\b/.test(name)) return { quantity: l.quantity * ml, unit: "ml" };
+  const g = toGrams(l.quantity, l.unit, l.item, l.note);
+  return g == null ? { quantity: l.quantity, unit: l.unit } : { quantity: g, unit: "g" };
+}
