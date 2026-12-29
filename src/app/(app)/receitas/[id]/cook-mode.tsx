@@ -9,7 +9,7 @@ import { stepIngredients } from "@/lib/recipes/step-ingredients";
 import { stepTimes, type KitchenTimer } from "@/lib/recipes/timers";
 import { RunningTimers, StepTimers } from "./kitchen-timers";
 
-export type CookIngredient = { id: string; item: string; text: string; grams: number | null };
+export type CookIngredient = { id: string; item: string; text: string; scaled: number | null; grams: number | null };
 
 function Amount({ i }: { i: CookIngredient }) {
   return <>{i.text}{i.grams != null && <span className="whitespace-nowrap text-muted"> ≈ {formatAmount(i.grams, "g")} g</span>}</>;
@@ -66,7 +66,8 @@ export function CookMode({ recipeId, title, steps, ingredients, servings, scaled
     return () => window.removeEventListener("keydown", onKey);
   }, [go, idx, leave]);
 
-  const here = byStep[idx];
+  // "sal (a gosto)" duas vezes na lista aparece uma vez só: sem quantidade, não há o que escolher
+  const here = byStep[idx].filter(({ index }, n, all) => ingredients[index].scaled != null || all.findIndex((x) => ingredients[x.index].text === ingredients[index].text) === n);
 
   return (
     <div role="dialog" aria-modal="true" aria-label={`Modo cozinha: ${title}`} className="pt-safe pb-safe fixed inset-0 z-50 flex flex-col bg-background">
@@ -87,10 +88,11 @@ export function CookMode({ recipeId, title, steps, ingredients, servings, scaled
             {here.length > 0 && (
               <section aria-label="Ingredientes deste passo" className="rounded-2xl bg-surface p-4">
                 <ul className="space-y-2 text-xl">
-                  {here.map(({ index, also }) => (
+                  {here.map(({ index, also, repeated }) => (
                     <li key={ingredients[index].id}>
                       <Amount i={ingredients[index]} />
-                      {also.length > 0 && (
+                      {repeated && ingredients[index].scaled != null && <span className="block text-sm font-medium">Está mais de uma vez na lista: confira qual usar aqui.</span>}
+                      {!repeated && also.length > 0 && ingredients[index].scaled != null && (
                         <span className="block text-sm text-muted">total da receita, usado também {also.length === 1 ? "no passo" : "nos passos"} {also.map((n) => n + 1).join(", ")}</span>
                       )}
                     </li>
