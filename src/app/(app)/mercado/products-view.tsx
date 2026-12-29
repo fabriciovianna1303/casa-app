@@ -175,7 +175,13 @@ export function ProductsView({ api, targetId, onTarget, onOpenList }: { api: Lis
   const refStores = useMemo(() => storeTotals(allLines), [allLines]);
   const ref = refStores.some((s) => s.storeId === wantedRef) ? wantedRef : null;
   const low = useMemo(() => new Map(allLines.map((l) => [l.id, storeReference(l, null)])), [allLines]);
+  const [onlySame, setOnlySame] = useState(false);
   const spreads = useMemo(() => new Map(allLines.map((l) => [l.id, storeSpread(l)])), [allLines]);
+  // Na mesma marca, o preço mostrado é o menor dela, não o do mercado de referência
+  const sameSpreads = useMemo(() => new Map(allLines.map((l) => {
+    const spread = storeSpread(l, true);
+    return [l.id, spread && { spread, at: storeReference(l, spread.low) }];
+  })), [allLines]);
   const refs = useMemo(() => (ref ? new Map(allLines.map((l) => [l.id, storeReference(l, ref)])) : low), [allLines, ref, low]);
 
   // Carga + tempo real (outro celular mexendo na mesma lista ou no catálogo)
@@ -374,10 +380,13 @@ export function ProductsView({ api, targetId, onTarget, onOpenList }: { api: Lis
   const filters = filtersFor(ref ? storeName(ref) : null);
   const found = useMemo(() => filterCatalog(items, query, sectionId), [items, query, sectionId]);
   const counts = useMemo(() => Object.fromEntries((Object.keys(matches) as Filter[]).map((id) => [id, found.filter(matches[id]).length])) as Record<Filter, number>, [found, matches]);
-  const visible = useMemo(() => found.filter(matches[filter]), [found, matches, filter]);
+  const sameCount = useMemo(() => found.filter((i) => sameSpreads.get(i.id)).length, [found, sameSpreads]);
+  const same = ranked && onlySame && sameCount > 0;
+  const visible = useMemo(() => found.filter((i) => (same ? !!sameSpreads.get(i.id) : matches[filter](i))), [found, matches, filter, same, sameSpreads]);
+  const spreadOf = useCallback((id: string) => (same ? sameSpreads.get(id)?.spread : spreads.get(id)) ?? null, [same, sameSpreads, spreads]);
   const groups = useMemo(() => {
     // Maior diferença é um ranking: uma lista só, sem separar por setor
-    if (filter === "diferenca") return [{ section: null as GrocerySection | null, items: [...visible].sort((a, b) => spreads.get(b.id)!.diff - spreads.get(a.id)!.diff) }];
+    if (filter === "diferenca") return [{ section: null as GrocerySection | null, items: [...visible].sort((a, b) => (spreadOf(b.id)?.diff ?? 0) - (spreadOf(a.id)?.diff ?? 0)) }];
     const bySection = new Map<string | null, GroceryItem[]>();
     for (const i of visible) {
       const key = sections.some((s) => s.id === i.section_id) ? i.section_id : null;
@@ -386,7 +395,7 @@ export function ProductsView({ api, targetId, onTarget, onOpenList }: { api: Lis
     const out = sections.filter((s) => bySection.has(s.id)).map((s) => ({ section: s as GrocerySection | null, items: bySection.get(s.id)! }));
     if (bySection.has(null)) out.push({ section: null, items: bySection.get(null)! });
     return out;
-  }, [visible, sections, filter, spreads]);
+  }, [visible, sections, filter, spreadOf]);
 
   const chosenItems = useMemo(
     () => items.filter((i) => lines.has(i.id)).map((i) => ({ ...i, quantity: lines.get(i.id)!.quantity ?? 1, unit: lines.get(i.id)!.unit })),
@@ -526,10 +535,22 @@ export function ProductsView({ api, targetId, onTarget, onOpenList }: { api: Lis
                 {!ranked && <span className="size-2 rounded-full" style={{ background: sectionTone(section?.position).dot }} aria-hidden />}
                 {ranked ? "Maior diferença entre mercados" : (section?.name ?? "Sem setor")}
               </h2>
-              {ranked && <p className="px-4 pb-2 text-xs text-muted">Quanto muda entre o mercado mais barato e o mais caro, na mesma quantidade.</p>}
+              {ranked && (
+                <div className="space-y-3 px-4 pb-3">
+                  <p className="text-xs text-muted">
+                    Quanto muda entre o mercado mais barato e o mais caro, na mesma quantidade.
+                    {same && " O preço à direita é o menor dessa marca."}
+                  </p>
+                  {sameCount > 0 && (
+                    <button type="button" onClick={() => setOnlySame(!onlySame)} aria-pressed={same} className={`chip min-h-11 ${same ? "border-transparent bg-foreground text-background" : ""}`} data-testid="only-same-brand">
+                      Só mesma marca <span className="text-xs opacity-70 tabular-nums">{sameCount}</span>
+                    </button>
+                  )}
+                </div>
+              )}
               <ul className="divide-y divide-foreground/5">
                 {rows.map((item) => (
-                  <ProductRow key={item.id} item={item} line={lines.get(item.id)} info={prices.get(item.id)} reference={ref} at={refs.get(item.id)} low={low.get(item.id)} storeName={storeName} spread={ranked ? spreads.get(item.id) : null} tone={sectionTone(ranked ? sections.find((s) => s.id === item.section_id)?.position : section?.position).fill} onStep={(dir) => setQty(item, dir)} onOpen={() => setOpen(item)} />
+                  <ProductRow key={item.id} item={item} line={lines.get(item.id)} info={prices.get(item.id)} reference={same ? null : ref} at={same ? sameSpreads.get(item.id)?.at : refs.get(item.id)} low={low.get(item.id)} storeName={storeName} spread={ranked ? spreadOf(item.id) : null} tone={sectionTone(ranked ? sections.find((s) => s.id === item.section_id)?.position : section?.position).fill} onStep={(dir) => setQty(item, dir)} onOpen={() => setOpen(item)} />
                 ))}
               </ul>
             </section>
@@ -645,7 +666,7 @@ function ProductRow({ item, line, info, reference, at, low, spread, storeName, t
             <span className="block text-xs" data-testid="spread">
               <span className="block font-medium tabular-nums">{formatBRL(spread.diff)} de diferença</span>
               <span className="block text-muted">Menor no {storeName(spread.low)}, maior no {storeName(spread.high)}</span>
-              {spread.otherBrand && <span className="block text-up">Outra marca: {spread.otherBrand}</span>}
+              {spread.brands && <span className="block text-up">Marcas diferentes: {spread.brands.low} no menor, {spread.brands.high} no maior</span>}
             </span>
           )}
           {!spread && cmp && cmp.direction !== "same" && (

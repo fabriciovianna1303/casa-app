@@ -3,6 +3,7 @@
  * O app mostra a conta e o que daria para economizar; nunca troca nada sozinho. Código puro.
  */
 import { hasBrand } from "../../supabase/functions/_shared/prices/lineup";
+import { isFresh } from "../../supabase/functions/_shared/prices/match";
 import { basketLines } from "./market-compare";
 import { lowest } from "./prices";
 import { estimateItem } from "./projection";
@@ -161,13 +162,26 @@ export function storeReference(line: CartLine | undefined, wanted: string | null
   return { storeId, offer, compared: fair.length, cheaper, isLowest: fair.length > 1 && !cheaper };
 }
 
-export type Spread = { diff: number; low: string; high: string; otherBrand: string | null };
+/** Sabidamente da mesma marca. Em hortifrúti a marca não conta; sem marca informada, não dá para afirmar. */
+const sameBrand = (itemName: string, a: StoreProduct, b: StoreProduct) =>
+  isFresh(itemName) || (!!a.brand?.trim() && !!b.brand?.trim() && otherBrand(itemName, a, b) === null);
 
-/** Quanto muda, na mesma quantidade, entre o mercado mais barato e o mais caro; nulo sem dois mercados comparáveis. */
-export function storeSpread(line: CartLine | undefined): Spread | null {
-  const fair = [...(line?.offers ?? [])].flatMap(([storeId, o]) => (o.fair ? [{ storeId, fair: o.fair, product: o.product }] : [])).sort((a, b) => a.fair - b.fair);
-  if (!line || fair.length < 2) return null;
-  const [low, high] = [fair[0], fair[fair.length - 1]];
-  const diff = r2(high.fair - low.fair);
-  return diff > 0 ? { diff, low: low.storeId, high: high.storeId, otherBrand: otherBrand(line.name, high.product, low.product) } : null;
+export type Spread = { diff: number; low: string; high: string; /** As marcas do menor e do maior, quando são diferentes. */ brands: { low: string; high: string } | null };
+
+/**
+ * Quanto muda, na mesma quantidade, entre o mercado mais barato e o mais caro; nulo sem dois mercados comparáveis.
+ * Com onlySameBrand, a maior diferença entre dois mercados que têm a mesma marca.
+ */
+export function storeSpread(line: CartLine | undefined, onlySameBrand = false): Spread | null {
+  if (!line) return null;
+  const fair = [...line.offers].flatMap(([storeId, o]) => (o.fair ? [{ storeId, fair: o.fair, product: o.product }] : [])).sort((a, b) => a.fair - b.fair);
+  let best: Spread | null = null;
+  for (const [i, low] of fair.entries()) {
+    const high = fair.slice(i + 1).findLast((h) => !onlySameBrand || sameBrand(line.name, low.product, h.product));
+    const diff = high ? r2(high.fair - low.fair) : 0;
+    if (!high || diff <= (best?.diff ?? 0)) continue;
+    const other = otherBrand(line.name, high.product, low.product);
+    best = { diff, low: low.storeId, high: high.storeId, brands: other ? { low: other, high: high.product.brand!.trim() } : null };
+  }
+  return best;
 }

@@ -244,11 +244,22 @@ try {
   must(diffs.length >= 6 && diffs.every((v, i) => !i || v <= diffs[i - 1]), "fora de ordem: " + diffs.join(" | "));
   must((await row("Alface hidropônica").count()) === 0, "sem preço não entra na diferença");
   await row("Ketchup").getByText("Menor no Atacadão, maior no Tauste").waitFor();
-  await row("Ketchup").getByText("Outra marca: Bonare").waitFor();
+  await row("Ketchup").getByText("Marcas diferentes: Bonare no menor, Hellmann'S no maior").waitFor();
   await p.getByTestId("spread").first().evaluate((e) => e.scrollIntoView({ block: "center" }));
   await p.waitForTimeout(300);
   await p.screenshot({ path: `${OUT}/carrinho-16-diferenca.png` });
   await fits("maior diferença");
+  await p.getByTestId("only-same-brand").click();
+  await row("Ketchup").getByText("Menor no Tenda Atacado, maior no Tauste").waitFor();
+  await row("Ketchup").getByText(/R\$\s2,16 de diferença/).waitFor();
+  await row("Ketchup").getByTestId("row-price").getByText("R$ 10,59").waitFor();
+  must((await p.getByText("Marcas diferentes").count()) === 0, "“Só mesma marca” mostrou marcas diferentes");
+  await p.getByTestId("spread").first().evaluate((e) => e.scrollIntoView({ block: "center" }));
+  await p.waitForTimeout(300);
+  await p.screenshot({ path: `${OUT}/carrinho-18-mesma-marca.png` });
+  await fits("mesma marca");
+  await p.getByTestId("only-same-brand").click();
+  await row("Ketchup").getByText("Marcas diferentes").waitFor();
   log("maior diferença entre mercados no topo: R$ " + diffs.join(", "));
 
   // 10. Computador
@@ -271,6 +282,9 @@ try {
   await d.getByTestId("spread").first().waitFor();
   await d.waitForTimeout(400);
   await d.screenshot({ path: `${OUT}/carrinho-17-desktop-diferenca.png` });
+  await d.getByTestId("only-same-brand").click();
+  await d.waitForTimeout(400);
+  await d.screenshot({ path: `${OUT}/carrinho-19-desktop-mesma-marca.png` });
   await d.goto(`${BASE}/mercado/precos?lista=${list.id}`);
   await d.getByTestId("price-row").first().waitFor();
   await d.waitForTimeout(500);

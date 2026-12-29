@@ -56,9 +56,24 @@ describe("mercado de referência", () => {
 
 describe("maior diferença entre mercados", () => {
   it("do mais barato ao mais caro, na mesma quantidade", () => {
-    expect(storeSpread(lines[0])).toEqual({ diff: 12.78, low: "confianca", high: "tauste", otherBrand: null });
+    expect(storeSpread(lines[0])).toEqual({ diff: 12.78, low: "confianca", high: "tauste", brands: null });
     const [alho] = cartLines([item("a", "Alho", 200, "g")], () => [sp("atacadao", "Alho a granel Quilo", 19.9, ""), sp("tauste", "Alho Selecionado Roxito Pacote 200g", 11.98, "Roxito")]);
     expect(storeSpread(alho)).toMatchObject({ diff: 8, low: "atacadao", high: "tauste" });
+  });
+  it("diz as duas marcas, e na mesma marca acha o maior par", () => {
+    const [k] = cartLines([item("k", "Ketchup")], () => [sp("atacadao", "Ketchup Bonare Tradicional 380g", 4.79, "Bonare"), sp("tenda", "Ketchup Hellmann's Tradicional 380g", 10.59, "Hellmann's"), sp("tauste", "Ketchup Hellmann's Tradicional 380g", 12.75, "Hellmann'S"), sp("paodeacucar", "Ketchup Hellmanns Tradicional 380g", 16.99, "Hellmanns")]);
+    expect(storeSpread(k)).toEqual({ diff: 12.2, low: "atacadao", high: "paodeacucar", brands: { low: "Bonare", high: "Hellmanns" } });
+    expect(storeSpread(k, true)).toEqual({ diff: 6.4, low: "tenda", high: "paodeacucar", brands: null });
+  });
+  it("sem marca informada não afirma que é a mesma; em hortifrúti a marca não conta", () => {
+    const [k, alho] = cartLines([item("k", "Ketchup"), item("a", "Alho", 200, "g")], (id) =>
+      id === "k"
+        ? [sp("tenda", "Ketchup Tradicional 380g", 5, ""), sp("tauste", "Ketchup Hellmann's Tradicional 380g", 12.75, "Hellmann's")]
+        : [sp("atacadao", "Alho a granel Quilo", 19.9, ""), sp("tauste", "Alho Selecionado Roxito Pacote 200g", 11.98, "Roxito")],
+    );
+    expect(storeSpread(k)).not.toBeNull();
+    expect(storeSpread(k, true)).toBeNull();
+    expect(storeSpread(alho, true)).toMatchObject({ diff: 8, brands: null });
   });
   it("precisa de dois mercados e de preços diferentes", () => {
     expect(storeSpread(lines[3])).toBeNull();
