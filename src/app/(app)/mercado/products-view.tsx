@@ -8,7 +8,7 @@ import { ptError } from "@/lib/errors";
 import { formatBRL, formatQty } from "@/lib/format";
 import { guessSection, parseQuickAdd, sectionTone } from "@/lib/grocery";
 import { filterCatalog, startQty, stepQty } from "@/lib/catalog";
-import { formatPct, productLabel } from "@/lib/prices";
+import { compareWithPaid, formatPct, productLabel } from "@/lib/prices";
 import { cartLines, splitCart, storeReference, storeTotals, type CartSplit, type StoreReference, type StoreTotal } from "@/lib/store-cart";
 import { readScreen, writeScreen } from "@/lib/screen-cache";
 import type { GroceryItem, GroceryList, GrocerySection } from "@/lib/types";
@@ -17,7 +17,7 @@ import { Sheet } from "@/components/sheet";
 import { NewList } from "./lists-bar";
 import type { ListCounts } from "./use-lists";
 import { PricePanel } from "./price-panel";
-import { compareToPaid, usePrices, type ItemPrices } from "./use-prices";
+import { usePrices, type ItemPrices } from "./use-prices";
 
 type Line = { quantity: number | null; unit: string | null; store_id?: string | null };
 type Filter = "todos" | "sempre" | "queda" | "fora" | "melhor" | "outro" | "sem";
@@ -568,7 +568,7 @@ const lastPaid = (i: ItemPrices | undefined) => (i?.paid ? { price_paid: i.paid.
 type Reference = { storeId: string; at: StoreReference | undefined };
 
 /** Última compra contra o preço mostrado: o do mercado de referência, ou o menor. */
-const comparisonOf = (info: ItemPrices | undefined, at: StoreReference | undefined) => (at ? compareToPaid(at.offer?.product ?? null, info?.paid ?? null) : (info?.comparison ?? null));
+const comparisonOf = (info: ItemPrices | undefined, at: StoreReference | undefined) => (at ? compareWithPaid(at.offer?.product ?? null, info?.paid ?? null) : (info?.comparison ?? null));
 
 /** Um produto: foto, o que é, o preço (menor ou do mercado de referência) e como isso se compara com a última compra. */
 function ProductRow({ item, line, info, reference, storeName, tone, onStep, onOpen }: { item: GroceryItem; line: Line | undefined; info: ItemPrices | undefined; reference: Reference | null; storeName: (id: string) => string; tone: string; onStep: (dir: 1 | -1) => void; onOpen: () => void }) {
