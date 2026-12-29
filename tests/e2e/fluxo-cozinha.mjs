@@ -25,7 +25,7 @@ const db = startMockSupabase({
     steps: ["Bata as cenouras, o óleo, os ovos e metade do açúcar por 3 minutos.", "Misture a farinha, o sal e o fermento.", "Asse a 180 °C por 35 a 40 minutos.", "Derreta o chocolate com o restante do açúcar e cubra o bolo."],
     tips: [], tags: [], category: null, favorite: false, video_url: null, rating: null, created_at: "2026-12-29T00:00:00Z", updated_at: "2026-12-29T00:00:00Z",
   }],
-  recipe_ingredients: ing.map(([quantity, unit, item, note], position) => ({ id: `i${position}`, recipe_id: ID, household_id: HH, position, quantity, unit, item, note })),
+  recipe_ingredients: ing.map(([quantity, unit, item, note], position) => ({ id: `i${position}`, recipe_id: ID, household_id: HH, position, quantity, unit, item, note, section: null, used_in: [] })),
 });
 members.push({ user_id: db.user.id, role: "owner", created_at: "2026-01-01", household: { id: HH, name: "Casa teste", city: null, state: null, cep: null, created_at: "2026-01-01", alert_threshold: 5 } });
 

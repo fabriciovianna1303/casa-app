@@ -12,6 +12,7 @@ import { formatAmount, ingredientText, scaleQuantity } from "@/lib/recipes/scale
 import { toGrams } from "@/lib/recipes/grams";
 import { clearCook, readCook, type CookSession } from "@/lib/recipes/cook-session";
 import { recipeCost } from "@/lib/recipes/cost";
+import { bySection, undoMessage, type SendUndo } from "@/lib/recipes/parts";
 import { shopMessage, toShopItems, type ShopResult } from "@/lib/recipes/shopping";
 import { formatBRL } from "@/lib/format";
 import { saveRecipe, toForm, type RecipeForm } from "@/lib/recipes/save";
@@ -50,6 +51,9 @@ export function RecipeView() {
   const [chat, setChat] = useState<ChatMessage[]>([]);
   const [msg, setMsg] = useState("");
   const [msgList, setMsgList] = useState<string | null>(null);
+  // Último envio desta visita, para desfazer
+  const [sent, setSent] = useState<{ id: string; list: string } | null>(null);
+  const [undoing, setUndoing] = useState(false);
   const [picking, setPicking] = useState(false);
   // Listas que já receberam esta receita nesta visita: enviar de novo soma outra vez
   const sentTo = useRef(new Set<string>());
@@ -97,7 +101,7 @@ export function RecipeView() {
   );
 
   const cost = useMemo(
-    () => recipeCost(lines.map((l) => ({ id: l.id, item: l.item, scaled: l.scaled, unit: l.unit })), catalog, (itemId) => prices.get(itemId)?.products ?? []),
+    () => recipeCost(lines.map((l) => ({ id: l.id, item: l.item, scaled: l.scaled, unit: l.unit, note: l.note })), catalog, (itemId) => prices.get(itemId)?.products ?? []),
     [lines, catalog, prices],
   );
   // Na receita original: por porção, o número não muda com as porções escolhidas
@@ -150,13 +154,27 @@ export function RecipeView() {
     const supabase = createClient();
     const shop = await loadCatalog(household.id);
     const items = shop.withSection(toShopItems(chosen, shop.names));
-    const { data, error } = await supabase.rpc("add_recipe_items_to_list", { p_list: listId, p_items: items });
+    const { data, error } = await supabase.rpc("send_recipes_to_list", { p_list: listId, p_sends: [{ recipe: id, meal: null, items }] });
     if (error) return ptError(error);
     sentTo.current.add(listId);
     setPicking(false);
     setMsgList(listId);
-    setMsg(shopMessage((data ?? []) as ShopResult[], listName));
+    const done = data as { sends: string[]; items: ShopResult[] };
+    setSent({ id: done.sends[0], list: listId });
+    setMsg(shopMessage(done.items, listName));
     return null;
+  }
+
+  async function undoSend() {
+    if (!sent || !recipe || undoing) return;
+    setUndoing(true);
+    setError("");
+    const { data, error } = await createClient().rpc("undo_recipe_send", { p_send: sent.id });
+    setUndoing(false);
+    if (error) return setError(ptError(error));
+    sentTo.current.delete(sent.list);
+    setSent(null);
+    setMsg(undoMessage((data ?? []) as SendUndo[], recipe.title));
   }
 
   async function save(form: RecipeForm) {
@@ -206,6 +224,7 @@ export function RecipeView() {
         {msg && (
           <p role="status" className="flex items-center gap-3 rounded-2xl bg-lime p-3 text-sm text-foreground">
             <span className="flex-1">{msg}</span>
+            {sent && <button onClick={undoSend} disabled={undoing} className="min-h-11 font-medium underline">{undoing ? "Desfazendo…" : "Desfazer"}</button>}
             <Link href={msgList ? `/mercado?lista=${msgList}` : "/mercado"} className="font-medium underline">Ver lista</Link>
           </p>
         )}
@@ -268,15 +287,18 @@ export function RecipeView() {
                       {servings ? <span className="text-foreground/70">{formatBRL(cost.total / servings)} por porção</span> : null}
                     </p>
                     <p className="text-xs leading-relaxed text-foreground/70">
-                      Só a parte de cada embalagem que a receita usa, com o menor preço nas suas lojas. {cost.priced} de {cost.countable} {cost.countable === 1 ? "ingrediente tem" : "ingredientes têm"} preço.
+                      Só a parte de cada embalagem que a receita usa, com o menor preço nas suas lojas. Xícaras e colheres usam o peso médio do ingrediente. {cost.priced} de {cost.countable} {cost.countable === 1 ? "ingrediente tem" : "ingredientes têm"} preço.
                     </p>
                   </div>
                 )}
                 {lines.length === 0 ? (
                   <p className="text-sm text-muted">Sem ingredientes.</p>
                 ) : (
+                  bySection(lines).map((g) => (
+                  <section key={g.section ?? ""} aria-label={g.section ?? undefined}>
+                  {g.section && <p className="px-2 pt-1 text-sm font-medium text-muted">{g.section}</p>}
                   <ul className="space-y-1">
-                    {lines.map((l) => (
+                    {g.lines.map((l) => (
                       <li key={l.id}>
                         <label className="flex min-h-11 items-start gap-3 rounded-2xl px-2 py-2.5 hover:bg-surface-2">
                           <input
@@ -299,6 +321,8 @@ export function RecipeView() {
                       </li>
                     ))}
                   </ul>
+                  </section>
+                  ))
                 )}
                 {lines.length > 0 && <NutritionCard estimate={nutrition} servings={recipe.servings} />}
                 {lines.length > 0 && (

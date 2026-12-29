@@ -47,7 +47,7 @@ describe("custo da receita", () => {
       [
         { id: "1", item: "sal", scaled: 1, unit: "colher de chá" }, // item sem preço
         { id: "2", item: "farinha de trigo", scaled: 200, unit: "g" }, // sem produto
-        { id: "3", item: "arroz", scaled: 2, unit: "xícara" }, // sem conversão
+        { id: "3", item: "arroz", scaled: 2, unit: "copo" }, // sem conversão: o tamanho varia
         { id: "4", item: "pimenta", scaled: null, unit: null }, // a gosto
       ],
       catalog,

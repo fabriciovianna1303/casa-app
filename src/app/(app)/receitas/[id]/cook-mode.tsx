@@ -5,11 +5,13 @@ import { ChevronLeft, ChevronRight, ListChecks, MessageCircleQuestionMark, X } f
 import { useWakeLock } from "@/lib/use-wake-lock";
 import { clearCook, writeCook, type CookSession } from "@/lib/recipes/cook-session";
 import { formatAmount } from "@/lib/recipes/scale";
+import { bySection } from "@/lib/recipes/parts";
+import { itemKey } from "@/lib/recipes/shopping";
 import { stepIngredients } from "@/lib/recipes/step-ingredients";
 import { stepTimes, type KitchenTimer } from "@/lib/recipes/timers";
 import { RunningTimers, StepTimers } from "./kitchen-timers";
 
-export type CookIngredient = { id: string; item: string; text: string; scaled: number | null; grams: number | null };
+export type CookIngredient = { id: string; item: string; text: string; scaled: number | null; grams: number | null; section: string | null; used_in: number[] };
 
 function Amount({ i }: { i: CookIngredient }) {
   return <>{i.text}{i.grams != null && <span className="whitespace-nowrap text-muted"> ≈ {formatAmount(i.grams, "g")} g</span>}</>;
@@ -32,7 +34,12 @@ export function CookMode({ recipeId, title, steps, ingredients, servings, scaled
   const [timers, setTimers] = useState<KitchenTimer[]>(initial?.timers ?? []);
   const [showIng, setShowIng] = useState(false);
   const awake = useWakeLock(true);
-  const byStep = useMemo(() => stepIngredients(steps, ingredients.map((i) => i.item)), [steps, ingredients]);
+  const byStep = useMemo(() => stepIngredients(steps, ingredients.map((i) => i.item), ingredients.map((i) => i.used_in)), [steps, ingredients]);
+  // A parte só ajuda no passo quando o mesmo ingrediente está em outra linha
+  const twice = useMemo(() => {
+    const keys = ingredients.map((i) => itemKey(i.item));
+    return keys.map((k) => keys.indexOf(k) !== keys.lastIndexOf(k));
+  }, [ingredients]);
   const times = useMemo(() => steps.map(stepTimes), [steps]);
 
   useEffect(() => {
@@ -80,9 +87,14 @@ export function CookMode({ recipeId, title, steps, ingredients, servings, scaled
         <button className="btn-ghost size-11 px-0" onClick={leave} aria-label="Sair do modo cozinha"><X className="size-5" /></button>
       </div>
       {showIng ? (
-        <ul className="flex-1 space-y-2 overflow-y-auto px-6 py-4 text-xl">
-          {ingredients.map((i) => <li key={i.id}><Amount i={i} /></li>)}
-        </ul>
+        <div className="flex-1 space-y-5 overflow-y-auto px-6 py-4 text-xl">
+          {bySection(ingredients).map((g) => (
+            <section key={g.section ?? ""} aria-label={g.section ?? "Ingredientes"} className="space-y-2">
+              {g.section && <p className="text-sm font-medium text-muted">{g.section}</p>}
+              <ul className="space-y-2">{g.lines.map((i) => <li key={i.id}><Amount i={i} /></li>)}</ul>
+            </section>
+          ))}
+        </div>
       ) : (
         <div key={idx} className="flex flex-1 flex-col overflow-y-auto px-6 py-4">
           <div className="my-auto space-y-6">
@@ -94,6 +106,7 @@ export function CookMode({ recipeId, title, steps, ingredients, servings, scaled
                   {here.map(({ index, also, repeated }) => (
                     <li key={ingredients[index].id}>
                       <Amount i={ingredients[index]} />
+                      {twice[index] && ingredients[index].section && <span className="block text-sm text-muted">{ingredients[index].section}</span>}
                       {repeated && ingredients[index].scaled != null && <span className="block text-sm font-medium">Está mais de uma vez na lista: confira qual usar aqui.</span>}
                       {!repeated && also.length > 0 && ingredients[index].scaled != null && (
                         <span className="block text-sm text-muted">total da receita, usado também {also.length === 1 ? "no passo" : "nos passos"} {also.map((n) => n + 1).join(", ")}</span>

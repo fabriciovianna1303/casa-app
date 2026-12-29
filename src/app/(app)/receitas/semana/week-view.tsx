@@ -3,12 +3,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { ChevronLeft, ChevronRight, Plus, ShoppingCart, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Plus, ShoppingCart, Undo2, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { ptError } from "@/lib/errors";
 import { addDays, formatShortDay, todaySP } from "@/lib/dates";
 import { byMeal, mealLabel, weekDays, weekdayName, weekItems, weekStart, type WeekItem } from "@/lib/recipes/week";
 import { loadCatalog } from "@/lib/recipes/shop-items";
+import { undoMessage, type SendUndo } from "@/lib/recipes/parts";
 import { shopMessage, type ShopResult } from "@/lib/recipes/shopping";
 import type { Meal, MealPlan, RecipeIngredient } from "@/lib/types";
 import { useHousehold } from "@/components/household-provider";
@@ -22,7 +23,8 @@ export function WeekView() {
   return <WeekInner key={household.id} />;
 }
 
-type Loaded = { start: string; plans: MealPlan[] };
+/** `sends`: envio de cada refeição, para desfazer */
+type Loaded = { start: string; plans: MealPlan[]; sends: Map<string, string> };
 
 function WeekInner() {
   const { household } = useHousehold();
@@ -32,9 +34,10 @@ function WeekInner() {
   const [data, setData] = useState<Loaded | null>(null);
   const [recipes, setRecipes] = useState<PlanRecipe[] | null>(null);
   const [error, setError] = useState("");
-  const [done, setDone] = useState<{ text: string; list: string } | null>(null);
+  const [done, setDone] = useState<{ text: string; list: string | null } | null>(null);
+  const [undoing, setUndoing] = useState<string | null>(null);
   const [adding, setAdding] = useState<string | null>(null);
-  const [shopping, setShopping] = useState<{ items: WeekItem[]; meals: string[] } | null>(null);
+  const [shopping, setShopping] = useState<{ items: WeekItem[]; meals: MealPlan[] } | null>(null);
   const [busy, setBusy] = useState(false);
   // Respostas de uma semana que já saiu da tela são ignoradas
   const shown = useRef(start);
@@ -47,7 +50,11 @@ function WeekInner() {
     ]);
     if (shown.current !== from) return;
     if (p.error || r.error) return setError(ptError(p.error ?? r.error));
-    setData({ start: from, plans: (p.data ?? []) as MealPlan[] });
+    const plans = (p.data ?? []) as MealPlan[];
+    const listed = plans.filter((x) => x.listed_at).map((x) => x.id);
+    const s = listed.length ? await supabase.from("recipe_sends").select("id, meal_plan_id").in("meal_plan_id", listed) : null;
+    if (shown.current !== from) return;
+    setData({ start: from, plans, sends: new Map(((s?.data ?? []) as { id: string; meal_plan_id: string }[]).map((x) => [x.meal_plan_id, x.id])) });
     setRecipes((r.data ?? []) as PlanRecipe[]);
   }, [household.id]);
 
@@ -95,6 +102,19 @@ function WeekInner() {
     }
   }
 
+  async function undoSend(p: MealPlan, sendId: string) {
+    const title = byId.get(p.recipe_id)?.title ?? "Receita";
+    if (undoing || !confirm(`Tirar da lista o que veio de “${title}”? O que já foi marcado como comprado fica.`)) return;
+    setUndoing(p.id);
+    setError("");
+    setDone(null);
+    const { data: res, error } = await createClient().rpc("undo_recipe_send", { p_send: sendId });
+    setUndoing(null);
+    if (error) setError(ptError(error));
+    else setDone({ text: undoMessage((res ?? []) as SendUndo[], title), list: null });
+    load(start);
+  }
+
   async function prepare() {
     setBusy(true);
     setError("");
@@ -111,19 +131,27 @@ function WeekInner() {
       catalog.names,
     );
     if (!items.length) return setError("As receitas planejadas não têm ingredientes escritos.");
-    setShopping({ items, meals: pending.map((p) => p.id) });
+    setShopping({ items, meals: pending });
   }
 
   async function send(items: WeekItem[], listId: string, listName: string): Promise<string | null> {
     if (!shopping) return null;
     const catalog = await loadCatalog(household.id);
-    const { data: res, error } = await createClient().rpc("send_meal_plan_to_list", { p_list: listId, p_meals: shopping.meals, p_items: catalog.withSection(items) });
+    const { data: res, error } = await createClient().rpc("send_recipes_to_list", {
+      p_list: listId,
+      // O que é de cada refeição, para depois ver por receita e desfazer uma só
+      p_sends: shopping.meals.map((m, from) => ({
+        recipe: m.recipe_id,
+        meal: m.id,
+        items: catalog.withSection(items.flatMap((i) => i.parts.filter((x) => x.from === from).map((x) => ({ name: i.name, quantity: x.quantity, unit: x.quantity == null ? null : i.unit })))),
+      })),
+    });
     if (error) {
       load(start);
       return ptError(error);
     }
     setShopping(null);
-    setDone({ text: shopMessage((res ?? []) as ShopResult[], listName), list: listId });
+    setDone({ text: shopMessage((res as { items: ShopResult[] }).items, listName), list: listId });
     load(start);
     return null;
   }
@@ -137,7 +165,7 @@ function WeekInner() {
         {done && (
           <p role="status" className="flex items-center gap-3 rounded-2xl bg-lime p-3 text-sm">
             <span className="flex-1">{done.text}</span>
-            <Link href={`/mercado?lista=${done.list}`} className="font-medium underline">Ver lista</Link>
+            {done.list && <Link href={`/mercado?lista=${done.list}`} className="font-medium underline">Ver lista</Link>}
           </p>
         )}
         <div className="flex items-center gap-2">
@@ -179,6 +207,11 @@ function WeekInner() {
                             </div>
                             {/* Depois de ir para a lista, mudar as porções aqui não mudaria a compra */}
                             {p.servings != null && (p.listed_at ? <p className="text-sm text-muted">{p.servings} {p.servings === 1 ? "porção" : "porções"}</p> : <div className="mt-1 inline-block"><Portions value={p.servings} onChange={(n) => setServings(p, n)} /></div>)}
+                            {data?.sends.has(p.id) && (
+                              <button className="btn-ghost -ml-3 min-h-11 px-3 text-sm" disabled={!!undoing} onClick={() => undoSend(p, data.sends.get(p.id)!)} aria-label={`Desfazer envio de ${byId.get(p.recipe_id)?.title ?? "receita"} de ${name}`}>
+                                <Undo2 className="size-4" aria-hidden /> {undoing === p.id ? "Desfazendo…" : "Desfazer envio"}
+                              </button>
+                            )}
                           </li>
                         ))}
                       </ul>
