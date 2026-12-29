@@ -36,7 +36,8 @@ export function SwipeRow({ label, open, onOpenChange, onDelete, children }: {
 
   return (
     <div className="relative overflow-hidden">
-      <div className={`absolute inset-0 rounded-2xl bg-danger ${shown ? "" : "invisible"}`}>
+      {/* Só a largura descoberta: atrás da linha inteira, o vermelho vazava um fio na borda */}
+      <div style={{ width: Math.max(OPEN, -shown) }} className={`absolute inset-y-0 right-0 rounded-r-2xl bg-danger ${shown ? "" : "invisible"}`}>
         <button type="button" onClick={onDelete} aria-label={label} style={{ width: OPEN }} className="absolute inset-y-0 right-0 flex items-center justify-center gap-1.5 text-sm font-medium text-surface">
           <Trash2 className="size-4" aria-hidden /> Excluir
         </button>
