@@ -9,14 +9,17 @@ import { formatBRL, formatQty } from "@/lib/format";
 import { guessSection, parseQuickAdd, sectionTone } from "@/lib/grocery";
 import { filterCatalog, startQty, stepQty } from "@/lib/catalog";
 import { compareWithPaid, formatPct, productLabel } from "@/lib/prices";
+import { effectivePack, soldByKg, soldByUnit } from "../../../../supabase/functions/_shared/prices/match";
+import { hasBrand } from "../../../../supabase/functions/_shared/prices/lineup";
 import { cartLines, splitCart, storeReference, storeTotals, type CartSplit, type StoreReference, type StoreTotal } from "@/lib/store-cart";
 import { readScreen, writeScreen } from "@/lib/screen-cache";
-import type { GroceryItem, GroceryList, GrocerySection } from "@/lib/types";
+import type { GroceryItem, GroceryList, GrocerySection, StoreProduct } from "@/lib/types";
 import { useHousehold } from "@/components/household-provider";
 import { Sheet } from "@/components/sheet";
 import { NewList } from "./lists-bar";
 import type { ListCounts } from "./use-lists";
 import { PricePanel } from "./price-panel";
+import { ScrollRow } from "./scroll-row";
 import { usePrices, type ItemPrices } from "./use-prices";
 
 type Line = { quantity: number | null; unit: string | null; store_id?: string | null };
@@ -169,7 +172,8 @@ export function ProductsView({ api, targetId, onTarget, onOpenList }: { api: Lis
   const allLines = useMemo(() => cartLines(items.map((i) => ({ ...i, ...startQty(i) })), (id) => prices.get(id)?.products ?? []), [items, prices]);
   const refStores = useMemo(() => storeTotals(allLines), [allLines]);
   const ref = refStores.some((s) => s.storeId === wantedRef) ? wantedRef : null;
-  const refs = useMemo(() => (ref ? new Map(allLines.map((l) => [l.id, storeReference(l, ref)])) : null), [allLines, ref]);
+  const low = useMemo(() => new Map(allLines.map((l) => [l.id, storeReference(l, null)])), [allLines]);
+  const refs = useMemo(() => (ref ? new Map(allLines.map((l) => [l.id, storeReference(l, ref)])) : low), [allLines, ref, low]);
 
   // Carga + tempo real (outro celular mexendo na mesma lista ou no catálogo)
   useEffect(() => {
@@ -355,13 +359,13 @@ export function ProductsView({ api, targetId, onTarget, onOpenList }: { api: Lis
     return {
       todos: () => true,
       sempre: often,
-      queda: (i: GroceryItem) => comparisonOf(prices.get(i.id), refs?.get(i.id))?.direction === "down",
-      melhor: (i: GroceryItem) => !!refs?.get(i.id)?.isLowest,
-      outro: (i: GroceryItem) => !!refs?.get(i.id)?.cheaper,
-      sem: (i: GroceryItem) => (refs ? !refs.get(i.id)?.offer : !prices.get(i.id)?.best),
+      queda: (i: GroceryItem) => comparisonOf(i, prices.get(i.id), refs.get(i.id), !!ref)?.direction === "down",
+      melhor: (i: GroceryItem) => !!refs.get(i.id)?.isLowest,
+      outro: (i: GroceryItem) => !!refs.get(i.id)?.cheaper,
+      sem: (i: GroceryItem) => (ref ? !refs.get(i.id)?.offer : !prices.get(i.id)?.best),
       fora: (i: GroceryItem) => !lines.has(i.id),
     } satisfies Record<Filter, (i: GroceryItem) => boolean>;
-  }, [prices, lines, refs]);
+  }, [prices, lines, refs, ref]);
   const filters = filtersFor(ref ? storeName(ref) : null);
   const found = useMemo(() => filterCatalog(items, query, sectionId), [items, query, sectionId]);
   const counts = useMemo(() => Object.fromEntries((Object.keys(matches) as Filter[]).map((id) => [id, found.filter(matches[id]).length])) as Record<Filter, number>, [found, matches]);
@@ -457,29 +461,29 @@ export function ProductsView({ api, targetId, onTarget, onOpenList }: { api: Lis
         {refStores.length > 1 && (
           <div className="space-y-2">
             <p className="text-sm text-muted" id="ref-label">Preço de referência</p>
-            <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:flex-wrap md:px-0" role="group" aria-labelledby="ref-label" data-testid="price-reference">
+            <ScrollRow aria-labelledby="ref-label" data-testid="price-reference">
               {[{ id: null as string | null, label: "Menor preço", n: null as number | null }, ...refStores.map((s) => ({ id: s.storeId as string | null, label: storeName(s.storeId), n: s.covered as number | null }))].map((o) => (
                 <button key={o.id ?? "menor"} type="button" onClick={() => chooseRef(o.id)} aria-pressed={ref === o.id} className={`chip min-h-11 shrink-0 ${ref === o.id ? "border-transparent bg-accent text-accent-fg" : "bg-surface"}`}>
                   {o.label} {o.n != null && <span className="text-xs opacity-70 tabular-nums" aria-label={`${plural(o.n)} com preço`}>{o.n}</span>}
                 </button>
               ))}
-            </div>
+            </ScrollRow>
           </div>
         )}
 
-        <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:flex-wrap md:px-0" role="group" aria-label="Mostrar">
-          {filters.filter((f) => f.id === "todos" || f.id === filter || counts[f.id] > 0).map((f) => (
-            <button key={f.id} type="button" onClick={() => setFilter(f.id)} aria-pressed={filter === f.id} className={`chip min-h-11 shrink-0 ${filter === f.id ? "border-transparent bg-foreground text-background" : ""}`} data-testid={`filter-${f.id}`}>
-              {f.label} <span className="text-xs opacity-70 tabular-nums">{counts[f.id]}</span>
-            </button>
-          ))}
+        <ScrollRow aria-label="Mostrar">
           {sections.length > 0 && (
             <select className="chip min-h-11 shrink-0 bg-transparent" value={sectionId ?? ""} onChange={(e) => setSectionId(e.target.value || null)} aria-label="Filtrar por setor">
               <option value="">Todos os setores</option>
               {sections.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
             </select>
           )}
-        </div>
+          {filters.filter((f) => f.id === "todos" || f.id === filter || counts[f.id] > 0).map((f) => (
+            <button key={f.id} type="button" onClick={() => setFilter(f.id)} aria-pressed={filter === f.id} className={`chip min-h-11 shrink-0 ${filter === f.id ? "border-transparent bg-foreground text-background" : ""}`} data-testid={`filter-${f.id}`}>
+              {f.label} <span className="text-xs opacity-70 tabular-nums">{counts[f.id]}</span>
+            </button>
+          ))}
+        </ScrollRow>
 
         {error && (
           <p role="alert" className="rounded-2xl bg-peach px-4 py-3 text-sm">
@@ -517,7 +521,7 @@ export function ProductsView({ api, targetId, onTarget, onOpenList }: { api: Lis
               </h2>
               <ul className="divide-y divide-foreground/5">
                 {rows.map((item) => (
-                  <ProductRow key={item.id} item={item} line={lines.get(item.id)} info={prices.get(item.id)} reference={ref ? { storeId: ref, at: refs?.get(item.id) } : null} storeName={storeName} tone={sectionTone(section?.position).fill} onStep={(dir) => setQty(item, dir)} onOpen={() => setOpen(item)} />
+                  <ProductRow key={item.id} item={item} line={lines.get(item.id)} info={prices.get(item.id)} reference={ref} at={refs.get(item.id)} low={low.get(item.id)} storeName={storeName} tone={sectionTone(section?.position).fill} onStep={(dir) => setQty(item, dir)} onOpen={() => setOpen(item)} />
                 ))}
               </ul>
             </section>
@@ -565,20 +569,24 @@ export function ProductsView({ api, targetId, onTarget, onOpenList }: { api: Lis
 const plural = (n: number) => `${n} ${n === 1 ? "produto" : "produtos"}`;
 const lastPaid = (i: ItemPrices | undefined) => (i?.paid ? { price_paid: i.paid.price, purchased_at: i.paid.at, store_name: i.paid.store, quantity: null, unit: null, pack_qty: i.paid.pack?.qty ?? null, pack_unit: i.paid.pack?.unit ?? null } : null);
 
-type Reference = { storeId: string; at: StoreReference | undefined };
-
-/** Última compra contra o preço mostrado: o do mercado de referência, ou o menor. */
-const comparisonOf = (info: ItemPrices | undefined, at: StoreReference | undefined) => (at ? compareWithPaid(at.offer?.product ?? null, info?.paid ?? null) : (info?.comparison ?? null));
+/** Última compra contra o preço mostrado; preço do quilo se compara com o que se pagou por quilo. */
+function comparisonOf(item: GroceryItem, info: ItemPrices | undefined, at: StoreReference | undefined, chosen: boolean) {
+  const p = at?.offer?.product;
+  if (!p) return chosen ? null : (info?.comparison ?? null);
+  const pack = soldByKg(p.name) ? effectivePack(p, item.name).pack : null;
+  return compareWithPaid(pack ? { ...p, pack_qty: pack.qty, pack_unit: pack.unit } : p, info?.paid ?? null);
+}
+const priceText = (p: StoreProduct) => `${formatBRL(Number(p.last_price))}${soldByKg(p.name) ? "/kg" : soldByUnit(p.name) ? "/un" : ""}`;
 
 /** Um produto: foto, o que é, o preço (menor ou do mercado de referência) e como isso se compara com a última compra. */
-function ProductRow({ item, line, info, reference, storeName, tone, onStep, onOpen }: { item: GroceryItem; line: Line | undefined; info: ItemPrices | undefined; reference: Reference | null; storeName: (id: string) => string; tone: string; onStep: (dir: 1 | -1) => void; onOpen: () => void }) {
-  const best = info?.best;
-  const at = reference?.at;
+function ProductRow({ item, line, info, reference, at, low, storeName, tone, onStep, onOpen }: { item: GroceryItem; line: Line | undefined; info: ItemPrices | undefined; reference: string | null; at: StoreReference | undefined; low: StoreReference | undefined; storeName: (id: string) => string; tone: string; onStep: (dir: 1 | -1) => void; onOpen: () => void }) {
   // Sem preço no mercado de referência, a foto e o nome vêm do menor preço
-  const shown = at?.offer?.product ?? best;
-  const cmp = comparisonOf(info, at);
+  const lowest = low?.offer?.product ?? info?.best;
+  const shown = at?.offer?.product ?? lowest;
+  const cmp = comparisonOf(item, info, at, !!reference);
   const detail = (shown ? productLabel(shown) : "") || [item.preferred_brand, item.variety].filter(Boolean).join(" · ");
-  const others = new Set(info?.products.filter((p) => p.last_price != null && p.last_available !== false).map((p) => p.store_id)).size;
+  const usual = item.preferred_brand || info?.paid?.brand;
+  const differs = !!shown?.brand && !!usual && !hasBrand(shown, { product: item.name, brand: usual });
   return (
     <li className={`flex min-h-18 items-center gap-3 px-4 py-2.5 ${line ? "bg-surface-2" : ""}`} data-testid="product-row">
       <button type="button" onClick={onOpen} className="flex min-w-0 flex-1 items-center gap-3 text-left" aria-label={`Ver preços de ${item.name}`}>
@@ -592,26 +600,21 @@ function ProductRow({ item, line, info, reference, storeName, tone, onStep, onOp
         </span>
         <span className="min-w-0 flex-1">
           <span className="block font-medium break-words">{item.name}</span>
-          {detail && <span className="block text-xs break-words text-muted">{detail}</span>}
-          {reference && best?.last_price != null ? (
-            at?.offer ? (
-              <span className="block text-xs">
-                <span className="font-medium tabular-nums">{formatBRL(Number(at.offer.product.last_price))}</span>
-                <span className="text-muted"> no {storeName(reference.storeId)}
-                  {at.isLowest && `, o menor de ${at.compared} mercados`}
-                  {at.cheaper && ` · ${formatPct(at.cheaper.pct)} mais barato no ${storeName(at.cheaper.storeId)}`}
-                </span>
-              </span>
-            ) : (
-              <span className="block text-xs text-muted">Sem preço no {storeName(reference.storeId)} · {formatBRL(Number(best.last_price))} no {storeName(best.store_id)}</span>
-            )
-          ) : best?.last_price != null ? (
-            <span className="block text-xs">
-              <span className="font-medium tabular-nums">{formatBRL(Number(best.last_price))}</span>
-              <span className="text-muted"> no {storeName(best.store_id)}{others > 1 ? `, o menor de ${others} mercados` : ""}</span>
-            </span>
-          ) : (
+          {detail && <span className="block text-xs break-words text-muted">{detail}{differs && <span className="text-up"> · outra marca, não {usual}</span>}</span>}
+          {!lowest ? (
             <span className="block text-xs text-muted">{info?.paid ? `Último pago: ${formatBRL(info.paid.price)}` : "Sem preço ainda"}</span>
+          ) : reference && !at?.offer ? (
+            <span className="block text-xs text-muted">Sem preço no {storeName(reference)} · {priceText(lowest)} no {storeName(lowest.store_id)}</span>
+          ) : (
+            <span className="block text-xs">
+              <span className="font-medium tabular-nums">{priceText(shown!)}</span>
+              <span className="text-muted">
+                {` no ${storeName(shown!.store_id)}`}
+                {at?.isLowest && `, o menor de ${at.compared} mercados`}
+                {at?.cheaper && ` · ${formatPct(at.cheaper.pct)} mais barato no ${storeName(at.cheaper.storeId)}`}
+              </span>
+              {at?.cheaper?.otherBrand && <span className="text-up"> (outra marca: {at.cheaper.otherBrand})</span>}
+            </span>
           )}
           {cmp && cmp.direction !== "same" && (
             <span className={`flex items-center gap-1 text-xs ${cmp.direction === "down" ? "text-down" : "text-up"}`}>

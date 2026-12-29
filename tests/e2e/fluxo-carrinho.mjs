@@ -208,7 +208,33 @@ try {
   must(links() === 0, "“Sim” não desvinculou o produto");
   log("desvincular pergunta antes: Não e Esc mantêm, Sim desvincula");
 
-  // 9. Computador
+  // 9. Casos reais: a granel, por unidade e outra marca
+  const addReal = (id, name, s, quantity, unit, offers) => {
+    tables.grocery_items.push({ ...tables.grocery_items[0], id, name, section_id: `s${s}`, quantity, unit, is_staple: false });
+    for (const [store_id, product, brand, price, g] of offers) tables.store_products.push({ ...tables.store_products[0], id: `${id}-${store_id}`, item_id: id, store_id, external_id: id, name: product, brand, pack_qty: g, pack_unit: g ? "g" : null, last_price: price });
+  };
+  addReal("alho", "Alho", 0, 200, "g", [["atacadao", "Alho a granel Quilo", null, 19.9, null], ["tauste", "Alho Selecionado Roxito Pacote 200g", "Roxito", 11.98, 200], ["tenda", "Alho Select 200g", "Select", 9.39, 200]]);
+  addReal("laranja", "Laranja", 0, 1, "kg", [["tenda", "Laranja Pera Unidade", null, 1, null], ["tauste", "Laranja 1000g", null, 2.95, 1000], ["confianca", "Laranja Pera 1kg", null, 4.98, 1000]]);
+  addReal("ketchup", "Ketchup", 4, null, null, [["atacadao", "Ketchup Bonare Tradicional 360g", "Bonare", 4.79, 360], ["tauste", "Ketchup Hellmann's Tradicional Frasco 380g", "Hellmann'S", 12.75, 380], ["tenda", "Ketchup Hellmann's Tradicional 380 g", "Hellmann's", 10.59, 380]]);
+  tables.purchases.push({ ...tables.purchases[0], id: "ck", item_id: "ketchup", item_name: "Ketchup", price_paid: 11.9, brand: "Hellmann's" });
+  await p.goto(`${BASE}/mercado`);
+  await refBar.getByRole("button", { name: "Menor preço" }).click();
+  await row("Alho").getByText(/R\$\s19,90\/kg no Atacadão, o menor de 3 mercados/).waitFor();
+  await row("Laranja").getByText(/R\$\s2,95 no Tauste, o menor de 3 mercados/).waitFor();
+  await row("Ketchup").getByText("outra marca, não Hellmann's").waitFor();
+  await row("Ketchup").evaluate((e) => e.scrollIntoView({ block: "center" }));
+  await p.waitForTimeout(300);
+  await p.screenshot({ path: `${OUT}/carrinho-14-menor-preco.png` });
+  await refBar.getByRole("button", { name: /^Tauste/ }).click();
+  await row("Ketchup").getByText("(outra marca: Bonare)").waitFor();
+  must((await row("Alho").getByText("outra marca").count()) === 0, "hortifrúti não deve avisar marca");
+  await row("Ketchup").evaluate((e) => e.scrollIntoView({ block: "center" }));
+  await p.waitForTimeout(300);
+  await p.screenshot({ path: `${OUT}/carrinho-15-outra-marca.png` });
+  await fits("outra marca");
+  log("menor preço na mesma quantidade; outra marca avisada, menos em hortifrúti");
+
+  // 10. Computador
   const d = (page = await ctx.browser().newPage({ storageState: await ctx.storageState(), viewport: { width: 1280, height: 860 }, colorScheme: "dark", locale: "pt-BR" }));
   d.on("pageerror", (e) => errors.push(e.message));
   await d.goto(`${BASE}/mercado`);
@@ -218,6 +244,12 @@ try {
   await d.waitForTimeout(500);
   await d.screenshot({ path: `${OUT}/carrinho-8-desktop-inicio.png` });
   must(await d.getByTestId("price-reference").isVisible(), "referência deveria aparecer no computador");
+  const nav = d.getByRole("group", { name: "Mostrar" });
+  must((await nav.boundingBox()).height < 60 && (await d.getByTestId("price-reference").boundingBox()).height < 60, "os botões deveriam ficar em uma linha");
+  must(await nav.evaluate((e) => e.scrollWidth > e.clientWidth), "o teste precisa de filtros além da largura");
+  await nav.locator("xpath=..").locator("button[tabindex='-1']").last().click();
+  await d.waitForTimeout(700);
+  must(await nav.evaluate((e) => e.scrollLeft > 50), "a seta não moveu os filtros");
   await d.goto(`${BASE}/mercado/precos?lista=${list.id}`);
   await d.getByTestId("price-row").first().waitFor();
   await d.waitForTimeout(500);
