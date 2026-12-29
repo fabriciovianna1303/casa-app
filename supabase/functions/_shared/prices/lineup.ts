@@ -3,7 +3,7 @@
 // Entre opções equivalentes, a mais barata. Código puro.
 import { fits, isFresh, matcher, MAX_SIZE_RATIO, soldByKg, type Described, type Difference, type Match } from "./match.ts";
 import { words } from "./pick.ts";
-import { compatiblePack, packText, plain, type Pack } from "./units.ts";
+import { compatiblePack, isPortions, packText, plain, type Pack } from "./units.ts";
 
 export type Option = Described & {
   price: number | null;
@@ -71,6 +71,7 @@ export function lineUp<T extends Option>(byStore: Map<string, T[]>, want: Want):
   const hasUsual = (o: T) => !usual || soldByKg(o.name) || nearSize(usual, packOf(o));
   /** O quanto o produto é a referência da casa: a marca pesa mais que o tipo, e o tipo mais que o tamanho. */
   const wishes = (o: T) => (hasBrand(o, want) ? 4 : 0) + (hasVariety(o) ? 2 : 0) + (hasSize(packOf(o)) && hasUsual(o) ? 1 : 0);
+  const wantsPortions = /\b(saches?|sachets?|sticks?|envelopes?)\b/.test(plain(`${want.product} ${want.variety ?? ""}`));
   const pools = new Map<string, T[]>();
   for (const [store, options] of byStore) {
     const live = options.filter((o) => o.available && o.price != null && o.price > 0);
@@ -80,6 +81,8 @@ export function lineUp<T extends Option>(byStore: Map<string, T[]>, want: Want):
       ? pinned
       : live.filter((o) => {
           if (!fits(o.name, want.product, want.variety)) return false;
+          // Caixa de sachês não entra no lugar do pacote, nem quando é a única da loja; só se o item pedir
+          if (!wantsPortions && isPortions(o.name)) return false;
           if (accepted.length && ![want.brand ?? "", ...accepted].some((b) => b.trim() && isBrand(o, b.trim()))) return false;
           return !want.size || isFresh(want.product) || soldByKg(o.name) || nearSize(want.size, packOf(o));
         });

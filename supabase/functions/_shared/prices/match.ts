@@ -96,6 +96,7 @@ const OTHER_PRODUCT: [RegExp, RegExp][] = [
   [/^pepino\b/, /\b(conserva|picles)\b/],
   [/^pimenta\b/, /\b(pimentao)\b/],
   [/^arroz\b/, /\b(parboilizado|integral|arboreo|carnaroli|japones|momiji|sushi|basmati|jasmine?|negro|vermelho|selvagem)\b/],
+  [/^sal\b/, /\b(light|hipossodico|gross[ao]|parrilla|churrasco|himalaia|rosa|negro|defumado|temperado|flor|frutas?|amargo|banho|pets?)\b/],
   [/^leite\b/, /\b(condensado|po|coco|fermentado|creme|rosas|soja|amendoas?|castanhas?|hidratante|magnesia)\b/],
   [/^(shampoo|condicionador)\b/, /\b(infantil|kids|baby|bebe|pet|caes|cachorros?|gatos?|cavalo|seco)\b/],
   [/^creme\b(?!.*\bdental\b)/, /\b(dental|barbear)\b/],

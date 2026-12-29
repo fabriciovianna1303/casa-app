@@ -45,6 +45,23 @@ export function parsePack(name: string): Pack | null {
   return null;
 }
 
+const DOSE = new RegExp(String.raw`${N}\s*(g|gr|ml)\b`);
+const MANY = /(\d{1,3}(?:\.\d{3})+|\d+)\s*(?:x\s*\d|(?:unidades|unid|un|saches|sachets|sache|sachet|envelopes|sticks)\b)/;
+/** Produtos que já são vendidos em porções: nelas, a porção é o normal. */
+const ALWAYS_PORTIONED = /\b(chas?|infusao|capsulas?|balas?|chicletes?|gomas?|pastilhas?|drops)\b/;
+
+/**
+ * Caixa de porções individuais, como "Sal 1000x0,8g": outro produto que o pacote de mesmo peso.
+ * A palavra "sachê" sozinha não diz isso: champignon e refil de amaciante vêm em um sachê só.
+ */
+export function isPortions(name: string): boolean {
+  const s = plain(name);
+  if (ALWAYS_PORTIONED.test(s)) return false;
+  const dose = s.match(DOSE);
+  const many = s.match(MANY);
+  return !!dose && !!many && num(dose[1]) <= 20 && num(many[1]) >= 20;
+}
+
 function toBase(n: number, u: string): Pack | null {
   if (!Number.isFinite(n) || n <= 0) return null;
   if (u === "kg") return { qty: round(n * 1000), unit: "g" };
