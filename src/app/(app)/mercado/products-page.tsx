@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { Check, Minus, Plus, RefreshCw, Search, ShoppingCart } from "lucide-react";
+import { Check, Info, Plus, RefreshCw, Search, ShoppingCart } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { ptError } from "@/lib/errors";
-import { formatBRL, formatQty } from "@/lib/format";
+import { formatBRL } from "@/lib/format";
 import { filterCatalog, startQty, stepQty } from "@/lib/catalog";
 import { STATUS_TEXT, statusOf, type Status } from "@/lib/market-pages";
 import { checkedText } from "@/lib/prices";
@@ -13,9 +13,11 @@ import type { StoreOffer } from "@/lib/store-cart";
 import type { GroceryItem, GrocerySection } from "@/lib/types";
 import { useHousehold } from "@/components/household-provider";
 import { Sheet } from "@/components/sheet";
+import { Stepper } from "@/components/stepper";
 import { useToast } from "@/components/toast";
-import { count, describe, Photo, Pills, STATUS_BORDER } from "./market-ui";
+import { count, describe, Photo, Pills, qtyText, STATUS_BORDER } from "./market-ui";
 import { PricePanel } from "./price-panel";
+import { ProductDetail, type Shown } from "./product-detail";
 import { ProductForm, type Qty } from "./product-form";
 import type { useLists } from "./use-lists";
 import type { Market } from "./use-market";
@@ -42,6 +44,7 @@ export function ProductsPage({ market, lists, form, setForm, onOpenLists }: { ma
   const [cartOpen, setCartOpen] = useState(false);
   const [created, setCreated] = useState("");
   const [panel, setPanel] = useState<GroceryItem | null>(null);
+  const [detail, setDetail] = useState<Shown | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [syncError, setSyncError] = useState(false);
   const round = useRef(0);
@@ -63,6 +66,7 @@ export function ProductsPage({ market, lists, form, setForm, onOpenLists }: { ma
     writeScreen(cartKey, [...next]);
     setCreated("");
   }
+  /** Do zero, entra a quantidade de sempre do produto. */
   function step(item: GroceryItem, dir: 1 | -1) {
     const cur = cart.get(item.id);
     const next = new Map(cart);
@@ -149,11 +153,12 @@ export function ProductsPage({ market, lists, form, setForm, onOpenLists }: { ma
     if (yes) toast({ text: "Agora conta como disponível.", action: { label: "Desfazer", run: () => accept(offer, false) } });
   }
 
-  function onSaved(row: GroceryItem, toCart: Qty | null, search: boolean) {
+  function onSaved(row: GroceryItem, toCart: Qty | null | "tirar", search: boolean) {
     setItems((prev) => (prev.some((x) => x.id === row.id) ? prev.map((x) => (x.id === row.id ? row : x)) : [...prev, row].sort((a, b) => a.name.localeCompare(b.name, "pt-BR"))));
-    if (toCart) saveCart(new Map(cart).set(row.id, toCart));
+    if (toCart === "tirar") saveCart(new Map([...cart].filter(([id]) => id !== row.id)));
+    else if (toCart) saveCart(new Map(cart).set(row.id, toCart));
     setForm(null);
-    toast(toCart ? `${row.name} está no carrinho.` : `${row.name} salvo.`);
+    toast(toCart === "tirar" ? `${row.name} saiu do carrinho.` : toCart ? `${row.name} está no carrinho.` : `${row.name} salvo.`);
     // Procura o produto nos mercados por trás; o preço aparece quando chegar
     if (search && row.auto_price !== false)
       createClient().functions.invoke("precos", { body: { action: "auto", householdId: household.id, itemId: row.id, force: true } }).then(() => reloadPrices());
@@ -255,7 +260,7 @@ export function ProductsPage({ market, lists, form, setForm, onOpenLists }: { ma
               <h2 className="card-title">{g.section?.name ?? "Sem departamento"}</h2>
               <ul className="grid grid-cols-1 gap-2.5 xl:grid-cols-2">
                 {g.items.map((item) => (
-                  <ProductCard key={item.id} item={item} qty={cart.get(item.id)} priced={!!storeId} offer={offers.get(item.id)} info={byItem.get(item.id)} onAdd={() => step(item, 1)} onOpen={() => setForm({ item })} onAccept={accept} onSearch={() => setPanel(item)} />
+                  <ProductCard key={item.id} item={item} qty={cart.get(item.id)} priced={!!storeId} offer={offers.get(item.id)} info={byItem.get(item.id)} onStep={(dir) => step(item, dir)} onOpen={() => setForm({ item })} onAccept={accept} onSearch={() => setPanel(item)} onSeen={(o) => setDetail({ item, product: o.product })} />
                 ))}
               </ul>
             </section>
@@ -287,13 +292,15 @@ export function ProductsPage({ market, lists, form, setForm, onOpenLists }: { ma
             item={form.item}
             sections={sections}
             sectionId={sectionId || null}
-            qty={(form.item && (cart.get(form.item.id) ?? startQty(form.item))) || { quantity: 1, unit: null }}
+            inCart={(form.item && cart.get(form.item.id)) || null}
+            start={form.item ? startQty(form.item) : { quantity: 1, unit: null }}
             byWeight={form.item ? (byItem.get(form.item.id)?.products ?? []).map((p) => p.name) : []}
             onSaved={onSaved}
             onPrices={form.item ? () => { setPanel(form.item); setForm(null); } : null}
           />
         )}
       </Sheet>
+      <ProductDetail shown={detail} storeName={storeName} onClose={() => setDetail(null)} />
       <Sheet open={!!panel} title={panel?.name ?? "Preços"} onClose={() => { setPanel(null); market.reload(); reloadPrices(); }}>
         {panel && <PricePanel item={panel} last={lastPaid(byItem.get(panel.id))} />}
       </Sheet>
@@ -304,28 +311,33 @@ export function ProductsPage({ market, lists, form, setForm, onOpenLists }: { ma
 export const lastPaid = (i: ItemPrices | undefined) =>
   i?.paid ? { price_paid: i.paid.price, purchased_at: i.paid.at, store_name: i.paid.store, quantity: null, unit: null, pack_qty: i.paid.pack?.qty ?? null, pack_unit: i.paid.pack?.unit ?? null } : null;
 
-function ProductCard({ item, qty, priced, offer, info, onAdd, onOpen, onAccept, onSearch }: { item: GroceryItem; qty: Qty | undefined; priced: boolean; offer: StoreOffer | undefined; info: ItemPrices | undefined; onAdd: () => void; onOpen: () => void; onAccept: (o: StoreOffer) => void; onSearch: () => void }) {
+function ProductCard({ item, qty, priced, offer, info, onStep, onOpen, onAccept, onSearch, onSeen }: { item: GroceryItem; qty: Qty | undefined; priced: boolean; offer: StoreOffer | undefined; info: ItemPrices | undefined; onStep: (dir: 1 | -1) => void; onOpen: () => void; onAccept: (o: StoreOffer) => void; onSearch: () => void; onSeen: (o: StoreOffer) => void }) {
   const status = statusOf(offer);
   const photo = offer?.product.image_url ?? info?.best?.image_url ?? info?.products.find((p) => p.image_url)?.image_url;
-  const amount = qty ? formatQty(qty.quantity, qty.unit) : "";
   const details = describe(item);
   return (
     <li className={`space-y-2.5 rounded-[22px] border-2 bg-surface p-2.5 ${priced ? STATUS_BORDER[status] : "border-transparent"} ${priced && status === "out" ? "text-muted" : ""}`} data-testid="product-row" data-status={priced ? status : undefined}>
-      <div className="flex items-center gap-2.5">
-        <button type="button" onClick={onAdd} className={`flex size-11 shrink-0 items-center justify-center rounded-full text-sm leading-none font-semibold ${qty ? "bg-accent text-accent-fg" : "bg-lime text-foreground"}`} aria-label={qty ? `${item.name}, ${amount} no carrinho, pôr mais` : `Pôr ${item.name} no carrinho`}>
-          {qty ? <span className="max-w-10 text-center text-xs tabular-nums">{amount}</span> : <Plus className="size-5" aria-hidden />}
-        </button>
-        <Photo url={photo} name={item.name} faded={priced && status === "out"} />
-        <button type="button" onClick={onOpen} className="flex min-h-13 min-w-0 flex-1 flex-col justify-center text-left" aria-label={`Detalhes de ${item.name}`}>
-          <span className="block max-w-full font-medium break-words">{item.name}</span>
-          {details && <span className="block max-w-full text-sm break-words text-muted">{details}</span>}
-        </button>
-        {priced && (
-          <span className="shrink-0 text-right">
-            {offer && <span className="block font-medium tabular-nums">{formatBRL(Number(offer.product.last_price))}</span>}
-            <span className="block text-[13px] font-medium">{STATUS_TEXT[status]}</span>
-          </span>
-        )}
+      <div className="flex flex-wrap items-center gap-2.5">
+        <div className={`flex min-w-0 items-center gap-2.5 ${priced ? "flex-[1_1_250px]" : "flex-[1_1_9rem]"}`}>
+          <Photo url={photo} name={item.name} faded={priced && status === "out"} />
+          <button type="button" onClick={onOpen} className="flex min-h-13 min-w-0 flex-1 flex-col justify-center text-left" aria-label={`Detalhes de ${item.name}`}>
+            <span className="block max-w-full font-medium break-words">{item.name}</span>
+            {details && <span className="block max-w-full text-sm break-words text-muted">{details}</span>}
+          </button>
+        </div>
+        <div className={`flex items-center justify-between gap-2.5 ${priced ? "flex-[1_1_250px]" : "ml-auto"}`}>
+          {priced && !offer && <span className="text-[13px] font-medium">{STATUS_TEXT[status]}</span>}
+          {priced && offer && (
+            <button type="button" onClick={() => onSeen(offer)} className="flex min-h-11 items-center gap-1.5 text-left" aria-label={`Ver ${item.name} como o mercado anuncia`}>
+              <span>
+                <span className="block text-xl leading-tight font-medium tabular-nums">{formatBRL(Number(offer.product.last_price))}</span>
+                <span className="block text-[13px] font-medium">{STATUS_TEXT[status]}</span>
+              </span>
+              <Info className="size-4.5" aria-hidden />
+            </button>
+          )}
+          <Stepper name={item.name} value={qty?.quantity ?? 0} text={qty && qtyText(qty.quantity, qty.unit)} add={`Pôr ${item.name} no carrinho`} onStep={onStep} />
+        </div>
       </div>
       {priced && status === "similar" && offer && (
         <div className="space-y-2 border-t border-border pt-2.5">
@@ -368,7 +380,7 @@ function CartPanel({ items, lists, total, created, onStep, onSave, onOpenLists }
           <button type="button" onClick={onOpenLists} className="min-h-11 font-medium underline" data-testid="open-lists">Abrir em Listas</button>
         </div>
       )}
-      {!items.length && !created && <p className="text-sm text-muted">Toque no + de um produto para ele entrar aqui.</p>}
+      {!items.length && !created && <p className="text-sm text-muted">Toque em ADD em um produto para ele entrar aqui.</p>}
       {items.length > 0 && (
         <>
           <ul aria-label="Produtos no carrinho">
@@ -378,9 +390,7 @@ function CartPanel({ items, lists, total, created, onStep, onSave, onOpenLists }
                   <span className="block font-medium break-words">{i.name}</span>
                   <span className="block text-sm break-words text-muted">{describe(i)}</span>
                 </span>
-                <button type="button" className="btn-icon bg-surface-2" aria-label={`Tirar um de ${i.name}`} onClick={() => onStep(i, -1)}><Minus className="size-4" aria-hidden /></button>
-                <span className="min-w-6 text-center text-sm font-medium tabular-nums">{formatQty(i.quantity, i.unit)}</span>
-                <button type="button" className="btn-icon bg-surface-2" aria-label={`Mais um de ${i.name}`} onClick={() => onStep(i, 1)}><Plus className="size-4" aria-hidden /></button>
+                <Stepper name={i.name} value={i.quantity ?? 1} text={qtyText(i.quantity ?? 1, i.unit)} onStep={(dir) => onStep(i, dir)} />
               </li>
             ))}
           </ul>

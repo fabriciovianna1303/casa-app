@@ -3,9 +3,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { CalendarDays, ChefHat, Clock, ExternalLink, Heart, MessageCircleQuestionMark, Minus, Pencil, Plus, ShoppingCart, Trash2 } from "lucide-react";
+import { CalendarDays, ChefHat, Clock, ExternalLink, Heart, MessageCircleQuestionMark, Pencil, ShoppingCart, Trash2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { ptError } from "@/lib/errors";
+import { Portions } from "@/components/stepper";
 import { loadCatalog } from "@/lib/recipes/shop-items";
 import { estimateNutrition } from "@/lib/recipes/nutrition";
 import { formatAmount, ingredientText, scaleQuantity } from "@/lib/recipes/scale";
@@ -308,13 +309,7 @@ export function RecipeView() {
               <section className="card space-y-4 p-5 md:p-6 lg:col-span-2" aria-label="Ingredientes">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="card-title">Ingredientes</p>
-                  {recipe.servings && servings && (
-                    <div className="flex items-center gap-1 rounded-full bg-surface-2 p-1" role="group" aria-label="Porções">
-                      <button className="flex size-11 items-center justify-center rounded-full bg-surface" onClick={() => setServings((s) => Math.max(1, (s ?? 1) - 1))} aria-label="Menos porções"><Minus className="size-3.5" /></button>
-                      <span className="min-w-20 text-center text-sm whitespace-nowrap" aria-live="polite">{servings} {servings === 1 ? "porção" : "porções"}</span>
-                      <button className="flex size-11 items-center justify-center rounded-full bg-surface" onClick={() => setServings((s) => (s ?? 1) + 1)} aria-label="Mais porções"><Plus className="size-3.5" /></button>
-                    </div>
-                  )}
+                  {recipe.servings && servings && <Portions value={servings} onChange={setServings} />}
                 </div>
                 {cost.priced > 0 && (
                   <div className="space-y-1.5 rounded-2xl bg-lime p-4 text-foreground" data-testid="recipe-cost">

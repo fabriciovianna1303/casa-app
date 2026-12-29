@@ -1,30 +1,42 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { Check, ListChecks, Plus, ShoppingBasket } from "lucide-react";
-import { formatBRL, formatQty } from "@/lib/format";
-import { cheapestStore, comparePair, statusOf } from "@/lib/market-pages";
+import { useEffect, useMemo, useState } from "react";
+import { Check, Info, ListChecks, Plus, ShoppingBasket, Trash2 } from "lucide-react";
+import { formatBRL } from "@/lib/format";
+import { assignStores, cheapestStore, comparePair, statusOf, storeGap, type StoreGap } from "@/lib/market-pages";
+import { formatPct } from "@/lib/prices";
+import { readScreen, writeScreen } from "@/lib/screen-cache";
 import { splitCart } from "@/lib/store-cart";
 import { useHousehold } from "@/components/household-provider";
 import { Sheet } from "@/components/sheet";
 import { useToast } from "@/components/toast";
 import { CloseCart, type CartEntry } from "./close-cart";
-import { count, describe, STATUS_BORDER } from "./market-ui";
+import { count, describe, ListStepper, STATUS_BORDER } from "./market-ui";
+import { ProductDetail } from "./product-detail";
 import { useListLines, type Market } from "./use-market";
 import type { useLists } from "./use-lists";
 
+/** Um ou dois mercados, e quais: lembrado por lista neste aparelho. */
+type Choice = { mode?: "um" | "dois"; a?: string; b?: string };
+const choiceKey = (listId: string) => `mercados-da-lista:${listId}`;
 const dayMonth = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
 
-/** Página 2: compara dois mercados item por item e separa a lista em um carrinho por mercado. */
-export function ListsPage({ market, lists, onNew, onEdit, onShop }: { market: Market; lists: ReturnType<typeof useLists>; onNew: () => void; onEdit: (id: string) => void; onShop: (listId: string, storeId: string | null) => void }) {
+/** Página 2: a lista em um mercado só ou dividida em dois, com o produto e o preço de cada um e um carrinho por mercado. */
+export function ListsPage({ market, lists, onNew, onEdit, onShop }: { market: Market; lists: ReturnType<typeof useLists>; onNew: () => void; onEdit: (id: string) => void; onShop: (listId: string, storeId: string | null, storeOf: ReadonlyMap<string, string>) => void }) {
   const { household } = useHousehold();
   const { show: toast } = useToast();
   const { items: catalog, stores, allStores, linesOf, storeName } = market;
   const list = lists.active;
-  const { rows, error, chooseStores, setBought } = useListLines(household.id, list?.id ?? null);
-  const [pair, setPair] = useState<{ a?: string; b?: string }>({});
+  const { rows, error, chooseStores, setBought, setQty, setOnList } = useListLines(household.id, list?.id ?? null);
+  const [choice, setChoice] = useState<Choice>({});
+  const [detail, setDetail] = useState<{ itemId: string; storeId: string } | null>(null);
   const [closing, setClosing] = useState<string | null>(null);
   const [dateError, setDateError] = useState("");
+  const listId = list?.id;
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- leitura do localStorage ao trocar de lista
+    setChoice((listId && readScreen<Choice>(choiceKey(listId))) || {});
+  }, [listId]);
 
   const items = useMemo(() => {
     const by = new Map((rows ?? []).map((r) => [r.item_id, r]));
@@ -35,31 +47,41 @@ export function ListsPage({ market, lists, onNew, onEdit, onShop }: { market: Ma
   }, [catalog, rows]);
   const lines = useMemo(() => linesOf(items), [items, linesOf]);
   const offers = useMemo(() => new Map(lines.map((l) => [l.id, l.offers])), [lines]);
-  const split = useMemo(() => splitCart(lines, { base: list?.base_store_id, choices: new Map(items.flatMap((i) => (i.store_id ? [[i.id, i.store_id] as const] : []))) }), [lines, items, list?.base_store_id]);
+  const chosen = useMemo(() => new Map(items.flatMap((i) => (i.store_id ? [[i.id, i.store_id] as const] : []))), [items]);
+  const split = useMemo(() => splitCart(lines, { base: list?.base_store_id, choices: chosen }), [lines, chosen, list?.base_store_id]);
 
+  const covered = (id: string) => lines.filter((l) => l.offers.has(id)).length;
+  const picked = (id: string) => [...split.storeOf.values()].filter((s) => s === id).length;
+  // Sem escolha neste aparelho, vale como a lista já está dividida
+  const byUse = [...stores].sort((x, y) => picked(y.id) - picked(x.id) || covered(y.id) - covered(x.id));
+  const known = (id: string | undefined | null) => (id && stores.some((s) => s.id === id) ? id : null);
+  const a = known(choice.a) ?? known(split.base) ?? byUse[0]?.id ?? null;
+  const b = [known(choice.b), ...byUse.map((s) => s.id)].find((id) => id && id !== a) ?? null;
+  const mode = !b ? "um" : (choice.mode ?? (byUse.filter((s) => picked(s.id)).length > 1 ? "dois" : "um"));
+  const active = [a, mode === "dois" ? b : null].filter((id): id is string => !!id);
+  const target = assignStores(items.map((i) => i.id), active, new Map([...split.storeOf, ...chosen]));
   /** O mercado do item, só quando ele tem preço lá. */
   const storeOf = (id: string) => {
-    const s = split.storeOf.get(id);
+    const s = target.get(id);
     return s && offers.get(id)?.has(s) ? s : null;
   };
-  const covered = (id: string) => lines.filter((l) => l.offers.has(id)).length;
-  const byCoverage = [...stores].sort((x, y) => covered(y.id) - covered(x.id));
-  const known = (id: string | undefined | null) => (id && stores.some((s) => s.id === id) ? id : null);
-  const a = known(pair.a) ?? known(split.base) ?? byCoverage[0]?.id ?? null;
-  const b = [known(pair.b), ...byCoverage.map((s) => s.id)].find((id) => id && id !== a) ?? null;
-  const both = a && b ? comparePair(lines, a, b) : null;
+  const both = mode === "dois" && a && b ? comparePair(lines, a, b) : null;
+  function choose(next: Choice) {
+    const full = { mode, a: a ?? undefined, b: b ?? undefined, ...next } as Choice;
+    setChoice(full);
+    if (list) writeScreen(choiceKey(list.id), full);
+  }
 
   const carts = stores.flatMap((s) => {
     const mine = items.filter((i) => storeOf(i.id) === s.id);
     return mine.length ? [{ store: s, items: mine, total: mine.reduce((t, i) => t + offers.get(i.id)!.get(s.id)!.pay, 0), done: mine.every((i) => i.checked) }] : [];
   });
-  const loose = items.filter((i) => !storeOf(i.id));
-  const unchosen = loose.filter((i) => offers.get(i.id)?.size);
-  const nowhere = loose.filter((i) => !offers.get(i.id)?.size);
+  const missing = items.filter((i) => !storeOf(i.id));
+  const missingAt = (id: string) => missing.filter((i) => target.get(i.id) === id);
   const total = carts.reduce((t, c) => t + c.total, 0);
   const names = (list: typeof items) => list.map((i) => i.name).join(", ");
 
-  const allAt = (id: string) => chooseStores(new Map(lines.filter((l) => l.offers.has(id)).map((l) => [l.id, id])));
+  const allAt = (id: string) => chooseStores(new Map(items.map((i) => [i.id, id])));
   const allBest = () => chooseStores(new Map(lines.flatMap((l) => {
     const to = cheapestStore(l, [a!, b!]);
     return to ? [[l.id, to] as const] : [];
@@ -73,12 +95,22 @@ export function ListsPage({ market, lists, onNew, onEdit, onShop }: { market: Ma
     toast({ text: "Compra marcada como feita.", action: { label: "Desfazer", run: () => setBought(ids, false) } });
   }
 
+  function step(id: string, name: string, unit: string | null, next: number) {
+    if (next > 0) return void setQty(id, next, unit);
+    setOnList(id, false);
+    toast({ text: `${name} saiu da lista.`, action: { label: "Desfazer", run: () => setOnList(id, true) } });
+  }
+  const gapText = (g: StoreGap) => (g.cheaper ? `${storeName(g.cheaper === "a" ? a! : b!)} ${formatBRL(g.diff)} mais barato (${formatPct(g.pct)})` : "Mesmo preço");
+
+  const detailItem = detail && items.find((i) => i.id === detail.itemId);
+  const detailOffer = detail && offers.get(detail.itemId)?.get(detail.storeId);
+
   const loading = market.loading || !market.pricesReady || (!!list && rows === null);
   return (
     <div className="space-y-4 pb-8">
       <div className="flex flex-wrap gap-2" role="group" aria-label="Listas">
         {lists.lists.map((l) => (
-          <button key={l.id} type="button" aria-pressed={l.id === list?.id} onClick={() => { lists.setActive(l.id); setPair({}); }} className={`pill ${l.id === list?.id ? "pill-on" : ""}`} data-testid="list-pill">
+          <button key={l.id} type="button" aria-pressed={l.id === list?.id} onClick={() => lists.setActive(l.id)} className={`pill ${l.id === list?.id ? "pill-on" : ""}`} data-testid="list-pill">
             {l.name} {l.shop_on && <span className="font-normal">{dayMonth(l.shop_on)}</span>}
           </button>
         ))}
@@ -91,6 +123,7 @@ export function ListsPage({ market, lists, onNew, onEdit, onShop }: { market: Ma
             <input id="dia" type="date" className="input w-44" value={list.shop_on ?? ""} onChange={async (e) => setDateError((await lists.setDate(list.id, e.target.value || null)) ?? "")} />
           </div>
           <button type="button" onClick={() => onEdit(list.id)} className="btn-secondary min-h-12" data-testid="edit-list"><ListChecks className="size-4" aria-hidden /> Editar itens</button>
+          <button type="button" onClick={() => lists.remove(list.id)} className="btn-secondary min-h-12" data-testid="delete-list"><Trash2 className="size-4" aria-hidden /> Excluir lista</button>
         </div>
       )}
       {(error || dateError || lists.error) && <p role="alert" className="alert-error">{error || dateError || lists.error}</p>}
@@ -105,64 +138,95 @@ export function ListsPage({ market, lists, onNew, onEdit, onShop }: { market: Ma
       ) : (
         <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(18rem,1fr)]">
           <section className="card space-y-2 bg-lime p-5 lg:col-start-2" aria-label="Total da lista">
-            <p className="text-sm">Total da lista, {count(carts.length, "carrinho", "carrinhos")}</p>
+            <p className="text-sm">{!a ? "Total da lista" : mode === "um" ? `Total no ${storeName(a)}` : `Total, ${count(carts.length, "carrinho", "carrinhos")}`}</p>
             <p className="headline text-4xl tabular-nums" data-testid="list-total">{formatBRL(total)}</p>
+            {a && mode === "um" && <p className="text-sm">{items.length - missing.length} de {count(items.length, "item tem", "itens têm")} preço no {storeName(a)}.</p>}
             {both && both.count > 0 && (
               <p className="text-sm" data-testid="pair-summary">
-                {both.count === 1 ? "No item que os dois têm" : `Nos ${both.count} itens que os dois têm`}: {storeName(a!)} {formatBRL(both.a)}, {storeName(b!)} {formatBRL(both.b)}. Dividindo pelo menor preço, com a sua marca primeiro, {formatBRL(both.best)}.
+                {both.count === 1 ? "No item que os dois têm" : `Nos ${both.count} itens que os dois têm`}: {storeName(a!)} {formatBRL(both.a)}, {storeName(b!)} {formatBRL(both.b)}. {Math.abs(both.a - both.b) < 0.005 ? "Mesmo total." : `${storeName(both.a < both.b ? a! : b!)} sai ${formatBRL(Math.abs(both.a - both.b))} mais barato (${formatPct((Math.abs(both.a - both.b) / Math.max(both.a, both.b)) * 100)}).`}
               </p>
             )}
           </section>
 
-          <section className="card space-y-4 p-4 md:p-5 lg:col-start-1 lg:row-span-3 lg:row-start-1" aria-label="Comparar dois mercados">
-            <div>
-              <h2 className="card-title">{b ? "Comparar dois mercados" : "Itens da lista"}</h2>
-              {b && <p className="mt-1 text-sm text-muted">Toque no preço que fica na lista.</p>}
-            </div>
+          <section className="card space-y-4 p-4 md:p-5 lg:col-start-1 lg:row-span-3 lg:row-start-1" aria-label="Itens da lista">
             {a && b && (
-              <>
-                <div className="grid grid-cols-2 gap-3">
-                  {([["a", a, b], ["b", b, a]] as const).map(([k, value, other], n) => (
-                    <div key={k}>
-                      <label htmlFor={`mercado-${k}`} className="label">Mercado {n + 1}</label>
-                      <select id={`mercado-${k}`} className="input" value={value} onChange={(e) => setPair({ a, b, [k]: e.target.value })}>
-                        {stores.filter((s) => s.id !== other).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-                      </select>
-                    </div>
-                  ))}
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  <button type="button" onClick={() => allAt(a)} className="btn-secondary px-4">Tudo no {storeName(a)}</button>
-                  <button type="button" onClick={() => allAt(b)} className="btn-secondary px-4">Tudo no {storeName(b)}</button>
-                  <button type="button" onClick={allBest} className="btn bg-lime px-4" data-testid="best-of-each">Menor preço de cada</button>
-                </div>
-              </>
+              <div role="group" aria-label="Onde comprar" className="flex gap-1 rounded-full bg-surface-2 p-1">
+                {([["um", "Um mercado"], ["dois", "Dois mercados"]] as const).map(([id, name]) => (
+                  <button key={id} type="button" aria-pressed={mode === id} onClick={() => choose({ mode: id })} className={`min-h-11 flex-1 rounded-full px-3 text-sm font-medium ${mode === id ? "bg-accent text-accent-fg" : ""}`}>{name}</button>
+                ))}
+              </div>
+            )}
+            {a && (
+              <div className={mode === "dois" ? "grid grid-cols-2 gap-3" : ""}>
+                {active.map((value, n) => (
+                  <div key={n}>
+                    <label htmlFor={`mercado-${n}`} className="label">{mode === "um" ? "Supermercado" : `Mercado ${n + 1}`}</label>
+                    <select id={`mercado-${n}`} className="input" value={value} onChange={(e) => {
+                      const id = e.target.value;
+                      // Escolher o que estava no outro campo troca os dois de lugar
+                      choose(n ? { b: id } : { a: id, b: id === b ? a : (b ?? undefined) });
+                    }}>
+                      {stores.filter((s) => mode === "um" || s.id !== active[1 - n]).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                    </select>
+                  </div>
+                ))}
+              </div>
+            )}
+            {mode === "dois" && a && b && (
+              <div className="flex flex-wrap gap-2">
+                <button type="button" onClick={() => allAt(a)} className="btn-secondary px-4">Tudo no {storeName(a)}</button>
+                <button type="button" onClick={() => allAt(b)} className="btn-secondary px-4">Tudo no {storeName(b)}</button>
+                <button type="button" onClick={allBest} className="btn bg-lime px-4" data-testid="best-of-each">Menor preço de cada</button>
+              </div>
             )}
             <ul>
               {items.map((i) => {
-                const at = storeOf(i.id);
+                const mine = offers.get(i.id);
+                const [oa, ob] = [a && mine?.get(a), b && mine?.get(b)];
+                const gap = mode === "dois" && oa && ob ? storeGap(oa.product, ob.product) : null;
                 return (
-                  <li key={i.id} className="flex flex-wrap items-center gap-2.5 border-t border-border py-3" data-testid="compare-row">
-                    <span className="min-w-0 flex-[1_1_10rem]">
-                      <span className={`block font-medium break-words ${i.checked ? "text-muted line-through" : ""}`}>{i.name}</span>
-                      <span className="block text-sm break-words text-muted">{[formatQty(i.quantity ?? 1, i.unit), describe(i)].filter(Boolean).join(", ")}</span>
-                      {at && at !== a && at !== b && <span className="block text-sm">Está no {storeName(at)}</span>}
-                    </span>
-                    {a && b && (
-                      <span role="group" aria-label={`Onde comprar ${i.name}`} className="grid flex-[2_1_17rem] grid-cols-2 gap-2">
-                        {[a, b].map((id) => {
-                          const o = offers.get(i.id)?.get(id);
-                          const status = statusOf(o);
-                          const on = at === id;
+                  <li key={i.id} className="space-y-2.5 border-t border-border py-3.5" data-testid="compare-row">
+                    <div className="flex items-center gap-3">
+                      <span className="min-w-0 flex-1">
+                        <span className={`block font-medium break-words ${i.checked ? "text-muted line-through" : ""}`}>{i.name}</span>
+                        <span className="block text-sm break-words text-muted">{describe(i)}</span>
+                      </span>
+                      <ListStepper name={i.name} quantity={i.quantity} unit={i.unit} onStep={(next) => step(i.id, i.name, i.unit, next)} />
+                    </div>
+                    {mode === "um" && a && (oa ? (
+                      <button type="button" onClick={() => setDetail({ itemId: i.id, storeId: a })} aria-label={`Ver ${i.name} no ${storeName(a)}`} className={`flex min-h-15 w-full items-center gap-3 rounded-2xl border-2 bg-field px-3 py-2 text-left ${STATUS_BORDER[statusOf(oa)]}`}>
+                        <span className="min-w-0 flex-1 text-sm break-words">
+                          {oa.product.name}
+                          {statusOf(oa) === "similar" && <span className="block text-[13px] text-muted">Similar, confira marca e peso</span>}
+                        </span>
+                        <span className="shrink-0 font-medium tabular-nums">{formatBRL(oa.pay)}</span>
+                        <Info className="size-5 shrink-0" aria-hidden />
+                      </button>
+                    ) : (
+                      <p className={`flex min-h-15 items-center rounded-2xl border-2 px-3 py-2 text-muted ${STATUS_BORDER.out}`}>Não tem no {storeName(a)}</p>
+                    ))}
+                    {mode === "dois" && a && b && (
+                      <div role="group" aria-label={`Onde comprar ${i.name}`} className="grid grid-cols-2 gap-2">
+                        {([[a, oa], [b, ob]] as const).map(([id, o]) => {
+                          const status = statusOf(o || null);
+                          const on = storeOf(i.id) === id;
                           return (
-                            <button key={id} type="button" disabled={!o} aria-pressed={on} onClick={() => chooseStores(new Map([[i.id, id]]))} className={`flex min-h-15 min-w-0 flex-col justify-center rounded-2xl border-2 px-3 py-1.5 text-left ${STATUS_BORDER[status]} ${on ? "bg-accent text-accent-fg" : "bg-field"} ${o ? "" : "text-muted"}`}>
-                              <span className="font-medium tabular-nums">{o ? formatBRL(o.pay) : "Não tem"}</span>
-                              <span className="text-[13px] break-words">{storeName(id)}{status === "similar" && ", similar"}</span>
-                              {status === "similar" && <span className="text-[13px] break-words opacity-80">{o!.product.name}</span>}
-                            </button>
+                            <div key={id} className={`flex min-h-16 min-w-0 rounded-2xl border-2 ${STATUS_BORDER[status]} ${on ? "bg-accent text-accent-fg" : "bg-field"} ${o ? "" : "text-muted"}`}>
+                              <button type="button" disabled={!o} aria-pressed={on} onClick={() => chooseStores(new Map([[i.id, id]]))} className="flex min-w-0 flex-1 flex-col justify-center py-1.5 pl-3 text-left">
+                                <span className="font-medium tabular-nums">{o ? formatBRL(o.pay) : "Não tem"}</span>
+                                <span className="text-[13px] break-words">{storeName(id)}{status === "similar" && ", similar"}</span>
+                              </button>
+                              {o && <button type="button" onClick={() => setDetail({ itemId: i.id, storeId: id })} className="flex w-11 shrink-0 items-center justify-center" aria-label={`Ver ${i.name} no ${storeName(id)}`}><Info className="size-5" aria-hidden /></button>}
+                            </div>
                           );
                         })}
-                      </span>
+                      </div>
+                    )}
+                    {gap && (
+                      <p className="text-sm" data-testid="gap">
+                        <span className="font-medium">{gap.cheaper && ((oa && oa.packs > 1) || (ob && ob.packs > 1)) ? "Cada: " : ""}{gapText(gap)}</span>
+                        {gap.unit && <span className="block text-muted">Pesos diferentes. Por {gap.unit.per}: {gapText(gap.unit)}</span>}
+                      </p>
                     )}
                   </li>
                 );
@@ -178,6 +242,7 @@ export function ListsPage({ market, lists, onNew, onEdit, onShop }: { market: Ma
                   <span className="text-xl font-medium tabular-nums">{formatBRL(c.total)}</span>
                 </div>
                 <p className="text-sm break-words text-muted">{names(c.items)}</p>
+                {missingAt(c.store.id).length > 0 && <p className="text-sm break-words">Fora do total, não tem no {c.store.name}: {names(missingAt(c.store.id))}.</p>}
                 {c.done ? (
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <p role="status" className="flex items-center gap-2 font-medium"><Check className="size-4" aria-hidden /> Compra feita</p>
@@ -186,19 +251,26 @@ export function ListsPage({ market, lists, onNew, onEdit, onShop }: { market: Ma
                 ) : (
                   <div className="flex flex-wrap gap-2">
                     <button type="button" onClick={() => setClosing(c.store.id)} className="btn-primary flex-[1_1_9rem]">Fechar compra</button>
-                    <button type="button" onClick={() => onShop(list!.id, c.store.id)} className="btn-secondary flex-[1_1_9rem]" data-testid="go-shopping"><ShoppingBasket className="size-4" aria-hidden /> Ir ao mercado</button>
+                    <button type="button" onClick={() => onShop(list!.id, c.store.id, target)} className="btn-secondary flex-[1_1_9rem]" data-testid="go-shopping"><ShoppingBasket className="size-4" aria-hidden /> Ir ao mercado</button>
                   </div>
                 )}
               </section>
             ))}
-            {unchosen.length > 0 && <p className="text-sm text-muted">Falta escolher onde comprar: {names(unchosen)}.</p>}
-            {nowhere.length > 0 && <p className="text-sm text-muted">Sem preço em nenhum mercado: {names(nowhere)}.</p>}
+            {active.filter((id) => !carts.some((c) => c.store.id === id) && missingAt(id).length > 0).map((id) => (
+              <p key={id} className="text-sm break-words text-muted">Fora do total, não tem no {storeName(id)}: {names(missingAt(id))}.</p>
+            ))}
             {!carts.length && (
-              <button type="button" onClick={() => onShop(list!.id, null)} className="btn-primary w-full" data-testid="go-shopping"><ShoppingBasket className="size-4" aria-hidden /> Ir ao mercado</button>
+              <button type="button" onClick={() => onShop(list!.id, null, target)} className="btn-primary w-full" data-testid="go-shopping"><ShoppingBasket className="size-4" aria-hidden /> Ir ao mercado</button>
             )}
           </div>
         </div>
       )}
+      <ProductDetail
+        shown={detailItem && detailOffer ? { item: detailItem, product: detailOffer.product } : null}
+        storeName={storeName}
+        action={detail && mode === "dois" && storeOf(detail.itemId) !== detail.storeId ? { label: `Escolher no ${storeName(detail.storeId)}`, run: () => { chooseStores(new Map([[detail.itemId, detail.storeId]])); setDetail(null); } } : null}
+        onClose={() => setDetail(null)}
+      />
       <Sheet open={!!cart} title={cart ? `Fechar compra no ${cart.store.name}` : "Fechar compra"} onClose={() => setClosing(null)}>
         {cart && allStores.get(cart.store.id) && <CloseCart key={cart.store.id} store={allStores.get(cart.store.id)!} entries={entries} onBought={() => bought(entries.map((e) => e.item.id))} />}
       </Sheet>

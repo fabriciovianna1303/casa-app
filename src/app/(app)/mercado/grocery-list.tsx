@@ -2,17 +2,13 @@
 
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
-import { ArrowDown, ArrowUp, Check, ChevronLeft, CloudOff, FileUp, Globe, Share2, ShoppingBasket, LineChart, ListChecks, ListPlus, MoreHorizontal, Pin, Plus, QrCode, Receipt, RefreshCw, Rows3, Wallet } from "lucide-react";
+import { ChevronLeft, CloudOff, FileUp, MoreHorizontal, Pencil, Pin, Plus, Receipt, RefreshCw, Rows3, Share2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { ptError } from "@/lib/errors";
-import { formatBRL, formatQty } from "@/lib/format";
-import { compareWithPaid, formatPct, productLabel } from "@/lib/prices";
-import { basketLines } from "@/lib/market-compare";
-import { projectList } from "@/lib/projection";
-import { cartLines, splitCart } from "@/lib/store-cart";
-import { groupBySection, guessSection, parseQuickAdd, sectionTone } from "@/lib/grocery";
+import { formatQty } from "@/lib/format";
+import { groupBySection, guessSection, parseQuickAdd } from "@/lib/grocery";
 import type { GroceryItem, GroceryList, GroceryListItem, GrocerySection } from "@/lib/types";
+import { filterCatalog } from "@/lib/catalog";
 import { projectItems, splitPatch } from "@/lib/lists";
 import {
   applyOp,
@@ -32,18 +28,14 @@ import {
 } from "@/lib/offline-list";
 import { useHousehold } from "@/components/household-provider";
 import { PageHeader } from "@/components/page-header";
+import { useToast } from "@/components/toast";
 import { Sheet } from "@/components/sheet";
 import { Masonry } from "@/components/masonry";
-import { BasketCompare } from "./basket-compare";
-import { CartTiles, CartVerdict } from "./store-cart-summary";
 import { ItemEditor } from "./item-editor";
 import { StaplesPicker } from "./staples-picker";
-import { ProductPicker } from "./product-picker";
-import { RowPrice } from "./row-price";
 import { SectionsEditor } from "./sections-editor";
 
 import { useAutoLink, usePrices } from "./use-prices";
-const OnlineOrder = dynamic(() => import("./online-order").then((m) => m.OnlineOrder), { ssr: false });
 const ShoppingMode = dynamic(() => import("./shopping-mode").then((m) => m.ShoppingMode), { ssr: false });
 const ImportPanel = dynamic(() => import("./import-panel").then((m) => m.ImportPanel), { ssr: false });
 const PurchaseRecorder = dynamic(() => import("./purchase-recorder").then((m) => m.PurchaseRecorder), { ssr: false });
@@ -53,7 +45,10 @@ const PurchaseRecorder = dynamic(() => import("./purchase-recorder").then((m) =>
 import { VoiceButton } from "@/components/voice-button";
 import { spokenItems } from "@/lib/spoken";
 import { shareText, whatsappUrl } from "@/lib/share-list";
-import { ListsBar } from "./lists-bar";
+import { ListOptions } from "./list-options";
+import { AddButton } from "@/components/stepper";
+import { describe, ListStepper } from "./market-ui";
+import { RecipeSends } from "./recipe-sends";
 import { ComparePage } from "./compare-page";
 import { ListsPage } from "./lists-page";
 import { NoteButtons, NotesPage, type Reading } from "./notes-page";
@@ -62,7 +57,7 @@ import { useMarket } from "./use-market";
 import { useLists } from "./use-lists";
 import type { ImportLine } from "@/lib/import-list";
 
-type Panel = null | "pick" | "staples" | "sections" | "purchase" | "nfce" | "import" | "online" | { edit: GroceryItem };
+type Panel = null | "staples" | "sections" | "purchase" | "import" | "options" | { edit: GroceryItem };
 
 export function GroceryListView() {
   const { household } = useHousehold();
@@ -86,8 +81,8 @@ function GroceryListShell() {
   const market = useMarket(household.id);
   const { lists, setActive } = L;
   const [tab, setTab] = useState<Tab>("produtos");
-  // Lista aberta para editar; shop: já no modo mercado, nos itens daquele mercado (nulo = a lista toda)
-  const [open, setOpen] = useState<{ shop?: string | null } | null>(null);
+  // Lista aberta para editar; shop: no modo mercado, com o mercado de cada item como está em Listas (store nulo = a lista toda)
+  const [open, setOpen] = useState<{ shop?: { store: string | null; storeOf: ReadonlyMap<string, string> } } | null>(null);
   const [form, setForm] = useState<FormState>(null);
   const [reading, setReading] = useState<Reading>(null);
 
@@ -117,32 +112,23 @@ function GroceryListShell() {
     L.reload();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reload é estável por casa
   }, [go]);
-  const openList = (id: string, how: { shop?: string | null }) => {
+  const openList = (id: string, how: NonNullable<typeof open>) => {
     setActive(id);
     setOpen(how);
     window.scrollTo(0, 0);
   };
 
-  if (open && L.active) {
-    const active = L.active;
-    return (
-      <GroceryListInner
-        key={`${household.id}:${active.id}`}
-        list={active}
-        shop={open.shop}
-        onExit={back}
-        onCompare={() => go("comparativos")}
-        bar={
-          <>
-            <button onClick={back} className="btn-ghost -ml-2 gap-1 px-2 text-sm" data-testid="back-to-lists">
-              <ChevronLeft className="size-4" aria-hidden /> Listas
-            </button>
-            <ListsBar api={{ ...L, active }} />
-          </>
-        }
-      />
-    );
-  }
+  const nav = (
+    <nav aria-label="Páginas do Mercado" className="flex max-w-xl gap-1 rounded-full bg-surface p-1">
+      {TABS.map((t) => (
+        <button key={t.id} type="button" aria-current={tab === t.id ? "page" : undefined} onClick={() => go(t.id)} className={`min-h-11 flex-auto rounded-full px-1.5 text-[13px] font-medium min-[375px]:text-sm md:px-4 ${tab === t.id ? "bg-accent text-accent-fg" : ""}`} data-testid={`tab-${t.id}`}>
+          {t.name}
+        </button>
+      ))}
+    </nav>
+  );
+  if (open && L.active)
+    return <GroceryListInner key={`${household.id}:${L.active.id}`} list={L.active} lists={L} nav={nav} shop={open.shop} onExit={back} />;
   return (
     <>
       <PageHeader title="Mercado">
@@ -150,17 +136,11 @@ function GroceryListShell() {
         {tab === "notas" && !reading && <NoteButtons onRead={setReading} className="max-md:hidden" />}
       </PageHeader>
       <div className="mx-auto max-w-5xl space-y-4 px-4 md:px-6">
-        <nav aria-label="Páginas do Mercado" className="flex max-w-xl gap-1 rounded-full bg-surface p-1">
-          {TABS.map((t) => (
-            <button key={t.id} type="button" aria-current={tab === t.id ? "page" : undefined} onClick={() => go(t.id)} className={`min-h-11 flex-auto rounded-full px-1.5 text-[13px] font-medium min-[375px]:text-sm md:px-4 ${tab === t.id ? "bg-accent text-accent-fg" : ""}`} data-testid={`tab-${t.id}`}>
-              {t.name}
-            </button>
-          ))}
-        </nav>
+        {nav}
         {tab === "produtos" ? (
           <ProductsPage market={market} lists={L} form={form} setForm={setForm} onOpenLists={() => go("listas")} />
         ) : tab === "listas" ? (
-          <ListsPage market={market} lists={L} onNew={() => go("produtos")} onEdit={(id) => openList(id, {})} onShop={(id, shop) => openList(id, { shop })} />
+          <ListsPage market={market} lists={L} onNew={() => go("produtos")} onEdit={(id) => openList(id, {})} onShop={(id, store, storeOf) => openList(id, { shop: { store, storeOf } })} />
         ) : tab === "comparativos" ? (
           <ComparePage market={market} lists={L} />
         ) : (
@@ -171,7 +151,8 @@ function GroceryListShell() {
   );
 }
 
-function GroceryListInner({ list, bar, shop, onExit, onCompare }: { list: GroceryList; bar: React.ReactNode; /** Definido: abre no modo mercado e, ao sair, volta para Listas. */ shop?: string | null; onExit: () => void; onCompare: () => void }) {
+/** "Editar itens": só o que está na lista, por departamento, com um campo que busca e acrescenta. Preços e carrinhos ficam em Listas. */
+function GroceryListInner({ list, lists, nav, shop, onExit }: { list: GroceryList; lists: ReturnType<typeof useLists>; nav: React.ReactNode; /** Definido: abre no modo mercado e, ao sair, volta para Listas. */ shop?: { store: string | null; storeOf: ReadonlyMap<string, string> }; onExit: () => void }) {
   const { household } = useHousehold();
   // Cópia local e fila de envio são separadas por lista
   const scope = `${household.id}:${list.id}`;
@@ -182,9 +163,9 @@ function GroceryListInner({ list, bar, shop, onExit, onCompare }: { list: Grocer
   const [input, setInput] = useState("");
   const [sectionChoice, setSectionChoice] = useState<string | "">("");
   const [panel, setPanel] = useState<Panel>(null);
-  const direct = shop !== undefined;
-  const [shopping, setShopping] = useState(direct);
-  const [undo, setUndo] = useState<{ label: string; run: () => void } | null>(null);
+  const { show: toast } = useToast();
+  // Um aviso por vez, no mesmo lugar dos outros do app
+  const offerUndo = (text: string, run: () => void) => toast({ text, action: { label: "Desfazer", run } });
   const inputRef = useRef<HTMLInputElement>(null);
 
   const [online, setOnline] = useState(true);
@@ -429,37 +410,15 @@ function GroceryListInner({ list, bar, shop, onExit, onCompare }: { list: Grocer
     };
   }, [household.id, list.id, scope, load, flush]);
 
-  const groups = useMemo(() => groupBySection(items, sections), [items, sections]);
   const onList = items.filter((i) => i.on_list);
   const checkedCount = onList.filter((i) => i.checked).length;
-  const toBuy = onList.filter((i) => !i.checked);
-  // Cada item no mercado escolhido pela casa (sem escolha, no mercado base da lista)
-  const cart = useMemo(() => cartLines(toBuy, (id) => prices.get(id)?.products ?? []), [toBuy, prices]);
-  const split = useMemo(
-    () => splitCart(cart, { base: list.base_store_id, choices: new Map(toBuy.flatMap((i) => (i.store_id ? [[i.id, i.store_id] as const] : []))) }),
-    [cart, toBuy, list.base_store_id],
-  );
-  const chosen = useMemo(() => new Map(cart.map((l) => [l.id, l.offers.get(split.storeOf.get(l.id) ?? "")?.product ?? null])), [cart, split]);
-  const storeName = (id: string) => storeMap.get(id)?.name ?? "Loja";
-  const projection = useMemo(
-    () => projectList(toBuy, (i) => { const p = prices.get(i.id); return p ? { best: chosen.get(i.id) ?? null, paid: p.paid } : undefined; }),
-    [toBuy, prices, chosen],
-  );
-
-  const lines = useMemo(() => basketLines(toBuy, (i) => prices.get(i.id)?.products ?? []), [toBuy, prices]);
-
-  // Autocomplete com o que a casa já comprou
-  const [brand, setBrand] = useState("");
   const [voiceMsg, setVoiceMsg] = useState("");
   const parsed = parseQuickAdd(input);
-  const suggestions = useMemo(() => {
-    const q = parsed.name.toLowerCase();
-    if (q.length < 2) return [];
-    return items
-      .filter((i) => !i.on_list && i.name.toLowerCase().includes(q))
-      .sort((a, b) => b.times_added - a.times_added)
-      .slice(0, 5);
-  }, [items, parsed.name]);
+  const suggestions = useMemo(
+    () => (parsed.name.length < 2 ? [] : filterCatalog(items.filter((i) => !i.on_list), parsed.name, null).sort((a, b) => b.times_added - a.times_added).slice(0, 5)),
+    [items, parsed.name],
+  );
+  const groups = useMemo(() => groupBySection(filterCatalog(items.filter((i) => i.on_list), parsed.name, null), sections), [items, sections, parsed.name]);
   const remembered = items.find((i) => i.name.toLowerCase() === parsed.name.toLowerCase());
   const guessed = remembered?.section_id ?? guessSection(parsed.name, sections);
   const effectiveSection = sectionChoice || guessed || "";
@@ -468,28 +427,22 @@ function GroceryListInner({ list, bar, shop, onExit, onCompare }: { list: Grocer
     mutate({ kind: "update", ids: [id], patch });
   }
 
-  function add(name: string, quantity: number | null, unit: string | null, sectionId: string | null): string | null {
-    if (!name.trim()) return null;
+  function add(name: string, quantity: number | null, unit: string | null, sectionId: string | null) {
+    if (!name.trim()) return;
     const existing = items.find((x) => x.name.toLowerCase() === name.trim().toLowerCase());
-    const targetId = existing?.id ?? newTempId();
-    mutate({ kind: "add", targetId, name: name.trim(), quantity, unit, sectionId });
-    return targetId;
+    mutate({ kind: "add", targetId: existing?.id ?? newTempId(), name: name.trim(), quantity, unit, sectionId });
   }
 
-  async function submit(e: React.FormEvent) {
+  function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!parsed.name) return;
     // Limpa o campo na hora para quem digita vários itens seguidos
     const { name, quantity, unit } = parsed;
     const section = effectiveSection || null;
-    const marca = brand.trim();
     setInput("");
-    setBrand("");
     setSectionChoice("");
     inputRef.current?.focus();
-    const id = add(name, quantity, unit, section);
-    // A marca vira a "marca preferida": a busca nas lojas já procura por ela
-    if (id && marca) update(id, { preferred_brand: marca.slice(0, 60) });
+    add(name, quantity, unit, section);
   }
 
   /** Itens falados ("dois quilos de arroz, feijão e ovos"): cada um entra na lista com o setor de sempre. */
@@ -507,7 +460,7 @@ function GroceryListInner({ list, bar, shop, onExit, onCompare }: { list: Grocer
 
   /** Manda a lista pelo WhatsApp (ou outro app, quando o celular oferece). */
   async function shareList() {
-    const text = shareText(list.name, groups);
+    const text = shareText(list.name, groupBySection(items, sections));
     const nav = navigator as Navigator & { share?: (d: { text: string; title?: string }) => Promise<void> };
     if (nav.share) {
       try {
@@ -530,7 +483,6 @@ function GroceryListInner({ list, bar, shop, onExit, onCompare }: { list: Grocer
       } else add(l.name, l.quantity ?? existing?.quantity ?? null, l.quantity != null ? l.unit : (existing?.unit ?? l.unit), l.sectionId);
     }
     setPanel(null);
-    setUndo(null);
   }
 
   function toggle(item: GroceryItem) {
@@ -542,22 +494,13 @@ function GroceryListInner({ list, bar, shop, onExit, onCompare }: { list: Grocer
     const ids = onList.filter((i) => i.checked).map((i) => i.id);
     if (!ids.length) return;
     mutate({ kind: "update", ids, patch: { on_list: false, checked: false, checked_at: null } });
-    setUndo({
-      label: `${ids.length} ${ids.length === 1 ? "item removido" : "itens removidos"} da lista`,
-      run: () => mutate({ kind: "update", ids, patch: { on_list: true, checked: true } }),
-    });
+    offerUndo(`${ids.length} ${ids.length === 1 ? "item removido" : "itens removidos"} da lista`, () => mutate({ kind: "update", ids, patch: { on_list: true, checked: true } }));
   }
 
   function removeFromList(item: GroceryItem) {
     update(item.id, { on_list: false, checked: false, checked_at: null });
-    setUndo({ label: `“${item.name}” saiu da lista`, run: () => update(item.id, { on_list: true }) });
+    offerUndo(`${item.name} saiu da lista.`, () => update(item.id, { on_list: true }));
   }
-
-  useEffect(() => {
-    if (!undo) return;
-    const t = setTimeout(() => setUndo(null), 6000);
-    return () => clearTimeout(t);
-  }, [undo]);
 
   // Atalho de teclado no computador: "n" foca o campo de adicionar
   useEffect(() => {
@@ -572,148 +515,110 @@ function GroceryListInner({ list, bar, shop, onExit, onCompare }: { list: Grocer
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  if (shop)
+    return loading || (!pricesReady && online) ? (
+      <div className="mx-auto max-w-5xl px-4 pt-6 md:px-6"><div className="h-60 animate-pulse rounded-[28px] bg-surface" /></div>
+    ) : (
+      <ShoppingMode
+        startStore={shop.store}
+        listName={list.name}
+        items={items.map((i) => ({ ...i, store_id: shop.storeOf.get(i.id) ?? i.store_id }))}
+        sections={sections}
+        prices={prices}
+        stores={storeMap}
+        storeOf={shop.storeOf}
+        online={online}
+        pending={pending}
+        onToggle={toggle}
+        onNotFound={(item) => update(item.id, { on_list: false, checked: false, checked_at: null })}
+        onRestore={(item) => update(item.id, { on_list: true, checked: item.checked, checked_at: item.checked_at })}
+        onClose={onExit}
+      />
+    );
+
+  const known = items.some((i) => i.name.toLowerCase() === parsed.name.toLowerCase());
   return (
     <>
-      <PageHeader title="Mercado">
-        <details className="relative">
-          <summary className="btn-ghost size-11 list-none px-0" aria-label="Mais opções">
-            <MoreHorizontal className="size-5" aria-hidden />
-          </summary>
-          <div className="absolute right-0 z-30 mt-1 w-60 overflow-hidden rounded-3xl bg-surface p-1.5 shadow-[0_8px_30px_rgba(0,0,0,0.12)]" onClick={(e) => e.currentTarget.closest("details")?.removeAttribute("open")}>
-            <button onClick={() => setPanel("pick")} className="flex min-h-12 w-full items-center gap-3 rounded-2xl px-4 text-left text-sm hover:bg-surface-2"><ListPlus className="size-4" aria-hidden /> Escolher produtos</button>
-            <button onClick={() => setPanel("staples")} className="flex min-h-12 w-full items-center gap-3 rounded-2xl px-4 text-left text-sm hover:bg-surface-2"><Pin className="size-4" aria-hidden /> Itens fixos</button>
-            <button onClick={shareList} className="flex min-h-12 w-full items-center gap-3 rounded-2xl px-4 text-left text-sm hover:bg-surface-2"><Share2 className="size-4" aria-hidden /> Compartilhar lista</button>
-            <button onClick={() => setPanel("import")} className="flex min-h-12 w-full items-center gap-3 rounded-2xl px-4 text-left text-sm hover:bg-surface-2"><FileUp className="size-4" aria-hidden /> Importar lista</button>
-            <button onClick={() => setPanel("sections")} className="flex min-h-12 w-full items-center gap-3 rounded-2xl px-4 text-left text-sm hover:bg-surface-2"><Rows3 className="size-4" aria-hidden /> Organizar setores</button>
-            <button onClick={() => setPanel("purchase")} className="flex min-h-12 w-full items-center gap-3 rounded-2xl px-4 text-left text-sm hover:bg-surface-2"><Receipt className="size-4" aria-hidden /> Registrar compra</button>
-            <button onClick={() => setPanel("nfce")} className="flex min-h-12 w-full items-center gap-3 rounded-2xl px-4 text-left text-sm hover:bg-surface-2"><QrCode className="size-4" aria-hidden /> Ler QR Code do cupom</button>
-            <button onClick={onCompare} className="flex min-h-12 w-full items-center gap-3 rounded-2xl px-4 text-left text-sm hover:bg-surface-2"><LineChart className="size-4" aria-hidden /> Comparativos</button>
-            <Link href="/mercado/gastos" className="flex min-h-12 w-full items-center gap-3 rounded-2xl px-4 text-left text-sm hover:bg-surface-2"><Wallet className="size-4" aria-hidden /> Gastos</Link>
-          </div>
-        </details>
-      </PageHeader>
-
-      <div className="mx-auto max-w-5xl space-y-3 px-4 md:px-6">
-        {bar}
-        {/* Resumo + adicionar, em grade tipo bento */}
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
-          {onList.length > 0 && (
-            <section className="card flex flex-col justify-between gap-5 bg-slate p-5 lg:col-span-3 md:p-6" aria-label="Resumo da lista">
-              <div className="flex items-center justify-between gap-2">
-                <p className="flex items-center gap-2 text-sm">
-                  <span className="size-1.5 rounded-full bg-foreground" aria-hidden /> {list.name}
-                </p>
-                {checkedCount > 0 && <span className="chip">{checkedCount} no carrinho</span>}
-              </div>
-              <p className="headline text-5xl md:text-6xl">
-                {onList.length - checkedCount} <span className="text-foreground/55">{onList.length - checkedCount === 1 ? "item" : "itens"} a comprar</span>
-              </p>
-              <div className="flex flex-wrap items-end justify-between gap-3 border-t border-foreground/10 pt-4">
-                <div>
-                  <p className="text-sm text-foreground/70">Total previsto</p>
-                  <p className="headline text-3xl md:text-4xl" data-testid="list-total">
-                    {projection.priced ? formatBRL(projection.total) : "—"}
-                  </p>
+      <PageHeader title="Mercado" />
+      <div className="mx-auto max-w-5xl space-y-4 px-4 pb-8 md:px-6">
+        {nav}
+        <button onClick={onExit} className="btn-ghost -ml-2 gap-1 px-2" data-testid="back-to-lists">
+          <ChevronLeft className="size-4" aria-hidden /> Listas
+        </button>
+        <div className="flex flex-wrap items-end gap-3">
+          <div className="min-w-0 flex-[1_1_14rem]">
+            <div className="flex items-center gap-1">
+              <h2 className="min-w-0 text-[28px] leading-tight font-medium tracking-[-0.03em] break-words">{list.name}</h2>
+              <button type="button" onClick={() => setPanel("options")} className="btn-icon shrink-0" aria-label="Renomear ou copiar lista"><Pencil className="size-4" aria-hidden /></button>
+              <details className="relative shrink-0">
+                <summary className="btn-ghost size-11 list-none px-0" aria-label="Mais opções"><MoreHorizontal className="size-5" aria-hidden /></summary>
+                <div className="absolute right-0 z-30 mt-1 w-60 overflow-hidden rounded-3xl bg-surface p-1.5 shadow-[0_8px_30px_rgba(0,0,0,0.12)]" onClick={(e) => e.currentTarget.closest("details")?.removeAttribute("open")}>
+                  <button onClick={() => setPanel("staples")} className="flex min-h-12 w-full items-center gap-3 rounded-2xl px-4 text-left text-sm hover:bg-surface-2"><Pin className="size-4" aria-hidden /> Itens fixos</button>
+                  <button onClick={shareList} className="flex min-h-12 w-full items-center gap-3 rounded-2xl px-4 text-left text-sm hover:bg-surface-2"><Share2 className="size-4" aria-hidden /> Compartilhar lista</button>
+                  <button onClick={() => setPanel("import")} className="flex min-h-12 w-full items-center gap-3 rounded-2xl px-4 text-left text-sm hover:bg-surface-2"><FileUp className="size-4" aria-hidden /> Importar lista</button>
+                  <button onClick={() => setPanel("sections")} className="flex min-h-12 w-full items-center gap-3 rounded-2xl px-4 text-left text-sm hover:bg-surface-2"><Rows3 className="size-4" aria-hidden /> Organizar setores</button>
+                  <button onClick={() => setPanel("purchase")} className="flex min-h-12 w-full items-center gap-3 rounded-2xl px-4 text-left text-sm hover:bg-surface-2"><Receipt className="size-4" aria-hidden /> Registrar compra</button>
                 </div>
-                <div className="flex flex-wrap gap-2">
-                  <button type="button" onClick={() => setPanel("pick")} className="btn bg-foreground px-4 text-sm text-background">
-                    <ListPlus className="size-4" aria-hidden /> Escolher produtos
-                  </button>
-                  <button type="button" onClick={() => setShopping(true)} className="btn-primary px-4 text-sm" data-testid="open-shopping">
-                    <ShoppingBasket className="size-4" aria-hidden /> Ir ao mercado
-                  </button>
-                  <button type="button" onClick={() => setPanel("online")} className="btn bg-surface px-4 text-sm" data-testid="open-online">
-                    <Globe className="size-4" aria-hidden /> Comprar online
-                  </button>
-                </div>
-              </div>
-              <p className="text-xs text-foreground/70">
-                {projection.priced === 0
-                  ? "Ainda sem preços: vincule produtos às lojas ou registre o que pagou para ver a soma."
-                  : `${projection.priced} de ${toBuy.length} ${toBuy.length === 1 ? "item" : "itens"} com preço: preço de hoje no mercado escolhido${projection.fromStores < projection.priced ? " ou, sem ele, o último que vocês pagaram" : ""}, vezes as embalagens da lista.`}
-                {projection.missing.length > 0 && projection.priced > 0 && ` Sem preço: ${projection.missing.slice(0, 3).map((i) => i.name).join(", ")}${projection.missing.length > 3 ? ` e mais ${projection.missing.length - 3}` : ""}.`}
-              </p>
-              {split.base && (
-                <div className="space-y-3 border-t border-foreground/10 pt-4" data-testid="where-to-buy">
-                  <p className="text-sm text-foreground/75">Onde vocês escolheram comprar</p>
-                  <CartTiles split={split} storeName={storeName} />
-                  <CartVerdict split={split} storeName={storeName} />
-                  <button type="button" onClick={onExit} className="btn bg-foreground text-background" data-testid="choose-stores">Escolher o mercado de cada produto</button>
-                </div>
-              )}
-              <BasketCompare lines={lines} storeName={storeName} />
-            </section>
-          )}
-
-          <form onSubmit={submit} className={`card space-y-3 p-4 md:p-5 ${onList.length > 0 ? "lg:col-span-2" : "lg:col-span-5"}`}>
-            <p className="card-title">Adicionar</p>
-            <div className="flex gap-2">
-              <input
-                ref={inputRef}
-                className="input"
-                value={input}
-                onChange={(e) => {
-                  setInput(e.target.value);
-                  setSectionChoice("");
-                }}
-                aria-label="Adicionar item à lista"
-                enterKeyHint="done"
-                autoComplete="off"
-              />
-              <VoiceButton onText={addSpoken} onError={setVoiceMsg} />
-              <button type="submit" className="btn-primary size-12 shrink-0 px-0" aria-label="Adicionar" disabled={!parsed.name}>
-                <Plus className="size-5" />
-              </button>
+              </details>
             </div>
-            <p className="text-sm text-muted">Escreva a quantidade junto, como 2 kg de arroz.</p>
-            {voiceMsg && <p role="status" className="text-sm text-muted">{voiceMsg}</p>}
-            {parsed.name && (
-              <div className="flex flex-wrap items-center gap-2 text-sm">
-                <select
-                  className="pill pill-soft"
-                  value={effectiveSection}
-                  onChange={(e) => setSectionChoice(e.target.value)}
-                  aria-label="Setor do item"
-                >
-                  <option value="">Sem setor</option>
-                  {sections.map((s) => <option key={s.id} value={s.id}>{s.icon} {s.name}</option>)}
-                </select>
-                {!remembered && guessed && !sectionChoice && <span className="text-xs text-muted">sugerido</span>}
-                {(parsed.quantity != null || parsed.unit) && (
-                  <span className="chip border-transparent bg-foreground text-background">{formatQty(parsed.quantity, parsed.unit)}</span>
-                )}
-                <span className="ml-auto" aria-hidden>Marca</span>
-                <input
-                  className="input max-w-44 flex-1"
-                  value={brand}
-                  maxLength={60}
-                  onChange={(e) => setBrand(e.target.value)}
-                  aria-label="Marca preferida do item"
-                  autoComplete="off"
-                />
-              </div>
-            )}
-            {suggestions.length > 0 && (
-              <ul className="flex flex-wrap gap-2" aria-label="Itens que vocês já compraram">
-                {suggestions.map((s) => (
-                  <li key={s.id}>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setInput("");
-                        inputRef.current?.focus();
-                        add(s.name, parsed.quantity ?? s.quantity, parsed.unit ?? s.unit, s.section_id);
-                      }}
-                      className="pill pill-soft"
-                    >
-                      <span className="size-1.5 rounded-full bg-foreground/60" aria-hidden /> {s.name}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </form>
+            <p className="text-sm text-muted" data-testid="edit-count">{onList.length} {onList.length === 1 ? "item" : "itens"}{checkedCount > 0 && `, ${checkedCount} ${checkedCount === 1 ? "comprado" : "comprados"}`}</p>
+          </div>
+          <div>
+            <label htmlFor="dia-lista" className="label">Data da compra</label>
+            <input id="dia-lista" type="date" className="input w-44" value={list.shop_on ?? ""} onChange={async (e) => setError((await lists.setDate(list.id, e.target.value || null)) ?? "")} />
+          </div>
         </div>
+        <div className="flex flex-wrap gap-2 empty:hidden">
+          <RecipeSends listId={list.id} version={lists.counts} />
+          {checkedCount > 0 && <button type="button" onClick={clearChecked} className="pill">Tirar comprados</button>}
+        </div>
+
+        <form onSubmit={submit} className="card space-y-3 p-4">
+          <label htmlFor="buscar-item" className="label">Buscar ou acrescentar item</label>
+          <div className="flex gap-2">
+            <input
+              id="buscar-item"
+              ref={inputRef}
+              className="input"
+              value={input}
+              onChange={(e) => {
+                setInput(e.target.value);
+                setSectionChoice("");
+              }}
+              enterKeyHint="done"
+              autoComplete="off"
+            />
+            <VoiceButton onText={addSpoken} onError={setVoiceMsg} />
+          </div>
+          {voiceMsg && <p role="status" className="text-sm text-muted">{voiceMsg}</p>}
+          {parsed.name && (
+            <ul className="space-y-1.5" aria-label="Acrescentar à lista">
+              {suggestions.map((s) => (
+                <li key={s.id} className="flex min-h-13 items-center gap-3">
+                  <span className="min-w-0 flex-1"><span className="block font-medium break-words">{s.name}</span><span className="block text-sm break-words text-muted">{describe(s)}</span></span>
+                  <AddButton
+                    label={`Pôr ${s.name} na lista`}
+                    onClick={() => {
+                      setInput("");
+                      inputRef.current?.focus();
+                      add(s.name, parsed.quantity ?? s.quantity, parsed.unit ?? s.unit, s.section_id);
+                    }}
+                  />
+                </li>
+              ))}
+              {!known && (
+                <li className="flex flex-wrap items-center justify-end gap-3">
+                  <span className="min-w-0 flex-[1_1_8rem] font-medium break-words">{parsed.name}<span className="block text-sm font-normal text-muted">{["Item novo", parsed.quantity != null && formatQty(parsed.quantity, parsed.unit)].filter(Boolean).join(", ")}</span></span>
+                  <select className="input w-auto max-w-full" value={effectiveSection} onChange={(e) => setSectionChoice(e.target.value)} aria-label="Departamento do item novo">
+                    <option value="">Sem departamento</option>
+                    {sections.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                  </select>
+                  <AddButton type="submit" label={`Adicionar “${parsed.name}”`} />
+                </li>
+              )}
+            </ul>
+          )}
+        </form>
 
         {(!online || pending > 0) && (
           <p role="status" className="flex items-center gap-2 rounded-2xl bg-sky p-3 text-sm" data-testid="offline-status">
@@ -758,148 +663,34 @@ function GroceryListInner({ list, bar, shop, onExit, onCompare }: { list: Grocer
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             {[0, 1, 2, 3].map((i) => <div key={i} className="h-32 animate-pulse rounded-[28px] bg-surface" />)}
           </div>
-        ) : onList.length === 0 ? (
-          <div className="card flex min-h-64 flex-col justify-between gap-6 bg-sage p-6 md:p-8">
-            <p className="flex items-center gap-2 text-sm">
-              <ListChecks className="size-4" aria-hidden /> {list.name}
-            </p>
-            <div className="space-y-4">
-              <p className="headline text-4xl md:text-5xl">
-                A lista está vazia<span className="text-foreground/55">. Cada item lembra o setor e segue a ordem dos corredores.</span>
-              </p>
-              <div className="flex flex-wrap gap-2">
-                {items.length > 0 && <button onClick={() => setPanel("pick")} className="btn-primary">Escolher produtos</button>}
-                <button onClick={() => setPanel("staples")} className={items.length > 0 ? "btn border border-[#141414]/20" : "btn-primary"}>Adicionar itens fixos</button>
-                <button onClick={() => setPanel("import")} className="btn border border-[#141414]/20">Importar lista</button>
-              </div>
-            </div>
-          </div>
+        ) : !onList.length ? (
+          <p role="status">Esta lista está vazia. Escreva um item no campo acima.</p>
+        ) : !groups.length ? (
+          <p role="status">Nenhum item desta lista com esse nome.</p>
         ) : (
-          <>
-            {checkedCount > 0 && (
-              <div className="card flex flex-wrap items-center gap-3 bg-lime p-4 text-foreground md:px-6">
-                <p className="flex-1 text-sm font-medium">{checkedCount} {checkedCount === 1 ? "item" : "itens"} no carrinho</p>
-                <button onClick={() => setPanel("purchase")} className="btn bg-[#141414] text-white">Registrar preços</button>
-                <button onClick={clearChecked} className="btn border border-[#141414]/20">Limpar comprados</button>
-              </div>
+          <Masonry
+            items={groups}
+            getKey={(g) => g.section?.id ?? "none"}
+            weight={(g) => g.items.length + 1}
+            render={({ section, items: mine }) => (
+              <section className="card space-y-1 px-5 py-4" aria-label={section?.name ?? "Sem departamento"}>
+                <h3 className="card-title">{section?.name ?? "Sem departamento"}</h3>
+                <ul>
+                  {mine.map((item) => (
+                    <li key={item.id} className="flex min-h-16 items-center gap-3 border-t border-border py-2" data-testid="edit-row">
+                      <button type="button" onClick={() => setPanel({ edit: item })} className="min-h-11 min-w-0 flex-1 text-left" aria-label={`Editar ${item.name}`}>
+                        <span className={`block font-medium break-words ${item.checked ? "text-muted line-through" : ""}`}>{item.name}</span>
+                        <span className="block text-sm break-words text-muted">{[describe(item), item.note].filter(Boolean).join(", ")}</span>
+                      </button>
+                      <ListStepper name={item.name} quantity={item.quantity} unit={item.unit} onStep={(next) => (next > 0 ? update(item.id, { quantity: next }) : removeFromList(item))} />
+                    </li>
+                  ))}
+                </ul>
+              </section>
             )}
-            <Masonry
-              items={groups}
-              getKey={(g) => g.section?.id ?? "none"}
-              weight={(g) => g.items.length + 1.5}
-              render={({ section, items: list }) => (
-                <section key={section?.id ?? "none"} className="card p-2" aria-label={section?.name ?? "Sem setor"}>
-                  <h2 className="flex items-center gap-2 px-3 pt-3 pb-2">
-                    <span
-                      className="size-2.5 rounded-full"
-                      style={{ background: sectionTone(section?.position).dot }}
-                      aria-hidden
-                    />
-                    <span className="flex-1 card-title">{section?.name ?? "Sem setor"}</span>
-                    <span className="text-sm text-muted">{list.filter((i) => !i.checked).length}</span>
-                  </h2>
-                  <ul>
-                    {list.map((item) => (
-                      <li key={item.id} className="flex items-center rounded-2xl hover:bg-surface-2">
-                        {/* Só o círculo marca o item; o resto da linha abre os detalhes */}
-                        <button
-                          onClick={() => toggle(item)}
-                          className="flex size-12 shrink-0 items-center justify-center rounded-full"
-                          aria-pressed={item.checked}
-                          aria-label={item.checked ? `Desmarcar ${item.name}` : `Marcar ${item.name}`}
-                        >
-                          <span
-                            className={`flex size-6 items-center justify-center rounded-full border-[1.5px] transition ${
-                              item.checked ? "border-accent bg-accent text-accent-fg" : "border-foreground/25"
-                            }`}
-                          >
-                            {item.checked && <Check className="size-3.5" strokeWidth={3} />}
-                          </span>
-                        </button>
-                        <button
-                          onClick={() => setPanel({ edit: item })}
-                          className="flex min-h-13 min-w-0 flex-1 items-center gap-3 py-2 pr-3 text-left"
-                          aria-label={`Editar ${item.name}`}
-                        >
-                          {(() => {
-                            const img = (chosen.get(item.id) ?? prices.get(item.id)?.best)?.image_url;
-                            // Foto do produto escolhido na loja (some se a imagem não carregar)
-                            return img ? (
-                              // eslint-disable-next-line @next/next/no-img-element -- imagem da loja
-                              <img src={img} alt="" className={`size-10 shrink-0 rounded-lg bg-white object-contain ${item.checked ? "opacity-40" : ""}`} loading="lazy" onError={(e) => (e.currentTarget.style.display = "none")} />
-                            ) : null;
-                          })()}
-                          <span className={`min-w-0 flex-1 ${item.checked ? "text-muted line-through" : ""}`}>
-                            {item.name}
-                            {(() => {
-                              const b = chosen.get(item.id) ?? prices.get(item.id)?.best;
-                              const label = b ? productLabel(b) : "";
-                              return label ? <span className="block truncate text-xs text-muted">{label}</span> : null;
-                            })()}
-                            {item.note && <span className="block text-xs text-muted">{item.note}</span>}
-                          </span>
-                          {(item.quantity != null || item.unit) && (
-                            <span className="rounded-full bg-surface-2 px-2.5 py-0.5 text-sm text-muted">{formatQty(item.quantity, item.unit)}</span>
-                          )}
-                          {(() => {
-                            const pr = prices.get(item.id);
-                            const p = chosen.get(item.id);
-                            if (item.checked) return null;
-                            if (!p) return pr?.best && split.base ? <span className="max-w-24 text-right text-xs text-up">sem preço no {storeName(split.storeOf.get(item.id) ?? split.base)}</span> : null;
-                            const c = compareWithPaid(p, pr?.paid ?? null);
-                            return (
-                              <span className="flex flex-col items-end text-xs leading-tight" data-testid="item-price">
-                                <RowPrice value={Number(p.last_price)} />
-                                <span className="flex items-center gap-0.5 text-muted">
-                                  {c && c.direction !== "same" && (
-                                    <span className={`flex items-center ${c.direction === "down" ? "text-down" : "text-up"}`}>
-                                      {c.direction === "down" ? <ArrowDown className="size-3" aria-hidden /> : <ArrowUp className="size-3" aria-hidden />}
-                                      {formatPct(c.pct)}
-                                      <span className="sr-only">{c.direction === "down" ? " abaixo" : " acima"} do preço pago</span>
-                                    </span>
-                                  )}
-                                  {c && c.direction !== "same" && <span aria-hidden> · </span>}
-                                  {storeName(p.store_id)}
-                                </span>
-                              </span>
-                            );
-                          })()}
-                          {item.is_staple && <Pin className="size-3.5 text-muted" aria-label="item fixo" />}
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              )}
-            />
-          </>
+          />
         )}
       </div>
-
-      {shopping && !loading && (pricesReady || !online) && (
-        <ShoppingMode
-          startStore={shop}
-          listName={list.name}
-          items={items}
-          sections={sections}
-          prices={prices}
-          stores={storeMap}
-          storeOf={split.storeOf}
-          online={online}
-          pending={pending}
-          onToggle={(item) => toggle(item)}
-          onNotFound={(item) => update(item.id, { on_list: false, checked: false, checked_at: null })}
-          onRestore={(item) => update(item.id, { on_list: true, checked: item.checked, checked_at: item.checked_at })}
-          onClose={() => (direct ? onExit() : setShopping(false))}
-        />
-      )}
-
-      {undo && (
-        <div role="status" className="fixed inset-x-4 bottom-28 z-40 mx-auto flex max-w-md items-center gap-3 rounded-full bg-foreground px-5 py-3 text-sm text-background shadow-lg md:bottom-6">
-          <span className="flex-1">{undo.label}</span>
-          <button onClick={() => { undo.run(); setUndo(null); }} className="rounded-full bg-lime px-3 py-1 font-medium text-foreground">Desfazer</button>
-        </div>
-      )}
 
       <Sheet open={typeof panel === "object" && panel !== null} title="Editar item" onClose={() => setPanel(null)}>
         {typeof panel === "object" && panel !== null && (
@@ -911,20 +702,8 @@ function GroceryListInner({ list, bar, shop, onExit, onCompare }: { list: Grocer
           />
         )}
       </Sheet>
-      <Sheet open={panel === "online"} title="Comprar online" onClose={() => setPanel(null)}>
-        <OnlineOrder items={items} storeOf={split.storeOf} prices={prices} stores={storeMap} onMarkBought={(item) => !item.checked && toggle(item)} />
-      </Sheet>
-      <Sheet open={panel === "pick"} title="Escolher produtos" onClose={() => setPanel(null)}>
-        <ProductPicker
-          items={items}
-          sections={sections}
-          prices={prices}
-          listTotal={projection.total}
-          onAdd={(ids) => {
-            mutate({ kind: "update", ids, patch: { on_list: true, checked: false, checked_at: null } });
-            setPanel(null);
-          }}
-        />
+      <Sheet open={panel === "options"} title={list.name} onClose={() => setPanel(null)}>
+        <ListOptions api={{ ...lists, active: list, remove: (id) => { onExit(); return lists.remove(id); } }} onDone={() => setPanel(null)} />
       </Sheet>
       <Sheet open={panel === "staples"} title="Itens fixos" onClose={() => setPanel(null)}>
         <StaplesPicker
@@ -943,10 +722,8 @@ function GroceryListInner({ list, bar, shop, onExit, onCompare }: { list: Grocer
       <Sheet open={panel === "sections"} title="Organizar setores" onClose={() => setPanel(null)}>
         <SectionsEditor householdId={household.id} sections={sections} onChange={load} />
       </Sheet>
-      <Sheet open={panel === "purchase" || panel === "nfce"} title="Registrar compra" onClose={() => setPanel(null)}>
+      <Sheet open={panel === "purchase"} title="Registrar compra" onClose={() => setPanel(null)}>
         <PurchaseRecorder
-          key={String(panel)}
-          startWithNfce={panel === "nfce"}
           householdId={household.id}
           items={onList.filter((i) => i.checked)}
           allItems={items}
@@ -960,10 +737,7 @@ function GroceryListInner({ list, bar, shop, onExit, onCompare }: { list: Grocer
             const onListIds = ids.filter((id) => items.some((i) => i.id === id && i.on_list));
             if (removeFromList && onListIds.length) {
               mutate({ kind: "update", ids: onListIds, patch: { on_list: false, checked: false, checked_at: null } });
-              setUndo({
-                label: `${onListIds.length} ${onListIds.length === 1 ? "item do cupom saiu" : "itens do cupom saíram"} da lista`,
-                run: () => mutate({ kind: "update", ids: onListIds, patch: { on_list: true } }),
-              });
+              offerUndo(`${onListIds.length} ${onListIds.length === 1 ? "item do cupom saiu" : "itens do cupom saíram"} da lista`, () => mutate({ kind: "update", ids: onListIds, patch: { on_list: true } }));
             }
           }}
         />

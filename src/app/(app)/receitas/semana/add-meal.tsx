@@ -1,22 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { Check, Minus, Plus, Search } from "lucide-react";
+import { Check, Search } from "lucide-react";
 import { normText } from "@/lib/recipes/search";
 import { MEALS } from "@/lib/recipes/week";
 import type { Meal, Recipe } from "@/lib/types";
+import { Portions } from "@/components/stepper";
 
 export type PlanRecipe = Pick<Recipe, "id" | "title" | "servings" | "tags" | "favorite">;
-
-export function Portions({ value, onChange }: { value: number; onChange: (n: number) => void }) {
-  return (
-    <div className="flex items-center gap-1 rounded-full bg-surface-2 p-1" role="group" aria-label="Porções">
-      <button type="button" className="flex size-9 items-center justify-center rounded-full bg-surface disabled:opacity-40" disabled={value <= 1} onClick={() => onChange(value - 1)} aria-label="Menos porções"><Minus className="size-3.5" /></button>
-      <span className="min-w-20 text-center text-sm whitespace-nowrap" aria-live="polite">{value} {value === 1 ? "porção" : "porções"}</span>
-      <button type="button" className="flex size-9 items-center justify-center rounded-full bg-surface disabled:opacity-40" disabled={value >= 100} onClick={() => onChange(value + 1)} aria-label="Mais porções"><Plus className="size-3.5" /></button>
-    </div>
-  );
-}
 
 /** Escolhe refeição, receita e porções para um dia. */
 export function AddMeal({ recipes, preset, onAdd }: { recipes: PlanRecipe[]; preset: string | null; onAdd: (meal: Meal, recipe: PlanRecipe, servings: number | null) => Promise<string | null> }) {
