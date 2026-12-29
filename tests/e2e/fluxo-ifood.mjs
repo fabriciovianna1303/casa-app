@@ -1,5 +1,5 @@
 /**
- * Mercados do iFood: comprar a lista item por item na busca do mercado, ligar, desligar e adicionar pelo link. Sem Docker: Supabase falso.
+ * Mercados do iFood: comprar a lista item por item na busca do mercado, marcar só alguns, ligar, desligar e adicionar pelo link. Sem Docker: Supabase falso.
  * export NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54399 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=teste
  * npm run build && npx next start -p 3105
  * Rode: CHROME_PATH=... node tests/e2e/fluxo-ifood.mjs /tmp/telas
@@ -56,22 +56,34 @@ try {
   // 1. Comprar item por item
   await p.getByTestId("open-ifood").click();
   const sheet = p.getByRole("dialog", { name: "Comprar no iFood" });
-  await sheet.getByText("0 de 3 abertos").waitFor();
+  const bought = sheet.getByTestId("ifood-bought");
+  const tick = (name) => sheet.getByRole("checkbox", { name: `Comprei ${name}` });
+  const flip = async (name) => { await tick(name).focus(); await p.keyboard.press("Space"); };
+  await sheet.getByText("3 itens para comprar").waitFor();
   must((await sheet.getByRole("combobox").locator("option").allInnerTexts()).join() === "Assaí,Pão de Açúcar", "só os mercados ligados deveriam aparecer");
+  must((await bought.count()) === 0, "nada marcado: não há o que comprar");
   await fits("comprar");
   await shot("1-comprar");
-  const names = await sheet.getByTestId("ifood-item").evaluateAll((l) => l.map((a) => a.getAttribute("aria-label")));
-  must(names.length === 3, "faltou item");
   const u = await opens(sheet.getByRole("link", { name: "Buscar Arroz no iFood" }));
   must(u.origin === "https://www.ifood.com.br" && u.pathname === PATHS["Assaí"] && u.searchParams.get("buscar") === "Arroz integral Camil", `endereço errado: ${u}`);
-  await sheet.getByText("1 de 3 abertos").waitFor();
+  must(await tick("Arroz").isChecked(), "abrir deveria marcar");
+  await sheet.getByText("Marcar 1 item como comprado").waitFor();
   await opens(sheet.getByTestId("ifood-next"));
-  await sheet.getByText("2 de 3 abertos").waitFor();
+  await sheet.getByText("Marcar 2 itens como comprados").waitFor();
   await shot("2-abertos");
+  await flip("Arroz");
+  await sheet.getByText("Marcar 1 item como comprado").waitFor();
+  log("Comprar: só mercados ligados, busca certa, abrir marca e o círculo desmarca");
+
+  // O celular fechou o Hestia no meio: o andamento continua
+  await p.reload();
+  await p.getByTestId("open-ifood").click();
+  await sheet.getByText("Marcar 1 item como comprado").waitFor();
+  must(!(await tick("Arroz").isChecked()) && (await sheet.getByRole("link", { name: "Buscar Arroz no iFood, já aberto" }).count()) === 1, "o andamento se perdeu");
   await sheet.getByRole("combobox").selectOption({ label: "Pão de Açúcar" });
-  await sheet.getByText("0 de 3 abertos").waitFor();
   must((await opens(sheet.getByTestId("ifood-next"))).pathname === PATHS["Pão de Açúcar"], "deveria abrir no mercado novo");
-  log("Comprar: só mercados ligados, busca certa, trocar de mercado recomeça");
+  await sheet.getByText("Marcar 2 itens como comprados").waitFor();
+  log("Recarregar mantém o andamento; outro mercado procura o que não foi marcado");
 
   // 2. Escolher mercados
   await sheet.getByRole("button", { name: "Escolher mercados" }).click();
@@ -92,22 +104,45 @@ try {
   must((await sheet.getByRole("combobox").locator("option").count()) === 4, "os mercados novos deveriam aparecer");
   log("Mercados: ligar, link recusado e link aceito");
 
-  // 3. Comprada, com desfazer
-  while (await sheet.getByTestId("ifood-next").count()) await opens(sheet.getByTestId("ifood-next"));
-  await sheet.getByRole("button", { name: "Marcar como comprada" }).click();
-  await p.getByText("Compra marcada como feita.").waitFor();
+  // 3. Só os marcados viram comprados
+  const done = () => tables.grocery_list_items.filter((r) => r.checked).length;
+  await bought.click();
+  await sheet.getByText("2 itens comprados.").waitFor();
+  await sheet.getByText("1 item para comprar").waitFor();
   await p.waitForTimeout(300);
-  must(tables.grocery_list_items.every((r) => r.checked), "os itens deveriam ficar comprados");
-  await p.getByRole("button", { name: "Desfazer" }).first().click();
-  await p.waitForTimeout(400);
-  must(tables.grocery_list_items.every((r) => !r.checked), "desfazer não voltou os itens");
-  log("Marcar como comprada e desfazer");
+  must(done() === 2, "só os dois marcados deveriam ficar comprados");
+  await shot("5-alguns");
+  await sheet.getByRole("button", { name: "Desfazer" }).click();
+  await sheet.getByText("3 itens para comprar").waitFor();
+  await sheet.getByText("Marcar 2 itens como comprados").waitFor();
+  await p.waitForTimeout(300);
+  must(done() === 0, "desfazer não voltou os itens");
+  while (await sheet.getByTestId("ifood-next").count()) await opens(sheet.getByTestId("ifood-next"));
+  await sheet.getByText("Marcar 3 itens como comprados").click();
+  await sheet.getByText("Tudo comprado nesta lista.").waitFor();
+  await p.waitForTimeout(300);
+  must(done() === 3, "todos deveriam ficar comprados");
+  await sheet.getByRole("button", { name: "Fechar" }).click();
+  must((await p.getByTestId("open-ifood").count()) === 0, "sem nada a comprar, o botão some");
+  log("Marcar só alguns, desfazer e marcar o resto");
 
   // 4. Ajustes
   await p.goto(`${BASE}/ajustes`);
   await p.getByTestId("ifood-settings").click();
   await p.getByRole("dialog", { name: "Mercados do iFood" }).getByRole("switch", { name: "Assaí" }).waitFor({ state: "attached" });
   await shot("4-ajustes");
+  // Tema escuro: a bolinha contrasta com o fundo, ligada e desligada
+  tables.ifood_stores[2].active = false;
+  await p.emulateMedia({ colorScheme: "dark" });
+  await p.reload();
+  await p.getByTestId("ifood-settings").click();
+  const colors = (name) => p.getByRole("switch", { name }).evaluate((el) => [el.nextElementSibling, el.nextElementSibling.firstElementChild].map((x) => getComputedStyle(x).backgroundColor).join(" "));
+  await p.getByRole("switch", { name: "Extra" }).waitFor({ state: "attached" });
+  must((await colors("Assaí")) === "rgb(227, 245, 138) rgb(20, 20, 20)", `ligado no escuro: ${await colors("Assaí")}`);
+  must((await colors("Extra")) === "rgb(108, 108, 115) rgb(242, 242, 240)", `desligado no escuro: ${await colors("Extra")}`);
+  await shot("6-escuro");
+  await p.emulateMedia({ colorScheme: "light" });
+  must((await colors("Assaí")) === "rgb(20, 20, 20) rgb(255, 255, 255)" && (await colors("Extra")) === "rgb(140, 140, 145) rgb(255, 255, 255)", "o tema claro não deveria mudar");
   must(!errors.length, `erros na página: ${errors.join("; ")}`);
   log("Ajustes: mesma lista de mercados");
 } catch (e) {

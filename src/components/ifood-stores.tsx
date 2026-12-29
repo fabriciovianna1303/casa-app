@@ -83,8 +83,8 @@ export function IfoodStores({ ifood }: { ifood: ReturnType<typeof useIfoodStores
               <label className="flex min-h-13 cursor-pointer items-center gap-3 rounded-[18px] bg-field px-3.5 py-1.5">
                 <span className="min-w-0 flex-1 font-medium break-words">{s.name}</span>
                 <input type="checkbox" role="switch" className="peer sr-only" checked={s.active} onChange={(e) => toggle(s.id, e.target.checked)} />
-                <span aria-hidden className="flex h-6.5 w-11 shrink-0 rounded-full bg-[#8c8c91] p-[3px] peer-checked:justify-end peer-checked:bg-accent peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-foreground">
-                  <span className="size-5 rounded-full bg-white" />
+                <span aria-hidden className="flex h-6.5 w-11 shrink-0 rounded-full p-[3px] peer-checked:justify-end peer-checked:bg-accent peer-not-checked:bg-[#8c8c91] peer-checked:[&>span]:bg-accent-fg dark:peer-not-checked:bg-[#6c6c73] peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-foreground">
+                  <span className="size-5 rounded-full bg-white dark:bg-[#f2f2f0]" />
                 </span>
               </label>
             </li>

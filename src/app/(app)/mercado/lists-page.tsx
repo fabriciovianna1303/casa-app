@@ -99,7 +99,6 @@ export function ListsPage({ market, lists, onNew, onEdit, onShop }: { market: Ma
   const toBuy = items.filter((i) => !i.checked);
   function bought(ids: string[]) {
     setClosing(null);
-    setIfood(false);
     setBought(ids, true);
     toast({ text: "Compra marcada como feita.", action: { label: "Desfazer", run: () => setBought(ids, false) } });
   }
@@ -305,7 +304,7 @@ export function ListsPage({ market, lists, onNew, onEdit, onShop }: { market: Ma
         {cart && allStores.get(cart.store.id) && <CloseCart key={cart.store.id} store={allStores.get(cart.store.id)!} entries={entries} onBought={() => bought(entries.map((e) => e.item.id))} />}
       </Sheet>
       <Sheet open={ifood} title="Comprar no iFood" onClose={() => setIfood(false)}>
-        {ifood && <IfoodCart householdId={household.id} items={toBuy} onBought={() => bought(toBuy.map((i) => i.id))} />}
+        {ifood && list && <IfoodCart key={list.id} householdId={household.id} listId={list.id} items={toBuy} error={error} onBought={setBought} />}
       </Sheet>
     </div>
   );
