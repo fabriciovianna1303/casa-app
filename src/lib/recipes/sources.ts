@@ -70,12 +70,33 @@ export function parseYouTubeDescription(html: string): string | null {
 
 /**
  * Instagram: og:description vem como
- * '123 likes, 4 comments - perfil on March 3, 2026: "legenda...". '
+ * '123 likes, 4 comments - perfil on March 3, 2026: "legenda...". ' ou, em português e sem curtidas,
+ * 'perfil no March 3, 2026: "legenda..."'
  */
 export function cleanInstagramDescription(desc: string): { caption: string; author: string | null } {
-  const m = desc.match(/^[\d.,\sKkMm]+(?:likes?|curtidas?)[^-]*-\s*([^\s]+)\s+(?:on|em)\s+[^:]+:\s*["“]([\s\S]*)["”]\.?\s*$/i);
+  const m = desc.match(/^(?:[\d.,\sKkMm]+(?:mil\s+|mi\s+)?(?:likes?|curtidas?)[^-]*-\s*)?([\w.]+)\s+(?:on|em|no|in)\s+[^:"“]{4,40}:\s*["“]([\s\S]*)["”]\.?\s*$/i);
   if (m) return { caption: m[2].trim(), author: m[1] };
   return { caption: desc.trim(), author: null };
+}
+
+/** Primeira linha da legenda, sem emojis nem hashtags: serve de título do post */
+export function headline(caption: string): string | null {
+  const line = caption.split("\n").map((l) => l.replace(/#[\p{L}\p{N}_]+|\p{Extended_Pictographic}|\u200d|\ufe0f/gu, " ").replace(/\s+/g, " ").trim()).find((l) => /\p{L}{3}/u.test(l));
+  return line?.slice(0, 120).trim() ?? null;
+}
+
+type TikTokItem = { desc?: string; author?: { nickname?: string; uniqueId?: string }; video?: { cover?: string } };
+
+/** Legenda, autor e capa que o TikTok embute na página pública do vídeo como JSON */
+export function parseTikTokPage(html: string): { caption: string | null; author: string | null; cover: string | null } | null {
+  const m = html.match(/<script id="__UNIVERSAL_DATA_FOR_REHYDRATION__"[^>]*>([\s\S]*?)<\/script>/);
+  if (!m) return null;
+  try {
+    const item = (JSON.parse(m[1]) as { __DEFAULT_SCOPE__?: Record<string, { itemInfo?: { itemStruct?: TikTokItem } }> }).__DEFAULT_SCOPE__?.["webapp.video-detail"]?.itemInfo?.itemStruct;
+    return item ? { caption: item.desc?.trim() || null, author: item.author?.nickname || item.author?.uniqueId || null, cover: item.video?.cover || null } : null;
+  } catch {
+    return null;
+  }
 }
 
 const UA = "Mozilla/5.0 (compatible; HestiaApp/1.0; uso pessoal)";
@@ -131,7 +152,14 @@ export async function fetchSource(url: string): Promise<SourceInfo> {
 
   if (platform === "instagram" || platform === "outro" || (!info.caption && platform === "tiktok")) {
     const html = await getText(url);
-    if (html) {
+    // Em 12/2026 o oEmbed do TikTok parou de mandar legenda, autor e capa
+    const tiktok = html && platform === "tiktok" ? parseTikTokPage(html) : null;
+    if (tiktok) {
+      info.caption = tiktok.caption;
+      info.author = info.author ?? tiktok.author;
+      info.thumbnailUrl = info.thumbnailUrl ?? tiktok.cover;
+      info.title = info.title ?? headline(tiktok.caption ?? "");
+    } else if (html) {
       const meta = parseMetaTags(html);
       const desc = meta["og:description"] ?? meta["description"] ?? meta["twitter:description"] ?? null;
       if (desc) {
@@ -139,6 +167,8 @@ export async function fetchSource(url: string): Promise<SourceInfo> {
           const c = cleanInstagramDescription(desc);
           info.caption = c.caption;
           info.author = info.author ?? c.author;
+          // O og:title repete a legenda inteira
+          if (c.author) info.title = headline(c.caption);
         } else info.caption = info.caption ?? desc;
       }
       info.title = info.title ?? meta["og:title"] ?? null;
