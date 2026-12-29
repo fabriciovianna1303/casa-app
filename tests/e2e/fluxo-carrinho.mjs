@@ -140,6 +140,7 @@ try {
   await row("Salsicha").getByRole("button", { name: "Aumentar Salsicha" }).click();
   await row("Salsicha").getByRole("group", { name: "Salsicha" }).getByText("2", { exact: true }).waitFor();
   await p.getByRole("button", { name: "Detalhes de Salsicha" }).click();
+  await p.getByRole("button", { name: "Editar marca, peso e departamento" }).click();
   const sheet = p.getByRole("dialog", { name: "Detalhes do produto" });
   await sheet.getByRole("group", { name: "quantidade" }).getByText("2", { exact: true }).waitFor();
   await sheet.getByRole("button", { name: "Diminuir quantidade" }).click();
@@ -148,6 +149,7 @@ try {
   await sheet.getByRole("button", { name: "Tirar do carrinho" }).click();
   await p.getByTestId("open-cart").getByText("5 itens no carrinho").waitFor();
   await p.getByRole("button", { name: "Detalhes de Salsicha" }).click();
+  await p.getByRole("button", { name: "Editar marca, peso e departamento" }).click();
   await sheet.getByRole("button", { name: "Pôr no carrinho" }).click();
   await p.getByTestId("open-cart").getByText("6 itens no carrinho").waitFor();
   await row("Palmito").getByRole("button", { name: "Diminuir Palmito" }).click();

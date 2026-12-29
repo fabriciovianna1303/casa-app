@@ -19,6 +19,7 @@ import { TOAST_ACTION_MS, useToast } from "@/components/toast";
 import { count, describe, Photo, Pills, qtyText, STATUS_BORDER } from "./market-ui";
 import { PricePanel } from "./price-panel";
 import { ProductDetail, type Shown } from "./product-detail";
+import { ProductPicker } from "./product-picker";
 import { ProductForm, type Qty } from "./product-form";
 import type { useLists } from "./use-lists";
 import type { Market } from "./use-market";
@@ -46,6 +47,7 @@ export function ProductsPage({ market, lists, form, setForm, onOpenLists }: { ma
   const [created, setCreated] = useState("");
   const [panel, setPanel] = useState<GroceryItem | null>(null);
   const [detail, setDetail] = useState<Shown | null>(null);
+  const [picking, setPicking] = useState<GroceryItem | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [syncError, setSyncError] = useState(false);
   const round = useRef(0);
@@ -176,6 +178,8 @@ export function ProductsPage({ market, lists, form, setForm, onOpenLists }: { ma
     if (toCart === "tirar") saveCart(new Map([...cart].filter(([id]) => id !== row.id)));
     else if (toCart) saveCart(new Map(cart).set(row.id, toCart));
     setForm(null);
+    setPicking(null);
+    reloadPrices();
     toast(toCart === "tirar" ? `${row.name} saiu do carrinho.` : toCart ? `${row.name} está no carrinho.` : `${row.name} salvo.`);
     // Procura o produto nos mercados por trás; o preço aparece quando chegar
     if (search && row.auto_price !== false)
@@ -282,7 +286,7 @@ export function ProductsPage({ market, lists, form, setForm, onOpenLists }: { ma
               <h2 className="card-title">{g.section?.name ?? "Sem departamento"}</h2>
               <ul className="grid grid-cols-1 gap-2.5 xl:grid-cols-2">
                 {g.items.map((item) => (
-                  <ProductCard key={item.id} item={item} qty={cart.get(item.id)} priced={!!storeId} offer={offers.get(item.id)} info={byItem.get(item.id)} onStep={(dir) => step(item, dir)} onOpen={() => setForm({ item })} onAccept={accept} onSearch={() => setPanel(item)} onSeen={(o) => setDetail({ item, product: o.product })} />
+                  <ProductCard key={item.id} item={item} qty={cart.get(item.id)} priced={!!storeId} offer={offers.get(item.id)} info={byItem.get(item.id)} onStep={(dir) => step(item, dir)} onOpen={() => (storeId ? setPicking(item) : setForm({ item }))} onAccept={accept} onSearch={() => setPicking(item)} onSeen={(o) => setDetail({ item, product: o.product })} />
                 ))}
               </ul>
             </section>
@@ -322,7 +326,21 @@ export function ProductsPage({ market, lists, form, setForm, onOpenLists }: { ma
           />
         )}
       </Sheet>
-      <ProductDetail shown={detail} storeName={storeName} onClose={() => setDetail(null)} />
+      <Sheet open={!!picking && !!storeId} title="Escolher produto" onClose={() => setPicking(null)}>
+        {picking && storeId && (
+          <ProductPicker
+            key={picking.id}
+            item={picking}
+            stores={stores}
+            storeId={storeId}
+            products={byItem.get(picking.id)?.products ?? []}
+            cart={{ now: cart.get(picking.id) ?? null }}
+            onEdit={() => { setForm({ item: picking }); setPicking(null); }}
+            onDone={onSaved}
+          />
+        )}
+      </Sheet>
+      <ProductDetail shown={detail} storeName={storeName} onChange={detail ? () => { setPicking(detail.item); setDetail(null); } : undefined} onClose={() => setDetail(null)} />
       <Sheet open={!!panel} title={panel?.name ?? "Preços"} onClose={() => { setPanel(null); market.reload(); reloadPrices(); }}>
         {panel && <PricePanel item={panel} last={lastPaid(byItem.get(panel.id))} />}
       </Sheet>
@@ -366,7 +384,7 @@ function ProductCard({ item, qty, priced, offer, info, onStep, onOpen, onAccept,
           <p className="text-sm break-words">No site: {offer.product.name}</p>
           <div className="flex flex-wrap gap-2">
             <button type="button" onClick={() => onAccept(offer)} className="btn-secondary px-4 text-sm"><Check className="size-4" aria-hidden /> Serve para nós</button>
-            <button type="button" onClick={onSearch} className="btn-secondary px-4 text-sm"><Search className="size-4" aria-hidden /> Ajustar busca</button>
+            <button type="button" onClick={onSearch} className="btn-secondary px-4 text-sm"><Search className="size-4" aria-hidden /> Ver opções</button>
           </div>
         </div>
       )}

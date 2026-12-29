@@ -43,3 +43,17 @@ describe("nome do produto não aceita palavra curta de outro produto", () => {
     expect(matchesQuery("Refrig Coca Cola 2L", "Refrigerante")).toBe(true);
   });
 });
+
+describe("nome fora de ordem", () => {
+  it.each([
+    ["Carne Moída Patinho Bovino Resfriado 500g", "Patinho", null],
+    ["Carne Moída Patinho Bovino Resfriado 500g", "Patinho moído", null],
+    ["Nestlé Aveia em Flocos Finos 170g", "Aveia", "Nestlé"],
+    ["Biscoito Maizena Bauducco 170g", "Biscoito Maisena", "Bauducco"],
+  ])("%s é %s", (name, query, brand) => expect(matchesQuery(name, query, brand)).toBe(true));
+  it.each([
+    ["Macarrão Clean Foods Fit com Patinho Moído 225g", "Patinho", "Clean Foods"],
+    ["Biscoito Nestlé de Aveia 170g", "Aveia", "Nestlé"],
+    ["Coca Cola 2L", "Coco", "Coca Cola"],
+  ])("%s não é %s", (name, query, brand) => expect(matchesQuery(name, query, brand)).toBe(false));
+});

@@ -70,7 +70,7 @@ export async function gather(
       // A segunda busca é um extra: se falhar, vale o que a primeira achou
       const more = await s.adapter.search(terms, s.location, fetchFn).catch(() => []);
       const seen = new Set((found.get(s.id) ?? []).map((o) => o.externalId));
-      found.set(s.id, [...(found.get(s.id) ?? []), ...mark(s.id, more.filter((c) => !seen.has(c.externalId) && fits(c.name, want.product, want.variety)))]);
+      found.set(s.id, [...(found.get(s.id) ?? []), ...mark(s.id, more.filter((c) => !seen.has(c.externalId) && fits(c.name, want.product, want.variety, c.brand)))]);
     }),
   );
   return { lineup: lineUp(found, want), failed };

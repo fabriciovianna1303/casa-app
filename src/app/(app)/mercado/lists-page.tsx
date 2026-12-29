@@ -5,6 +5,8 @@ import { Check, Info, ListChecks, Plus, ShoppingBasket, Trash2 } from "lucide-re
 import { formatBRL } from "@/lib/format";
 import { assignStores, cheapestStore, comparePair, statusOf, storeGap, type StoreGap } from "@/lib/market-pages";
 import { formatPct } from "@/lib/prices";
+import { createClient } from "@/lib/supabase/client";
+import type { GroceryItem } from "@/lib/types";
 import { readScreen, writeScreen } from "@/lib/screen-cache";
 import { splitCart } from "@/lib/store-cart";
 import { useHousehold } from "@/components/household-provider";
@@ -13,6 +15,7 @@ import { useToast } from "@/components/toast";
 import { CloseCart, type CartEntry } from "./close-cart";
 import { count, describe, ListStepper, STATUS_BORDER } from "./market-ui";
 import { ProductDetail } from "./product-detail";
+import { ProductPicker } from "./product-picker";
 import { useListLines, type Market } from "./use-market";
 import type { useLists } from "./use-lists";
 
@@ -30,6 +33,8 @@ export function ListsPage({ market, lists, onNew, onEdit, onShop }: { market: Ma
   const { rows, error, chooseStores, setBought, setQty, setOnList } = useListLines(household.id, list?.id ?? null);
   const [choice, setChoice] = useState<Choice>({});
   const [detail, setDetail] = useState<{ itemId: string; storeId: string } | null>(null);
+  // Item aberto em "Escolher produto", no mercado em que ele falta ou em que vai ser trocado
+  const [picking, setPicking] = useState<{ itemId: string; storeId: string } | null>(null);
   const [closing, setClosing] = useState<string | null>(null);
   const [dateError, setDateError] = useState("");
   const listId = list?.id;
@@ -101,6 +106,17 @@ export function ListsPage({ market, lists, onNew, onEdit, onShop }: { market: Ma
     toast({ text: `${name} saiu da lista.`, action: { label: "Desfazer", run: () => setOnList(id, true) } });
   }
   const gapText = (g: StoreGap) => (g.cheaper ? `${storeName(g.cheaper === "a" ? a! : b!)} ${formatBRL(g.diff)} mais barato (${formatPct(g.pct)})` : "Mesmo preço");
+
+  const pickItem = picking && catalog.find((i) => i.id === picking.itemId);
+  function onPicked(row: GroceryItem, search: boolean) {
+    market.setItems((prev) => prev.map((x) => (x.id === row.id ? row : x)));
+    setPicking(null);
+    market.reloadPrices();
+    toast(`${row.name} salvo.`);
+    // Nome novo: procura de novo nos outros mercados, por trás
+    if (search && row.auto_price !== false)
+      createClient().functions.invoke("precos", { body: { action: "auto", householdId: household.id, itemId: row.id, force: true } }).then(() => market.reloadPrices());
+  }
 
   const detailItem = detail && items.find((i) => i.id === detail.itemId);
   const detailOffer = detail && offers.get(detail.itemId)?.get(detail.storeId);
@@ -203,7 +219,9 @@ export function ListsPage({ market, lists, onNew, onEdit, onShop }: { market: Ma
                         <Info className="size-5 shrink-0" aria-hidden />
                       </button>
                     ) : (
-                      <p className={`flex min-h-15 items-center rounded-2xl border-2 px-3 py-2 text-muted ${STATUS_BORDER.out}`}>Não tem no {storeName(a)}</p>
+                      <button type="button" onClick={() => setPicking({ itemId: i.id, storeId: a })} className={`flex min-h-15 w-full flex-wrap items-center justify-between gap-x-3 rounded-2xl border-2 px-3 py-2 text-left ${STATUS_BORDER.out}`}>
+                        <span className="text-muted">Não tem no {storeName(a)}</span> <span className="text-sm font-medium underline">Ver opções</span>
+                      </button>
                     ))}
                     {mode === "dois" && a && b && (
                       <div role="group" aria-label={`Onde comprar ${i.name}`} className="grid grid-cols-2 gap-2">
@@ -212,8 +230,9 @@ export function ListsPage({ market, lists, onNew, onEdit, onShop }: { market: Ma
                           const on = storeOf(i.id) === id;
                           return (
                             <div key={id} className={`flex min-h-16 min-w-0 rounded-2xl border-2 ${STATUS_BORDER[status]} ${on ? "bg-accent text-accent-fg" : "bg-field"} ${o ? "" : "text-muted"}`}>
-                              <button type="button" disabled={!o} aria-pressed={on} onClick={() => chooseStores(new Map([[i.id, id]]))} className="flex min-w-0 flex-1 flex-col justify-center py-1.5 pl-3 text-left">
+                              <button type="button" aria-pressed={o ? on : undefined} onClick={() => (o ? chooseStores(new Map([[i.id, id]])) : setPicking({ itemId: i.id, storeId: id }))} className="flex min-w-0 flex-1 flex-col justify-center py-1.5 pl-3 text-left">
                                 <span className="font-medium tabular-nums">{o ? formatBRL(o.pay) : "Não tem"}</span>
+                                {!o && <span className="text-[13px] font-medium text-foreground underline">Ver opções</span>}
                                 <span className="text-[13px] break-words">{storeName(id)}{status === "similar" && ", similar"}</span>
                               </button>
                               {o && <button type="button" onClick={() => setDetail({ itemId: i.id, storeId: id })} className="flex w-11 shrink-0 items-center justify-center" aria-label={`Ver ${i.name} no ${storeName(id)}`}><Info className="size-5" aria-hidden /></button>}
@@ -269,8 +288,14 @@ export function ListsPage({ market, lists, onNew, onEdit, onShop }: { market: Ma
         shown={detailItem && detailOffer ? { item: detailItem, product: detailOffer.product } : null}
         storeName={storeName}
         action={detail && mode === "dois" && storeOf(detail.itemId) !== detail.storeId ? { label: `Escolher no ${storeName(detail.storeId)}`, run: () => { chooseStores(new Map([[detail.itemId, detail.storeId]])); setDetail(null); } } : null}
+        onChange={() => { setPicking(detail); setDetail(null); }}
         onClose={() => setDetail(null)}
       />
+      <Sheet open={!!pickItem} title="Escolher produto" onClose={() => setPicking(null)}>
+        {pickItem && picking && (
+          <ProductPicker key={pickItem.id} item={pickItem} stores={stores} storeId={picking.storeId} products={market.byItem.get(pickItem.id)?.products ?? []} onDone={(row, _, search) => onPicked(row, search)} />
+        )}
+      </Sheet>
       <Sheet open={!!cart} title={cart ? `Fechar compra no ${cart.store.name}` : "Fechar compra"} onClose={() => setClosing(null)}>
         {cart && allStores.get(cart.store.id) && <CloseCart key={cart.store.id} store={allStores.get(cart.store.id)!} entries={entries} onBought={() => bought(entries.map((e) => e.item.id))} />}
       </Sheet>
