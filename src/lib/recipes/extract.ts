@@ -68,9 +68,78 @@ type GeminiResponse = {
 
 export type VideoInput = { fileUri: string; mimeType?: string };
 
+/** Sem resposta neste tempo, o próximo modelo começa também, sem desistir do anterior. */
+const HEDGE_MS = 6_000;
+
+/**
+ * Pergunta aos modelos em ordem e devolve a primeira resposta boa. O próximo entra quando o anterior falha ou demora
+ * mais que `hedgeMs`; quando um responde, os outros são cancelados.
+ */
+function firstAnswer(
+  models: string[],
+  o: { deadline: number; timeoutMs: number; hedgeMs: number | null; trace?: string[]; call: (model: string, signal: AbortSignal, lowThinking: boolean) => Promise<Response> },
+): Promise<GeminiResponse> {
+  return new Promise((resolve, reject) => {
+    const cancel = new AbortController();
+    let next = 0;
+    let running = 0;
+    let done = false;
+    let lastError = "";
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    const finish = (end: () => void) => {
+      done = true;
+      clearTimeout(timer);
+      end();
+      cancel.abort();
+    };
+
+    const attempt = async (model: string, ms: number) => {
+      const signal = AbortSignal.any([cancel.signal, AbortSignal.timeout(ms)]);
+      const t0 = Date.now();
+      let status = 504;
+      let body: GeminiResponse = {};
+      try {
+        let res = await o.call(model, signal, true);
+        body = (await res.json()) as GeminiResponse;
+        // Modelo que não aceita ajustar o raciocínio (GEMINI_MODEL trocado): repete no padrão dele
+        if (res.status === 400 && /thinking/i.test(body.error?.message ?? "")) {
+          res = await o.call(model, signal, false);
+          body = (await res.json()) as GeminiResponse;
+        }
+        status = res.status;
+      } catch (e) {
+        body = { error: { message: (e as Error).message } };
+      }
+      if (done) return;
+      running--;
+      o.trace?.push(`${model} ${status} ${Math.round((Date.now() - t0) / 100) / 10}s`);
+      if (status >= 200 && status < 300) return finish(() => resolve(body));
+      lastError = `Gemini ${status} (${model}): ${body.error?.message ?? "sem detalhe"}`;
+      // Pedido recusado (não é falta de vaga): outro modelo recusaria também
+      if (!BUSY.has(status)) return finish(() => reject(new Error(lastError)));
+      start();
+    };
+
+    const start = () => {
+      clearTimeout(timer);
+      const left = o.deadline - Date.now();
+      // Resta pouco tempo: melhor avisar do que o servidor cortar a resposta no meio
+      if (next >= models.length || (next > 0 && left < 5_000)) {
+        if (!running) finish(() => reject(new ExtractionBusy(lastError)));
+        return;
+      }
+      running++;
+      void attempt(models[next++], Math.max(1_000, Math.min(o.timeoutMs, left)));
+      if (o.hedgeMs !== null && next < models.length) timer = setTimeout(start, o.hedgeMs);
+    };
+    start();
+  });
+}
+
 export type PhotoInput = { mimeType: string; data: string };
 
-export async function extractRecipe(input: { text: string; /** Fotos e prints da receita, em base64 */ photos?: PhotoInput[]; title?: string | null; imageUrl?: string | null; video?: VideoInput | null; /** Tempo total para todos os modelos: passou disso, desiste */ budgetMs?: number; /** Texto já organizado (dados do site): o modelo leve basta e responde em segundos */ simple?: boolean }): Promise<RecipeDraft | null> {
+export async function extractRecipe(input: { text: string; /** Fotos e prints da receita, em base64 */ photos?: PhotoInput[]; title?: string | null; imageUrl?: string | null; video?: VideoInput | null; /** Tempo total para todos os modelos: passou disso, desiste */ budgetMs?: number; /** Texto já organizado (dados do site): o modelo leve basta e responde em segundos */ simple?: boolean; /** Recebe modelo, resposta e tempo de cada tentativa */ trace?: string[] }): Promise<RecipeDraft | null> {
   const deadline = Date.now() + (input.budgetMs ?? 90_000);
   const key = process.env.GEMINI_API_KEY;
   if (!key) throw new ExtractionUnavailable("Extração automática não configurada.");
@@ -82,34 +151,28 @@ export async function extractRecipe(input: { text: string; /** Fotos e prints da
   parts.push({
     text: `${input.title ? `Título do post: ${input.title}\n\n` : ""}${input.video ? "Assista ao vídeo acima e transcreva a receita falada e mostrada.\n\n" : ""}${!input.video && input.photos?.length ? "Transcreva a receita das imagens acima. Elas valem mais que o texto da fonte.\n\n" : ""}Texto da fonte (legenda/descrição; pode estar vazio):\n<fonte>\n${input.text.slice(0, 12000)}\n</fonte>`,
   });
-  const payload = JSON.stringify({
+  const payload = (lowThinking: boolean) => JSON.stringify({
     systemInstruction: { parts: [{ text: SYSTEM }] },
     contents: [{ role: "user", parts }],
-    generationConfig: { responseMimeType: "application/json", responseJsonSchema: SCHEMA, maxOutputTokens: 8000 },
+    // Copiar uma receita quase não pede raciocínio; o padrão dos modelos (médio) só atrasa
+    generationConfig: { responseMimeType: "application/json", responseJsonSchema: SCHEMA, maxOutputTokens: 8000, ...(lowThinking ? { thinkingConfig: { thinkingLevel: "LOW" } } : {}) },
   });
-  let body: GeminiResponse = {};
-  let lastError = "";
-  let busy = false;
-  for (const model of input.simple ? [...MODELS].reverse() : MODELS) {
-    const left = deadline - Date.now();
-    // Resta pouco tempo: melhor avisar do que o servidor cortar a resposta no meio
-    if (lastError && left < 5_000) break;
-    const res = await fetch(`${BASE}/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-      method: "POST",
-      headers: { "content-type": "application/json", "x-goog-api-key": key },
-      body: payload,
-      signal: AbortSignal.timeout(Math.max(1_000, Math.min(input.video ? 80_000 : input.simple ? 12_000 : 25_000, left))),
-    }).catch((e: Error) => ({ ok: false, status: 504, json: async () => ({ error: { message: e.message } }) }) as const);
-    body = (await res.json().catch(() => ({}))) as GeminiResponse;
-    if (res.ok) {
-      lastError = "";
-      break;
-    }
-    lastError = `Gemini ${res.status} (${model}): ${body.error?.message ?? "sem detalhe"}`;
-    busy = BUSY.has(res.status);
-    if (!busy) break;
-  }
-  if (lastError) throw busy ? new ExtractionBusy(lastError) : new Error(lastError);
+  const [main, second, light] = MODELS.length === 3 ? MODELS : [MODELS[0], MODELS[0], MODELS[1]];
+  const order = [...new Set(input.simple ? [light, second, main] : input.video ? [main, second, light] : [main, light, second])];
+  const body = await firstAnswer(order, {
+    deadline,
+    timeoutMs: input.video ? 80_000 : input.simple ? 12_000 : 25_000,
+    // Vídeo custa caro e demora mesmo quando tudo vai bem: um modelo por vez
+    hedgeMs: input.video ? null : HEDGE_MS,
+    trace: input.trace,
+    call: (model, signal, lowThinking) =>
+      fetch(`${BASE}/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-goog-api-key": key },
+        body: payload(lowThinking),
+        signal,
+      }),
+  });
   if (body.promptFeedback?.blockReason) return null;
   const cand = body.candidates?.[0];
   if (!cand || cand.finishReason === "SAFETY" || cand.finishReason === "PROHIBITED_CONTENT") return null;
