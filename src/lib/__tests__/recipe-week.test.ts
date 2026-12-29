@@ -98,6 +98,11 @@ describe("assistente da receita", () => {
     expect(sent!.contents[0].parts[0].text).toMatch(/Porções: 8[\s\S]*- 6 ovos[\s\S]*Posso trocar\?/);
     expect(db.logged).toEqual([{ household_id: "casa", ok: true, kind: "assistente" }]);
   });
+  it("marca para a IA o ingrediente que está em duas linhas", async () => {
+    const { recipeText } = await import("../recipes/assistant");
+    const text = recipeText({ title: "Torta", servings: null, total_minutes: null, steps: [], tips: [] }, [ing(4, "colher de sopa", "óleo"), ing(0.75, "xícara", "Óleo"), ing(2, null, "ovos"), ing(null, null, "sal"), ing(null, null, "sal")], null);
+    expect(text.match(/.*\[em mais de uma linha\]/g)).toEqual(["- 4 colheres de sopa de óleo [em mais de uma linha]", "- 3/4 xícara de Óleo [em mais de uma linha]"]);
+  });
   it("respeita limite, acesso e formato", async () => {
     const q = [{ role: "user", text: "Oi" }];
     db.count = 40;
