@@ -5,7 +5,7 @@ import Link from "next/link";
 import { ArrowLeft, ChevronRight, RefreshCw, TriangleAlert } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { formatBRL, formatDate, formatQty } from "@/lib/format";
-import { checkedText, formatUnitPrice, productLabel, sortByChange } from "@/lib/prices";
+import { checkedText, compareWithPaid, formatUnitPrice, productLabel, sortByChange } from "@/lib/prices";
 import { cartLines, splitCart, storeTotals, type StoreOffer } from "@/lib/store-cart";
 import type { GroceryItem, GrocerySection, StoreProduct } from "@/lib/types";
 import { useHousehold } from "@/components/household-provider";
@@ -14,7 +14,7 @@ import { Sheet } from "@/components/sheet";
 import { ChangeText, PricePanel } from "../price-panel";
 import { BasePicker, CartTiles, CartVerdict, SwapList } from "../store-cart-summary";
 import { useLists } from "../use-lists";
-import { compareToPaid, usePrices, type ItemPrices } from "../use-prices";
+import { usePrices, type ItemPrices } from "../use-prices";
 import { ALL, useCartScope } from "./use-cart-scope";
 
 type Sort = "queda" | "alta" | "nome";
@@ -277,7 +277,7 @@ function PriceCard({ item, info, offers, order, chosen, showQty, storeName, onCh
     return b == null || v(id) < v(b) ? id : b;
   }, null);
   const mine = chosen ? offers.get(chosen) : undefined;
-  const cmp = mine ? compareToPaid(mine.product, info?.paid ?? null) : null;
+  const cmp = mine ? compareWithPaid(mine.product, info?.paid ?? null) : null;
   const paid = info?.paid;
 
   return (

@@ -563,7 +563,7 @@ export function ProductsView({ api, targetId, onTarget, onOpenList }: { api: Lis
 }
 
 const plural = (n: number) => `${n} ${n === 1 ? "produto" : "produtos"}`;
-const lastPaid = (i: ItemPrices | undefined) => (i?.paid ? { price_paid: i.paid.price, purchased_at: i.paid.at, store_name: i.paid.store, quantity: null, unit: null } : null);
+const lastPaid = (i: ItemPrices | undefined) => (i?.paid ? { price_paid: i.paid.price, purchased_at: i.paid.at, store_name: i.paid.store, quantity: null, unit: null, pack_qty: i.paid.pack?.qty ?? null, pack_unit: i.paid.pack?.unit ?? null } : null);
 
 type Reference = { storeId: string; at: StoreReference | undefined };
 
