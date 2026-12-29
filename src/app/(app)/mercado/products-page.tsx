@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { Check, Info, Plus, RefreshCw, Search, ShoppingCart } from "lucide-react";
+import { Check, Info, LayoutList, List, Plus, RefreshCw, Search, ShoppingCart } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { ptError } from "@/lib/errors";
 import { formatBRL } from "@/lib/format";
@@ -16,7 +16,7 @@ import { Sheet } from "@/components/sheet";
 import { Stepper } from "@/components/stepper";
 import { SwipeRow } from "@/components/swipe-row";
 import { TOAST_ACTION_MS, useToast } from "@/components/toast";
-import { count, describe, Photo, Pills, qtyText, STATUS_BORDER } from "./market-ui";
+import { count, describe, Photo, Pills, qtyText, STATUS_BORDER, STATUS_DOT } from "./market-ui";
 import { PricePanel } from "./price-panel";
 import { ProductDetail, type Shown } from "./product-detail";
 import { ProductPicker } from "./product-picker";
@@ -31,6 +31,11 @@ const STATUSES: { id: Status; one: string; many: string }[] = [
   { id: "similar", one: "similar", many: "similares" },
   { id: "out", one: "indisponível", many: "indisponíveis" },
 ];
+type View = "cartoes" | "lista";
+const VIEWS = [
+  { id: "cartoes", name: "Cartões", Icon: LayoutList },
+  { id: "lista", name: "Lista", Icon: List },
+] as const;
 export type FormState = { item: GroceryItem | null } | null;
 
 /** Página 1: os produtos da casa por departamento. Sem mercado, só a lista; com um mercado, preço e situação de cada um. */
@@ -48,6 +53,7 @@ export function ProductsPage({ market, lists, form, setForm, onOpenLists }: { ma
   const [panel, setPanel] = useState<GroceryItem | null>(null);
   const [detail, setDetail] = useState<Shown | null>(null);
   const [picking, setPicking] = useState<GroceryItem | null>(null);
+  const [view, setView] = useState<View>("cartoes");
   const [syncing, setSyncing] = useState(false);
   const [syncError, setSyncError] = useState(false);
   const round = useRef(0);
@@ -55,16 +61,21 @@ export function ProductsPage({ market, lists, form, setForm, onOpenLists }: { ma
   const [removed, setRemoved] = useState<{ id: string; name: string; qty: Qty } | null>(null);
   const removedTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
-  // Mercado escolhido e carrinho ainda sem lista: guardados neste aparelho
+  // Quantidade de quem foi desmarcado na lista: marcar de novo traz ela de volta
+  const lastQty = useRef(new Map<string, Qty>());
+
+  // Mercado escolhido, visualização e carrinho ainda sem lista: guardados neste aparelho
   const storeKey = `referencia:${household.id}`;
   const cartKey = `selecao:${household.id}`;
+  const viewKey = `visualizacao:${household.id}`;
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- leitura do localStorage ao abrir
     setWanted(readScreen<string>(storeKey));
     setCart(new Map(readScreen<[string, Qty][]>(cartKey) ?? []));
+    setView(readScreen<View>(viewKey) === "lista" ? "lista" : "cartoes");
     const r = round;
     return () => { r.current++; clearTimeout(removedTimer.current); };
-  }, [storeKey, cartKey]);
+  }, [storeKey, cartKey, viewKey]);
   const storeId = stores.some((s) => s.id === wanted) ? wanted : null;
 
   function saveCart(next: Map<string, Qty>) {
@@ -84,6 +95,21 @@ export function ProductsPage({ market, lists, form, setForm, onOpenLists }: { ma
   function undoRemove() {
     if (removed) saveCart(new Map(cart).set(removed.id, removed.qty));
     setRemoved(null);
+  }
+
+  function chooseView(next: View) {
+    setView(next);
+    writeScreen(viewKey, next);
+  }
+  /** Na lista, o círculo põe ou tira o produto inteiro do carrinho. */
+  function toggle(item: GroceryItem) {
+    const cur = cart.get(item.id);
+    if (cur) {
+      lastQty.current.set(item.id, cur);
+      return remove(item);
+    }
+    saveCart(new Map(cart).set(item.id, lastQty.current.get(item.id) ?? startQty(item)));
+    if (removed?.id === item.id) setRemoved(null);
   }
 
   /** Do zero, entra a quantidade de sempre do produto. */
@@ -206,6 +232,9 @@ export function ProductsPage({ market, lists, form, setForm, onOpenLists }: { ma
     return null;
   }
 
+  const open = (item: GroceryItem) => (storeId ? setPicking(item) : setForm({ item }));
+  const seen = detail && offers.get(detail.item.id);
+
   const panelBody = (
     <CartPanel
       items={inCart}
@@ -263,7 +292,7 @@ export function ProductsPage({ market, lists, form, setForm, onOpenLists }: { ma
             <label htmlFor="busca-produto" className="label">Buscar produto</label>
             <input id="busca-produto" type="search" className="input" value={query} onChange={(e) => setQuery(e.target.value)} autoComplete="off" data-testid="product-search" />
           </div>
-          <div className="md:hidden">
+          <div className="min-w-0 md:hidden">
             <label htmlFor="departamento" className="label">Departamento</label>
             <select id="departamento" className="input" value={sectionId} onChange={(e) => setSectionId(e.target.value)}>
               <option value="">Todos</option>
@@ -272,6 +301,17 @@ export function ProductsPage({ market, lists, form, setForm, onOpenLists }: { ma
           </div>
           <div className="max-md:hidden">
             <Pills label="Departamentos" options={[{ id: "", name: "Todos" }, ...sections]} value={sectionId} onChange={setSectionId} />
+          </div>
+        </div>
+
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-sm text-muted">{count(groups.reduce((n, g) => n + g.items.length, 0), "produto", "produtos")}</p>
+          <div role="group" aria-label="Visualização" className="flex shrink-0 gap-0.5 rounded-full bg-surface p-1">
+            {VIEWS.map(({ id, name, Icon }) => (
+              <button key={id} type="button" aria-pressed={view === id} onClick={() => chooseView(id)} className={`inline-flex min-h-11 items-center gap-2 rounded-full px-4 text-[15px] font-medium ${view === id ? "bg-accent text-accent-fg" : ""}`} data-testid={`view-${id}`}>
+                <Icon className="size-4.5" aria-hidden /> {name}
+              </button>
+            ))}
           </div>
         </div>
 
@@ -284,11 +324,19 @@ export function ProductsPage({ market, lists, form, setForm, onOpenLists }: { ma
           groups.map((g) => (
             <section key={g.section?.id ?? "sem"} className="space-y-2.5" aria-label={g.section?.name ?? "Sem departamento"}>
               <h2 className="card-title">{g.section?.name ?? "Sem departamento"}</h2>
-              <ul className="grid grid-cols-1 gap-2.5 xl:grid-cols-2">
-                {g.items.map((item) => (
-                  <ProductCard key={item.id} item={item} qty={cart.get(item.id)} priced={!!storeId} offer={offers.get(item.id)} info={byItem.get(item.id)} onStep={(dir) => step(item, dir)} onOpen={() => (storeId ? setPicking(item) : setForm({ item }))} onAccept={accept} onSearch={() => setPicking(item)} onSeen={(o) => setDetail({ item, product: o.product })} />
-                ))}
-              </ul>
+              {view === "lista" ? (
+                <ul className="divide-y divide-border overflow-hidden rounded-[22px] bg-surface">
+                  {g.items.map((item) => (
+                    <ProductLine key={item.id} item={item} checked={cart.has(item.id)} priced={!!storeId} offer={offers.get(item.id)} onToggle={() => toggle(item)} onOpen={() => open(item)} onSeen={(o) => setDetail({ item, product: o.product })} />
+                  ))}
+                </ul>
+              ) : (
+                <ul className="grid grid-cols-1 gap-2.5 xl:grid-cols-2">
+                  {g.items.map((item) => (
+                    <ProductCard key={item.id} item={item} qty={cart.get(item.id)} priced={!!storeId} offer={offers.get(item.id)} info={byItem.get(item.id)} onStep={(dir) => step(item, dir)} onOpen={() => open(item)} onAccept={accept} onSearch={() => setPicking(item)} onSeen={(o) => setDetail({ item, product: o.product })} />
+                  ))}
+                </ul>
+              )}
             </section>
           ))
         )}
@@ -340,7 +388,7 @@ export function ProductsPage({ market, lists, form, setForm, onOpenLists }: { ma
           />
         )}
       </Sheet>
-      <ProductDetail shown={detail} storeName={storeName} onChange={detail ? () => { setPicking(detail.item); setDetail(null); } : undefined} onClose={() => setDetail(null)} />
+      <ProductDetail shown={detail} storeName={storeName} action={seen && statusOf(seen) === "similar" ? { label: "Serve para nós", run: () => { accept(seen); setDetail(null); } } : null} onChange={detail ? () => { setPicking(detail.item); setDetail(null); } : undefined} onClose={() => setDetail(null)} />
       <Sheet open={!!panel} title={panel?.name ?? "Preços"} onClose={() => { setPanel(null); market.reload(); reloadPrices(); }}>
         {panel && <PricePanel item={panel} last={lastPaid(byItem.get(panel.id))} />}
       </Sheet>
@@ -388,6 +436,35 @@ function ProductCard({ item, qty, priced, offer, info, onStep, onOpen, onAccept,
           </div>
         </div>
       )}
+    </li>
+  );
+}
+
+/** Linha da visualização em lista: só o círculo, o nome, o preço e a situação. O resto fica nos toques. */
+function ProductLine({ item, checked, priced, offer, onToggle, onOpen, onSeen }: { item: GroceryItem; checked: boolean; priced: boolean; offer: StoreOffer | undefined; onToggle: () => void; onOpen: () => void; onSeen: (o: StoreOffer) => void }) {
+  const status = statusOf(offer);
+  const side = "flex min-h-13 shrink-0 flex-col items-end justify-center md:flex-row-reverse md:items-center md:gap-4";
+  const situation = (
+    <span className="flex items-center gap-1.5 text-[13px] font-medium md:w-28">
+      <span className={`size-2 shrink-0 rounded-full ${STATUS_DOT[status]}`} aria-hidden /> {STATUS_TEXT[status]}
+    </span>
+  );
+  return (
+    <li className={`flex min-h-14 items-center gap-1 pr-4 pl-1.5 ${priced && status === "out" ? "text-muted" : ""}`} data-testid="product-line" data-status={priced ? status : undefined}>
+      <label className="relative flex h-13 w-11 shrink-0 cursor-pointer items-center justify-center">
+        <input type="checkbox" className="peer sr-only" checked={checked} onChange={onToggle} aria-label={`${item.name} no carrinho`} />
+        <span className="flex size-6 items-center justify-center rounded-full border-2 border-muted text-transparent peer-checked:border-accent peer-checked:bg-accent peer-checked:text-accent-fg peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-foreground" aria-hidden>
+          <Check className="size-3.5" strokeWidth={3} />
+        </span>
+      </label>
+      <button type="button" onClick={onOpen} className="min-h-13 min-w-0 flex-1 py-1.5 pr-2 text-left leading-tight font-medium break-words" aria-label={`Detalhes de ${item.name}`}>{item.name}</button>
+      {priced && offer && (
+        <button type="button" onClick={() => onSeen(offer)} className={side} aria-label={`Ver ${item.name} como o mercado anuncia, ${formatBRL(Number(offer.product.last_price))}, ${STATUS_TEXT[status]}`}>
+          <span className="font-medium tabular-nums md:w-24 md:text-right">{formatBRL(Number(offer.product.last_price))}</span>
+          {situation}
+        </button>
+      )}
+      {priced && !offer && <span className={side}><span className="hidden w-24 md:block" />{situation}</span>}
     </li>
   );
 }
