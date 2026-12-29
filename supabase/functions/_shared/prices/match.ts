@@ -2,7 +2,7 @@
 // Idêntico: mesmo código de barras; sem ele, mesma marca, mesmo tamanho e nenhuma característica diferente no nome.
 // Na dúvida (uma loja diz algo que a outra não diz), é similar, nunca idêntico.
 // Código puro (Deno da Edge Function, navegador e Node dos testes).
-import { matchesQuery, words } from "./pick.ts";
+import { fullName, matchesQuery, words } from "./pick.ts";
 import { packText, parsePack, plain, type Pack } from "./units.ts";
 
 /** O que se sabe de um produto para comparar. */
@@ -71,14 +71,28 @@ export function effectivePack(p: Described, product: string): { pack: Pack | nul
 
 // ---------- Outro produto com o mesmo nome ----------
 
-/** Palavra que muda o produto, por item: "batata" não é batata-doce; "alho" não é alho-poró. Vale quando o item não a pede. */
+/** Hortifrúti já preparado: paga-se o serviço, não dá para comparar com o inteiro. */
+const PREPARED = /\b(cubos?|cubinhos|rodelas?|tiras|pedacos|fatiad[ao]s?|picad[ao]s?|cortad[ao]s?|descascad[ao]s?|ralad[ao]s?|cozid[ao]s?|congelad[ao]s?|vapor)\b/;
+const FRESH = /^(abobora|acelga|alface|brocolis|couve|espinafre|melao|melancia|repolho|rucula|vagem)\b/;
+/**
+ * Palavra que muda o produto, por item: "batata" não é batata-doce nem yacon; "alho" não é alho-poró. Vale quando o item não
+ * a pede. Variedade do mesmo produto (batata asterix, manga palmer, laranja pera) não entra aqui: é só característica.
+ */
 const OTHER_PRODUCT: [RegExp, RegExp][] = [
-  [/^batata\b/, /\b(doce|baroa|palha|frit[ao]s?|rustica|aperitivo|congelad[ao]|pre ?frita|chips|noisette|smiles?|palito|ondulada|pure|salsa)\b/],
+  [/^batata\b/, /\b(doce|baroa|yacon|palha|frit[ao]s?|rustica|aperitivo|congelad[ao]|pre ?frita|chips|noisette|smiles?|palito|ondulada|pure|salsa)\b/],
   [/^alho\b/, /\b(poro|porro|po|frito|granulado|pasta|triturado|picado|negro|oleo)\b/],
   [/^cebola\b/, /\b(po|frita|crispy|flocos|conserva)\b/],
-  [/^(tomate)\b/, /\b(seco|pelado|molho|extrato|polpa|po)\b/],
+  [/^tomate\b/, /\b(grape|cereja|seco|pelado|molho|extrato|polpa|po)\b/],
   [/^(cenoura|mandioquinha|beterraba|mandioca)\b/, /\b(cozid[ao]|vapor|congelad[ao]|ralad[ao]|palito|chips)\b/],
   [/^(banana|manga|coco|limao|laranja|maca|abacaxi)\b/, /\b(passa|chips|suco|polpa|congelad[ao]|desidratad[ao]|agua|ralado|doce)\b/],
+  [/^banana\b/, /\b(terra|bananada)\b/],
+  [/^cenoura\b/, /\b(baby|snack)\b/],
+  [/^limao\b/, /\b(siciliano)\b/],
+  [/^laranja\b/, /\b(kinkan)\b/],
+  [/^couve\b/, /\b(flor|bruxelas|chinesa)\b/],
+  [/^pepino\b/, /\b(conserva|picles)\b/],
+  [/^pimenta\b/, /\b(pimentao)\b/],
+  [/^arroz\b/, /\b(parboilizado|integral|arboreo|carnaroli|japones|momiji|sushi|basmati|jasmine?|negro|vermelho|selvagem)\b/],
   [/^leite\b/, /\b(condensado|po|coco|fermentado|creme|rosas|soja|amendoas?|castanhas?|hidratante|magnesia)\b/],
   [/^(shampoo|condicionador)\b/, /\b(infantil|kids|baby|bebe|pet|caes|cachorros?|gatos?|cavalo|seco)\b/],
   [/^creme\b(?!.*\bdental\b)/, /\b(dental|barbear)\b/],
@@ -92,15 +106,38 @@ const OTHER_PRODUCT: [RegExp, RegExp][] = [
 /** Nunca é o alimento ou o produto de limpeza procurado, a não ser que o item diga. */
 const NEVER = /\b(inseticida|racao|brinquedo|aparelho|suporte|dispenser|porta|fantasia|petisco)\b/;
 
+/** Tipos que não se misturam, mesmo quando o item aceita qualquer um: feijão preto não substitui o carioca. */
+const EXCLUSIVE: [RegExp, RegExp][] = [
+  [/^feijao\b/, /\b(preto|carioca|branco|fradinho|vermelho|jalo|rosinha|bolinha|azuki)\b/],
+];
+
+const spaced = (s: string) => plain(s).replace(/[^a-z0-9+]+/g, " ").trim();
+const hits = (re: RegExp, text: string) => [...text.matchAll(new RegExp(re.source, "g"))].map((m) => m[1]);
+/** As tabelas de "outro produto" que valem para o item. */
+const otherRules = (p: string) => [...OTHER_PRODUCT.filter(([item]) => item.test(p)).map(([, other]) => other), ...(isProduce(p) || FRESH.test(p) ? [PREPARED] : [])];
+
+/** O que faz do nome um produto à parte dentro do item ("doce", "cubos"), sem gênero nem plural. */
+function kindsOf(name: string, product: string) {
+  const [n, p] = [spaced(name), spaced(product)];
+  const stems = (res: RegExp[]) => new Set(res.flatMap((re) => hits(re, n)).map((w) => (w.length > 4 ? w.replace(/([ao]s?|s)$/, "") : w)));
+  return { other: stems(otherRules(p)), exclusive: stems(EXCLUSIVE.filter(([item]) => item.test(p)).map(([, kind]) => kind)) };
+}
+type Kinds = ReturnType<typeof kindsOf>;
+/** São produtos diferentes? "Batata doce" e "batata" são; "feijão" sem dizer o tipo e "feijão preto" ficam na dúvida (similar). */
+function differentKind(a: Kinds, b: Kinds): boolean {
+  const apart = (x: Set<string>, y: Set<string>) => ![...x].some((w) => y.has(w));
+  return ((a.other.size > 0 || b.other.size > 0) && apart(a.other, b.other)) || (a.exclusive.size > 0 && b.exclusive.size > 0 && apart(a.exclusive, b.exclusive));
+}
+
 /** O produto da loja é outra coisa, embora o nome comece igual? */
 export function isOtherProduct(name: string, product: string): boolean {
-  const n = plain(name).replace(/[^a-z0-9+]+/g, " ");
-  const p = plain(product).replace(/[^a-z0-9+]+/g, " ");
-  const extra = (re: RegExp) => [...n.matchAll(new RegExp(re.source, "g"))].some((m) => !new RegExp(`\\b${m[1]}\\b`).test(p));
+  const n = spaced(name);
+  const p = spaced(product);
+  const extra = (re: RegExp) => hits(re, n).some((w) => !` ${p} `.includes(` ${w} `));
   if (extra(NEVER)) return true;
   // "Kit 1 fio dental + 1 antisséptico": preço de duas coisas
   if (/\S\s\+\s\S/.test(plain(name)) && !/\bkit\b/.test(p)) return true;
-  return OTHER_PRODUCT.some(([item, other]) => item.test(p) && extra(other));
+  return otherRules(p).some(extra);
 }
 
 // ---------- Características escritas no nome ----------
@@ -121,7 +158,10 @@ const PHRASES: [RegExp, string][] = [
   [/\bextra[\s-]?virgem\b/g, " extravirgem "],
   [/\blongo fino\b|\bagulhinha\b/g, " agulhinha "],
   [/\btahiti\b/g, " taiti "], [/\bspagh?etti\b|\bspaguete\b/g, " espaguete "],
-  [/\btorrado e moido\b|\ba vacuo\b/g, " po "],
+  [/\btorrado e moido\b/g, " po "],
+  [/\b(sweet|doce) grape\b/g, " grape "], [/\bpink lady\b/g, " pinklady "], [/\bnaturalmente fresc[ao]\b/g, " "],
+  // Nomes regionais do mesmo produto
+  [/\b(aipim|macaxeira)\b/g, " mandioca "],
   [/\bflocao\b/g, " flocos "], [/\bfinos? flocos\b|\bflocos finos\b/g, " flocosfinos "],
   // Embalagem e propaganda: não mudam o produto
   [/\btetra ?pac?k\b|\blonga vida\b|\babre facil\b|\bpreco especial\b|\bcom tampa\b|\bem conserva\b|\bleve\s*(mais|\d+|\+)?\s*(pague\s*-?\s*(menos|\d+)?)?/g, " "],
@@ -131,7 +171,7 @@ const PHRASES: [RegExp, string][] = [
 const LABEL: Record<string, string> = {
   zerolactose: "zero lactose", zeroacucar: "zero açúcar", zeroalcool: "sem álcool", semsal: "sem sal", comsal: "com sal", semamido: "sem amido", semosso: "sem osso",
   comosso: "com osso", sempele: "sem pele", compele: "com pele", folhasimples: "folha simples", folhadupla: "folha dupla", folhatripla: "folha tripla",
-  hotdog: "hot dog", extraforte: "extra forte", extravirgem: "extra virgem", po: "em pó", flocosfinos: "flocos finos",
+  hotdog: "hot dog", extraforte: "extra forte", extravirgem: "extra virgem", po: "em pó", flocosfinos: "flocos finos", pinklady: "Pink Lady",
 };
 /** Embalagem, ligação e palavras que não dizem nada sobre o produto. */
 const NEUTRAL = new Set(
@@ -143,7 +183,7 @@ const NEUTRAL = new Set(
 /** Versão comum do produto: não conta como característica a mais. */
 const PLAIN = new Set("tradicional original branco agulhinha refinado cristal comsal semidesnatado espaguete ovo semola po folhadupla neutro".split(" "));
 
-type Profile = { brand: string | null; words: Map<string, string>; meters: string | null; pack: Pack | null; estimated: boolean };
+type Profile = { brand: string | null; words: Map<string, string>; kinds: Kinds; meters: string | null; pack: Pack | null; estimated: boolean };
 
 /** Marca que a loja usa para "sem marca" ou para o setor dela. */
 const NO_BRAND = /^(confy|bandeiras?|atacadao( s a)?|flv|direto do produtor|generico|sem marca|katz|produtor|hortifruti|diversos)$/;
@@ -156,9 +196,12 @@ const realBrand = (b: string | null | undefined) => {
 function profileOf(d: Described, product: string): Profile {
   let s = ` ${plain(d.name).replace(/['’]/g, "")} `;
   for (const [re, to] of PHRASES) s = s.replace(re, to);
+  // "A vácuo": no café é o pó; na carne é só a embalagem
+  s = s.replace(/\ba vacuo\b/g, /^cafe\b/.test(plain(product)) ? " po " : " ");
+  if (isProduce(product)) s = s.replace(/\binteir[ao]s?\b/g, " ");
   // Metros do papel: 12 rolos de 20 m não são 12 rolos de 30 m
   const meters = s.match(/\b(\d+)\s*(?:m|metros)\b/)?.[1] ?? null;
-  const asked = new Set(words(product));
+  const asked = new Set(words(fullName(product)));
   const has = (w: string) => asked.has(w) || asked.has(w.replace(/s$/, "")) || asked.has(`${w}s`);
   // A palavra como está escrita na loja, para mostrar com acento
   const written = new Map(d.name.toLowerCase().split(/[^\p{L}\p{N}]+/u).map((w) => [plain(w), w]));
@@ -173,7 +216,7 @@ function profileOf(d: Described, product: string): Profile {
   // "70g 3 unidades": não dá para saber se o peso é de uma ou das três; fica dito como diferença
   const pieces = plain(d.name).match(/\d\s*(?:g|ml)\b.*?\b(\d+)\s*(?:unidades|unid|un)\b/);
   if (pieces && Number(pieces[1]) > 1 && !/\baprox/.test(plain(d.name))) found.set("pecas", `${pieces[1]} unidades`);
-  return { brand: realBrand(d.brand), words: found, meters, ...effectivePack(d, product) };
+  return { brand: realBrand(d.brand), words: found, kinds: kindsOf(d.name, product), meters, ...effectivePack(d, product) };
 }
 
 /** Comparador de um item da lista: guarda o que já leu de cada produto (a escolha compara todos com todos). */
@@ -205,6 +248,8 @@ export function matcher(product: string) {
 
     const sameCode = !!base.ean && base.ean === other.ean;
     if (sameCode && !b.estimated) return { level: "identical", differences: [], distance: 0 };
+
+    if (differentKind(a.kinds, b.kinds)) return incompatible("versao", "outro produto com nome parecido");
 
     // Marca
     const nameHas = (d: Described, brand: string) => ` ${clean(d.name)} `.includes(` ${brand} `);
@@ -260,5 +305,5 @@ export function matcher(product: string) {
   return { compare, priceAsBase, extras, packOf: (d: Described) => profile(d).pack };
 }
 
-/** O produto serve para o item: é dele mesmo e não outra coisa com o mesmo nome. */
-export const fits = (name: string, product: string) => matchesQuery(name, product) && !isOtherProduct(name, product);
+/** O produto serve para o item: é dele mesmo e não outra coisa com o mesmo nome. O tipo pedido ("doce") libera a palavra dele. */
+export const fits = (name: string, product: string, variety?: string | null) => matchesQuery(name, product) && !isOtherProduct(name, [product, variety].filter(Boolean).join(" "));

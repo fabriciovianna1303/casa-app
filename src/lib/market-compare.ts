@@ -118,7 +118,7 @@ export function basketLines(items: ListItem[], productsOf: (item: ListItem) => S
       };
       byStore.set(p.store_id, [...(byStore.get(p.store_id) ?? []), option]);
     }
-    const found = lineUp(byStore, { product: searchTerms(item.name, null) });
+    const found = lineUp(byStore, { product: searchTerms(item.name, null), variety: item.variety });
     const offers = new Map<string, Offer>();
     for (const [storeId, e] of found?.stores ?? []) {
       offers.set(storeId, {

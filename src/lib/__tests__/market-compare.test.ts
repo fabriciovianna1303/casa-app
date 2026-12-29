@@ -60,6 +60,11 @@ const item = (name: string, quantity: number | null = null, unit: string | null 
 const costs = (i: ReturnType<typeof item>, products: StoreProduct[]) => Object.fromEntries([...basketLines([i], () => products)[0].offers].map(([s, o]) => [s, o.cost]));
 
 describe("da lista para a cesta", () => {
+  it("o tipo do item libera a palavra dele, e produto trocado sai da conta", () => {
+    const products = [sp("a", "Batata Doce 1kg", 6), sp("b", "Batata Doce Rosada 1kg", 5)];
+    expect(Object.keys(costs({ ...item("Batata"), variety: "doce" } as never, products))).toEqual(["a", "b"]);
+    expect(Object.keys(costs(item("Batata"), [sp("a", "Batata Asterix 1kg", 9), sp("b", "Batata Yacon 500g", 9)]))).toEqual(["a"]);
+  });
   it("tamanhos diferentes viram a mesma quantidade", () => {
     const products = [sp("a", "Extrato de Tomate Elefante 300g", 6, { brand: "Elefante" }), sp("b", "Extrato de Tomate Elefante 200g", 5, { brand: "Elefante" })];
     const [l] = basketLines([item("Extrato de tomate", 2, "un")], () => products);
