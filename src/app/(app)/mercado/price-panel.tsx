@@ -245,7 +245,7 @@ export function PricePanel({ item, last }: { item: GroceryItem; last: LastPurcha
             onChange={(e) => setAccepted(e.target.value)}
             onKeyDown={onEnter}
           />
-          <p className="mt-1 text-xs text-muted">Sem a marca do item na loja, o app aceita uma destas.</p>
+          <p className="mt-1 text-xs text-muted">Deixe vazio para ver similares de qualquer marca. Se preencher, só entram estas e a marca do item.</p>
         </div>
       )}
 

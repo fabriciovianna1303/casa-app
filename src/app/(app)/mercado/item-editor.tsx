@@ -101,7 +101,7 @@ export function ItemEditor({
           </datalist>
         </div>
         <p className="col-span-2 -mt-1 text-xs text-muted">
-          Marca e tipo entram na busca nas lojas. Com kg, g, L ou ml, o app procura embalagens desse tamanho (ex.: 5 kg).
+          Marca, tipo e tamanho são a sua referência: o app procura esse produto primeiro e, onde não houver, mostra um similar. Ao ler um cupom, vale o que você comprou.
         </p>
       </div>
       <div>

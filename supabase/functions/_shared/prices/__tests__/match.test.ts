@@ -89,6 +89,11 @@ describe("outro produto com nome parecido fica de fora", () => {
     expect(fits("Refrig. Cola 2L", "Refrigerante")).toBe(true);
   });
   it.each(["Batata Inglesa 1kg", "Batata Lavada Quilo", "Batata Asterix 800g"])("variedade do mesmo produto continua valendo: %s", (name) => expect(fits(name, "Batata")).toBe(true));
+  it.each([
+    ["Queijo Gorgonzola Quatá 150g", "Gorgonzola"], ["Linguiça Tipo Calabresa Perdigão 400g", "Calabresa"], ["Sobremesa Danone Danette Chocolate 540g", "Danete"],
+    ["Desinfetante Germinex Pato Lavanda 750ml", "Pato"], ["Tira Manchas Pro Water Percarbonato 500g", "Percabonato"], ["Biscoito Recheado Negresco 90g", "Bolacha recheada"],
+    ["Limpador Veja X-14 Banheiro 500ml", "X-14"], ["Amido de Milho Maizena 500g", "Maizena"],
+  ])("%s é o que a casa chama de %s", (name, item) => expect(fits(name, item)).toBe(true));
   it("multiuso, nas lojas, é o limpador", () => {
     expect(fits("Limpador Veja Multiuso Gold Original Frasco 500ml", "Multiuso")).toBe(true);
     expect(compare("Multiuso", d("Limpador Multiuso Veja Gold Original 500ml", "Veja"), d("Limpador Veja Multiuso Gold Original Frasco 500ml", "Veja")).level).toBe("identical");

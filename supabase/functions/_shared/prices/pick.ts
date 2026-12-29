@@ -12,8 +12,28 @@ export const words = (s: string) =>
     .split(" ")
     .filter((w) => w && !STOP.has(w) && !/^\d/.test(w));
 
-/** Nome curto da lista → como as lojas chamam o produto (nelas, "multiuso" sozinho é também esponja, escova e acendedor). */
-export const fullName = (s: string) => s.replace(/^\s*multi[\s-]?uso\b/i, "Limpador multiuso");
+/** Nome curto ou do dia a dia → como as lojas começam o nome do produto (nelas, "multiuso" sozinho é também esponja e escova). */
+const FULL_NAMES: [RegExp, string][] = [
+  [/^multi[\s-]?uso\b/i, "Limpador multiuso"],
+  [/^x[\s-]?14\b/i, "Limpador Veja X-14"],
+  [/^pato$/i, "Desinfetante Pato"],
+  [/^vanish\b/i, "Tira manchas Vanish"],
+  [/^per[ck]a[rn]?bonato\b/i, "Tira manchas percarbonato"],
+  [/^gorgonzola\b/i, "Queijo gorgonzola"],
+  [/^calabresa\b/i, "Linguiça calabresa"],
+  [/^danett?e\b/i, "Sobremesa Danette"],
+  [/^(cream[\s-]?cracker)\b/i, "Biscoito cream cracker"],
+  [/^bolacha recheada\b/i, "Biscoito recheado"],
+  [/^bolacha\b/i, "Biscoito"],
+  [/^sucrilhos\b/i, "Cereal Sucrilhos"],
+  [/^maizena\b/i, "Amido de milho Maizena"],
+  [/^abadejo\b/i, "Filé de abadejo"],
+];
+export function fullName(s: string): string {
+  const name = s.trim();
+  const rule = FULL_NAMES.find(([re]) => re.test(name));
+  return rule ? name.replace(rule[0], rule[1]) : name;
+}
 
 const LEAD = new Set(["kit", "pack", "oferta", "promocao", "leve", "novo", "nova", "refil"]);
 

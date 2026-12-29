@@ -34,9 +34,28 @@ describe("o mesmo produto em cada loja", () => {
   });
   it("respeita marca, tamanho pedido e disponibilidade", () => {
     const stores = new Map([["a", [camil(27), c("Arroz Branco Tio João Tipo 1 1kg", 7, "Tio João"), c("Arroz Branco Tio João Tipo 1 5kg", 30, "Tio João", { available: false })]]]);
-    expect(lineUp(stores, { product: "Arroz", brands: ["Tio João"] })!.base.name).toBe("Arroz Branco Tio João Tipo 1 1kg");
+    expect(lineUp(stores, { product: "Arroz", brand: "Tio João" })!.base.name).toBe("Arroz Branco Tio João Tipo 1 1kg");
     expect(lineUp(stores, { product: "Arroz", size: { qty: 5000, unit: "g" } })!.base.brand).toBe("Camil");
-    expect(lineUp(stores, { product: "Arroz", brands: ["Urbano"] })).toBeNull();
+    expect(lineUp(stores, { product: "Arroz", brand: "Urbano", accepted: ["Prato Fino"] })).toBeNull();
+  });
+  it("a marca comprada é a base; onde ela falta, entra um similar que diz a marca", () => {
+    const pao = (brand: string, price: number, size = "480g") => c(`Pão de Forma ${brand} Tradicional ${size}`, price, brand);
+    const want = { product: "Pão de forma", brand: "Pullman", size: { qty: 480, unit: "g" as const } };
+    const l = lineUp(new Map([["a", [pao("Pullman", 11), pao("Visconti", 7)]], ["b", [pao("Visconti", 7)]], ["c", [pao("Visconti", 7)]]]), want)!;
+    expect(l.base.brand).toBe("Pullman");
+    expect(l.stores.get("a")!.match.level).toBe("identical");
+    expect(l.stores.get("b")!.match.differences.map((d) => d.kind)).toContain("marca");
+    // Nenhuma loja tem a marca: todas são similares
+    const none = lineUp(new Map([["b", [pao("Visconti", 7)]], ["c", [pao("Visconti", 8)]]]), want)!;
+    expect([...none.stores.values()].map((e) => [e.match.level, e.match.differences[0].text])).toEqual(Array(2).fill(["similar", "marca Visconti em vez de Pullman"]));
+  });
+  it("a mesma marca escrita de outro jeito é a mesma marca", () => {
+    const l = lineUp(new Map([["a", [c("Refrigerante Coca-Cola Zero Açúcar 1,5L", 9, "Coca-Cola")]]]), { product: "Refrigerante", brand: "Coca Cola" })!;
+    expect(l.stores.get("a")!.match.level).toBe("identical");
+  });
+  it("em hortifrúti a marca do produtor não conta", () => {
+    const l = lineUp(new Map([["a", [c("Tomate Grape 180g", 6, null)]], ["b", [c("Tomate Grape 180g", 7, null)]]]), { product: "Tomate", variety: "grape", brand: "Mosquini" })!;
+    expect([...l.stores.values()].every((e) => e.match.level === "identical")).toBe(true);
   });
   it("a escolha feita à mão é a base", () => {
     const l = lineUp(new Map([

@@ -379,8 +379,10 @@ async function auto(db: Rest, householdId: string, itemId: string | null, force:
   type Saved = { id: string; store_id: string; external_id: string; name: string; brand: string | null; pack_qty: number | null; pack_unit: Pack["unit"] | null; last_price: number | null; last_available: boolean | null; auto: boolean };
   for (const item of due) {
     const base = (item.price_query?.trim() || item.name).slice(0, 80);
-    // O produto tem de ter nome + tipo (ex.: "arroz parboilizado"); a marca filtra depois, entre as aceitas
-    const product = searchTerms(base, item.variety);
+    // Marca e tipo (em geral, os do cupom) são a referência: buscam primeiro e escolhem a base; onde faltam, entra um similar
+    const product = searchTerms(base, null);
+    const typed = searchTerms(product, item.variety);
+    const brand = item.preferred_brand;
     const saved = await db.get<Saved[]>(
       `/rest/v1/store_products?select=id,store_id,external_id,name,brand,pack_qty,pack_unit,last_price,last_available,auto&item_id=eq.${item.id}&order=created_at`,
     );
@@ -401,10 +403,11 @@ async function auto(db: Rest, householdId: string, itemId: string | null, force:
       searched.map((s) => ({ id: s.store_id, location: s.location!, adapter: ads[s.store_id] })),
       {
         product,
-        brands: [item.preferred_brand ?? "", ...(item.accepted_brands ?? [])],
+        variety: item.variety,
+        brand,
+        accepted: item.accepted_brands ?? [],
         size: wantedPack(item.quantity, item.unit),
-        // Procura primeiro com a marca (resultados mais certeiros); sem nada, só pelo nome + tipo
-        tries: [...new Set([searchTerms(product, item.preferred_brand), product])],
+        tries: [...new Set([searchTerms(typed, brand), searchTerms(product, brand), typed, product])],
       },
       fetchWithTimeout,
       { pinned, isCurrent: (storeId, externalId) => current.some((p) => p.store_id === storeId && p.external_id === externalId) },

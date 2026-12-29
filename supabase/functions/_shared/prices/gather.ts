@@ -1,6 +1,6 @@
 // Busca de um item em todas as lojas da casa, para escolher o produto equivalente em cada uma.
 import { fits, soldByKg } from "./match.ts";
-import { lineUp, type Lineup, type Option, type Want } from "./lineup.ts";
+import { hasBrand, lineUp, type Lineup, type Option, type Want } from "./lineup.ts";
 import { AdapterError, type Candidate, type FetchLike, type StoreAdapter } from "./types.ts";
 import { packText } from "./units.ts";
 
@@ -45,8 +45,14 @@ export async function gather(
   await Promise.all(
     stores.map(async (s) => {
       try {
-        const list = await searchUntil(s, want.tries, fetchFn, (l) => (lineUp(new Map([[s.id, l]]), want) ? l : null), opts.pauseMs);
-        found.set(s.id, mark(s.id, list ?? []));
+        // Para na primeira busca que traz a marca de referência; sem ela em nenhuma, vale tudo o que apareceu
+        const seen = new Map<string, Candidate>();
+        await searchUntil(s, want.tries, fetchFn, (l) => {
+          for (const c of l) seen.set(c.externalId, c);
+          const base = lineUp(new Map([[s.id, l]]), want)?.base;
+          return base && hasBrand(base, want) ? l : null;
+        }, opts.pauseMs);
+        found.set(s.id, mark(s.id, [...seen.values()]));
       } catch (e) {
         failed.set(s.id, e instanceof AdapterError ? e.message : "A loja não respondeu");
       }
@@ -64,7 +70,7 @@ export async function gather(
       // A segunda busca é um extra: se falhar, vale o que a primeira achou
       const more = await s.adapter.search(terms, s.location, fetchFn).catch(() => []);
       const seen = new Set((found.get(s.id) ?? []).map((o) => o.externalId));
-      found.set(s.id, [...(found.get(s.id) ?? []), ...mark(s.id, more.filter((c) => !seen.has(c.externalId) && fits(c.name, want.product)))]);
+      found.set(s.id, [...(found.get(s.id) ?? []), ...mark(s.id, more.filter((c) => !seen.has(c.externalId) && fits(c.name, want.product, want.variety)))]);
     }),
   );
   return { lineup: lineUp(found, want), failed };
