@@ -44,12 +44,13 @@ export function startMockSupabase(tables, { port = Number(new URL(process.env.NE
       }
       const OPS = {
         eq: (a, b) => String(a) === b,
+        neq: (a, b) => String(a) !== b,
         gte: (a, b) => String(a) >= b,
         lt: (a, b) => String(a) < b,
         lte: (a, b) => String(a) <= b,
         in: (a, b) => b.slice(1, -1).split(",").map((x) => x.replaceAll('"', "")).includes(String(a)),
       };
-      const filters = [...url.searchParams].flatMap(([k, v]) => { const m = v.match(/^(eq|gte|lte|lt|in)\.(.*)$/); return m ? [[k, OPS[m[1]], m[2]]] : []; });
+      const filters = [...url.searchParams].flatMap(([k, v]) => { const m = v.match(/^(eq|neq|gte|lte|lt|in)\.(.*)$/); return m ? [[k, OPS[m[1]], m[2]]] : []; });
       const rows = table.filter((r) => filters.every(([k, op, v]) => op(r[k], v)));
       if (req.method === "DELETE") tables[name] = table.filter((r) => !rows.includes(r));
       if (req.method === "PATCH") rows.forEach((r) => Object.assign(r, JSON.parse(body)));

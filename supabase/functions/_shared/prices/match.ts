@@ -105,6 +105,8 @@ const OTHER_PRODUCT: [RegExp, RegExp][] = [
   [/^lombo\b/, /\b(salgado|defumado|canadense|empanado)\b/],
   [/^macarrao\b/, /\b(instantaneo|lamen)\b/],
   [/^ovos?\b/, /\b(codorna|pascoa|chocolate|po|liquido)\b/],
+  // Carne temperada em prato pronto não é a carne
+  [/^(patinho|acem|musculo|alcatra|picanha|maminha|fraldinha|contra ?file|coxao|lagarto|cupim)\b/, /\b(pure|desfiad[ao]|escondidinho|lasanha|macarrao|marmita)\b/],
   [/^queijo\b|^mussarela\b/, /\b(bufala|vegan[oa])\b/],
 ];
 /** Nunca é o alimento ou o produto de limpeza procurado, a não ser que o item diga. */
@@ -310,8 +312,8 @@ export function matcher(product: string) {
 }
 
 /** O produto serve para o item: é dele mesmo e não outra coisa com o mesmo nome. O tipo pedido ("doce") libera a palavra dele. */
-export function fits(name: string, product: string, variety?: string | null): boolean {
-  if (!matchesQuery(name, product)) return false;
+export function fits(name: string, product: string, variety?: string | null, brand?: string | null): boolean {
+  if (!matchesQuery(name, product, brand)) return false;
   if (!variety) return !isOtherProduct(name, product);
   // Tipo que é outro produto ("Batata" com tipo "doce") é exigido; tipo que é só característica ("integral") não
   return !isOtherProduct(name, `${product} ${variety}`) && !differentKind(kindsOf(`${product} ${variety}`, product), kindsOf(name, product));

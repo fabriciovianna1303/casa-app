@@ -80,7 +80,7 @@ export function lineUp<T extends Option>(byStore: Map<string, T[]>, want: Want):
     const pool = pinned.length
       ? pinned
       : live.filter((o) => {
-          if (!fits(o.name, want.product, want.variety)) return false;
+          if (!fits(o.name, want.product, want.variety, o.brand)) return false;
           // Caixa de sachês não entra no lugar do pacote, nem quando é a única da loja; só se o item pedir
           if (!wantsPortions && isPortions(o.name)) return false;
           if (accepted.length && ![want.brand ?? "", ...accepted].some((b) => b.trim() && isBrand(o, b.trim()))) return false;

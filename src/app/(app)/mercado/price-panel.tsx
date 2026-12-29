@@ -84,6 +84,20 @@ export async function linkProduct(item: GroceryItem, storeId: string, location: 
   return error;
 }
 
+/** O produto escolhido passa a ser o do item neste mercado: vira escolha da casa (a busca automática não troca) e tira os anteriores. */
+export async function chooseProduct(item: GroceryItem, storeId: string, location: string | null, c: PriceCandidate, similar: boolean) {
+  const table = () => createClient().from("store_products");
+  const { data, error } = await table()
+    .update({ auto: false, is_similar: similar, last_price: c.price, last_list_price: c.listPrice, last_available: c.available, last_checked_at: new Date().toISOString() })
+    .eq("item_id", item.id).eq("store_id", storeId).eq("external_id", c.externalId).select("id");
+  if (error) return error;
+  if (!data?.length) {
+    const failed = await linkProduct(item, storeId, location, c, similar);
+    if (failed) return failed;
+  }
+  return (await table().delete().eq("item_id", item.id).eq("store_id", storeId).neq("external_id", c.externalId)).error;
+}
+
 export function PricePanel({ item, last }: { item: GroceryItem; last: LastPurchase | null }) {
   const [stores, setStores] = useState<HouseholdStore[]>([]);
   const [products, setProducts] = useState<StoreProduct[]>([]);

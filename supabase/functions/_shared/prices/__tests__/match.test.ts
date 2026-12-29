@@ -80,6 +80,7 @@ describe("outro produto com nome parecido fica de fora", () => {
     ["Acendedor Bic Multiuso", "Multiuso"],
   ])("%s não é %s", (name, product) => expect(fits(name, product)).toBe(false));
   it("a não ser que o item peça", () => {
+    expect(fits("Patinho Desfiado Clean Foods Fit com Purê 225g", "Patinho")).toBe(false);
     expect(fits("Batata Doce Rosada 1kg", "Batata doce")).toBe(true);
     expect(fits("Condicionador Infantil Granado 250ml", "Condicionador infantil")).toBe(true);
     expect(isOtherProduct("Batata Asterix 1kg", "Batata")).toBe(false);

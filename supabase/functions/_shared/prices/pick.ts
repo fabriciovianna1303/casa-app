@@ -26,7 +26,7 @@ const FULL_NAMES: [RegExp, string][] = [
   [/^bolacha recheada\b/i, "Biscoito recheado"],
   [/^bolacha\b/i, "Biscoito"],
   [/^sucrilhos\b/i, "Cereal Sucrilhos"],
-  [/^maizena\b/i, "Amido de milho Maizena"],
+  [/^mai[sz]ena\b/i, "Amido de milho Maizena"],
   [/^abadejo\b/i, "Filé de abadejo"],
 ];
 export function fullName(s: string): string {
@@ -37,19 +37,34 @@ export function fullName(s: string): string {
 
 const LEAD = new Set(["kit", "pack", "oferta", "promocao", "leve", "novo", "nova", "refil"]);
 
+/** Mesma palavra escrita de outro jeito: "maisena" e "maizena", "moído" e "moída". */
+const fold = (w: string) => w.replace(/z/g, "s").replace(/([ai]d)[ao]s?$/, "$1");
+
+/** Vale o plural, a palavra do nome que completa a da busca ("leit" → "leite") e a abreviação comprida ("refrig" → "refrigerante").
+ *  Falta de poucas letras não é abreviação: "pimenta" não é "pimentão".
+ *  Pedaço curto não vale: "sal" não é "salsicha", "mel" não é "melancia" e "multi-inseticida" não é "multiuso". */
+function hit(w: string, t: string): boolean {
+  return t === w || (w.length >= 4 && t.startsWith(w)) || (t.length >= 6 && w.length - t.length >= 3 && w.startsWith(t)) || t === w + "s" || w === t + "s" || (w.length >= 5 && fold(w) === fold(t));
+}
+
+/** Todas as palavras da busca aparecem no nome, em qualquer ordem. */
+export function hasAllWords(name: string, query: string): boolean {
+  const [q, n] = [words(fullName(query)), words(name)];
+  return q.length > 0 && q.every((w) => n.some((t) => hit(w, t)));
+}
+
 /** O produto é do item procurado? Todas as palavras da busca aparecem no nome (aceita plural e abreviação de 3+ letras),
- *  e o nome começa pela primeira palavra da busca ("Leite Integral" sim, "Doce de Leite" e "Biscoito de Arroz" não). */
-export function matchesQuery(name: string, query: string): boolean {
-  const q = words(fullName(query));
-  const n = words(name);
-  if (!q.length || !n.length) return false;
-  // Vale o plural, a palavra do nome que completa a da busca ("leit" → "leite") e a abreviação comprida ("refrig" → "refrigerante").
-  // Falta de poucas letras não é abreviação: "pimenta" não é "pimentão".
-  // Pedaço curto não vale: "sal" não é "salsicha", "mel" não é "melancia" e "multi-inseticida" não é "multiuso".
-  const hit = (w: string, t: string) => t === w || (w.length >= 4 && t.startsWith(w)) || (t.length >= 6 && w.length - t.length >= 3 && w.startsWith(t)) || t === w + "s" || w === t + "s";
-  const head = n.find((t) => !LEAD.has(t)) ?? n[0];
-  if (!hit(q[0], head)) return false;
-  return q.every((w) => n.some((t) => hit(w, t)));
+ *  e o nome começa pela primeira palavra da busca ("Leite Integral" sim, "Doce de Leite" e "Biscoito de Arroz" não).
+ *  Antes dela só podem vir a marca ("Nestlé Aveia") e "Carne Moída" ("Carne Moída Patinho"). */
+export function matchesQuery(name: string, query: string, brand?: string | null): boolean {
+  const first = words(fullName(query))[0];
+  let n = words(name).filter((t) => !LEAD.has(t));
+  if (!n.length) n = words(name);
+  if (!first || !n.length || !hasAllWords(name, query)) return false;
+  const maker = words(brand ?? "");
+  const starts = (list: string[]) => list.length > 0 && hit(first, list[0]);
+  const after = (list: string[], lead: string[]) => (lead.length > 0 && lead.every((w, i) => list[i] === w) ? list.slice(lead.length) : list);
+  return starts(n) || starts(after(after(n, maker), ["carne", "moida"]));
 }
 
 /** Junta nome e um complemento (tipo ou marca) sem repetir palavra que já está no nome: "Arroz" + "parboilizado". */

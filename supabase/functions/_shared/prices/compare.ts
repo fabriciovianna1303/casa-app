@@ -64,7 +64,7 @@ export function pickSame(candidates: Candidate[], opts: Purchase): SamePick | nu
 
   let best: { pick: SamePick; distance: number } | null = null;
   for (const c of candidates) {
-    if (!c.available || c.price == null || c.price <= 0 || !fits(c.name, opts.product, opts.variety) || (brand && !hasBrand(c, brand))) continue;
+    if (!c.available || c.price == null || c.price <= 0 || !fits(c.name, opts.product, opts.variety, c.brand) || (brand && !hasBrand(c, brand))) continue;
     const match = compare(bought, c);
     if (match.level === "incompatible") continue;
     const pack = packOf(c);

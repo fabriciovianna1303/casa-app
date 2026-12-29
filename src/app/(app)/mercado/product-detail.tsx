@@ -1,6 +1,6 @@
 "use client";
 
-import { ExternalLink } from "lucide-react";
+import { ExternalLink, Repeat } from "lucide-react";
 import { formatBRL } from "@/lib/format";
 import { statusOf } from "@/lib/market-pages";
 import { packLabel } from "@/lib/nfce-product";
@@ -15,15 +15,15 @@ export type Shown = { item: GroceryItem; product: StoreProduct };
 const samePack = (a: Pack, b: Pack) => a.unit === b.unit && Math.abs(a.qty - b.qty) < 0.001;
 
 /** O produto como o mercado anuncia, ao lado do cadastro da casa, para conferir marca e peso. */
-export function ProductDetail({ shown, storeName, action, onClose }: { shown: Shown | null; storeName: (id: string) => string; action?: { label: string; run: () => void } | null; onClose: () => void }) {
+export function ProductDetail({ shown, storeName, action, onChange, onClose }: { shown: Shown | null; storeName: (id: string) => string; action?: { label: string; run: () => void } | null; /** Trocar por outra opção do mesmo mercado. */ onChange?: () => void; onClose: () => void }) {
   return (
     <Sheet open={!!shown} title={shown ? `No ${storeName(shown.product.store_id)}` : "Produto"} onClose={onClose}>
-      {shown && <Detail {...shown} store={storeName(shown.product.store_id)} action={action} />}
+      {shown && <Detail {...shown} store={storeName(shown.product.store_id)} action={action} onChange={onChange} />}
     </Sheet>
   );
 }
 
-function Detail({ item, product, store, action }: Shown & { store: string; action?: { label: string; run: () => void } | null }) {
+function Detail({ item, product, store, action, onChange }: Shown & { store: string; action?: { label: string; run: () => void } | null; onChange?: () => void }) {
   const status = statusOf({ product });
   const mine = packOf(item);
   const theirs = packOf(product) ?? parsePack(product.name);
@@ -77,9 +77,10 @@ function Detail({ item, product, store, action }: Shown & { store: string; actio
           ))}
         </tbody>
       </table>
-      {(action || product.url) && (
+      {(action || onChange || product.url) && (
         <div className="flex flex-wrap gap-2">
           {action && <button type="button" onClick={action.run} className="btn-primary min-h-12 flex-[1_1_11rem]">{action.label}</button>}
+          {onChange && <button type="button" onClick={onChange} className="btn-secondary min-h-12 flex-[1_1_10rem]"><Repeat className="size-4" aria-hidden /> Trocar produto</button>}
           {product.url && (
             <a href={product.url} target="_blank" rel="noopener noreferrer" className="btn-secondary min-h-12 flex-[1_1_10rem]" aria-label={`Ver no site do ${store}`}>
               <ExternalLink className="size-4" aria-hidden /> Ver no site
