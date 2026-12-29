@@ -115,8 +115,8 @@ function Inner() {
     <>
       <PageHeader title="Alertas" />
       <div className="mx-auto max-w-5xl space-y-3 px-4 md:px-6">
-        <div className="grid gap-3 md:grid-cols-5">
-          <section className="card flex flex-col justify-between gap-5 bg-lime p-5 text-foreground md:col-span-3 md:p-6" aria-label="Resumo dos alertas">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
+          <section className="card flex flex-col justify-between gap-5 bg-lime p-5 text-foreground lg:col-span-3 md:p-6" aria-label="Resumo dos alertas">
             <p className="flex items-center gap-2 text-sm">
               <span className="size-1.5 rounded-full bg-[#141414]" aria-hidden /> Últimos 7 dias
             </p>
@@ -129,7 +129,7 @@ function Inner() {
               <span className="chip border-[#141414]/15">{pets} do Salem</span>
             </div>
           </section>
-          <DeviceCard className="md:col-span-2" />
+          <DeviceCard className="lg:col-span-2" />
         </div>
 
         <Settings householdId={household.id} userId={user.id} isOwner={role === "owner"} threshold={household.alert_threshold ?? 5} onThreshold={reload} />
@@ -320,7 +320,7 @@ function Settings({
   }
 
   return (
-    <section className="card grid gap-4 p-5 md:grid-cols-2 md:p-6" aria-label="O que avisar">
+    <section className="card grid grid-cols-1 gap-4 p-5 lg:grid-cols-2 md:p-6" aria-label="O que avisar">
       <div className="space-y-2">
         <p className="text-sm font-medium">O que avisar você</p>
         {(
@@ -355,7 +355,7 @@ function Settings({
           {isOwner ? "Vale para a casa toda. Compara o preço atual com o último preço pago." : "Só quem criou a casa muda este limite."}
         </p>
       </div>
-      {error && <p role="alert" className="rounded-2xl bg-peach p-3 text-sm md:col-span-2">{error}</p>}
+      {error && <p role="alert" className="rounded-2xl bg-peach p-3 text-sm lg:col-span-2">{error}</p>}
     </section>
   );
 }

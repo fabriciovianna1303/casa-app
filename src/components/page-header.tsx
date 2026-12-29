@@ -11,11 +11,11 @@ export function PageHeader({ title, children }: { title: string; children?: Reac
   const unread = useUnreadAlerts(household.id);
   return (
     <header className="pt-safe sticky top-0 z-20 bg-background/85 backdrop-blur-md">
-      <div className="mx-auto flex min-h-16 max-w-5xl items-center gap-2 px-4 md:px-6">
+      <div className="mx-auto flex min-h-18 max-w-5xl items-center gap-1 px-4 py-2 sm:gap-2 md:px-6">
         <div className="min-w-0 flex-1">
-          <p className="flex items-center gap-1.5 truncate text-xs text-muted md:hidden">
-            <span className="size-1.5 rounded-full bg-foreground/50" aria-hidden />
-            {household.name}
+          <p className="flex items-center gap-1.5 text-xs text-muted md:hidden">
+            <span className="size-1.5 shrink-0 rounded-full bg-foreground/50" aria-hidden />
+            <span className="min-w-0 truncate">{household.name}</span>
           </p>
           <h1 className="truncate text-2xl font-medium tracking-[-0.03em]">{title}</h1>
         </div>

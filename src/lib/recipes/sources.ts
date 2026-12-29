@@ -13,6 +13,8 @@ export type SourceInfo = {
   caption: string | null;
   author: string | null;
   thumbnailUrl: string | null;
+  /** Vídeo da receita, quando o link é de um site */
+  videoUrl?: string | null;
 };
 
 export function detectPlatform(raw: string): Platform {

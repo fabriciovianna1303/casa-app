@@ -19,7 +19,7 @@ type Uncertain = Parameters<typeof RecipeEditor>[0]["uncertain"];
 
 const EMPTY: RecipeForm = {
   title: "", source_url: null, source_platform: "manual", source_author: null, source_text: null, photo_path: null,
-  servings: null, total_minutes: null, steps: [""], tips: [], tags: [], category: null, ingredients: [{ quantity: null, unit: null, item: "", note: null }],
+  servings: null, total_minutes: null, steps: [""], tips: [], tags: [], category: null, video_url: null, ingredients: [{ quantity: null, unit: null, item: "", note: null }],
 };
 
 export function NewRecipe() {
@@ -117,6 +117,7 @@ export function NewRecipe() {
         source_text: (showText && text.trim()) || data.source?.caption || null,
         title: data.source?.title ?? "",
         photo_path: data.photoPath,
+        video_url: data.source?.videoUrl ?? null,
       };
       if (data.status === "ok") {
         const d = data.draft;
@@ -166,6 +167,7 @@ export function NewRecipe() {
       source_author: source?.author ?? null,
       source_text: (showText && text.trim()) || source?.caption || null,
       photo_path: photoPath,
+      video_url: source?.videoUrl ?? null,
       category: guessCategory(title, [], []),
       steps: [],
       ingredients: [],
@@ -186,7 +188,7 @@ export function NewRecipe() {
   return (
     <>
       <PageHeader title={draft ? "Revisar receita" : "Nova receita"} />
-      <div className="mx-auto max-w-2xl space-y-3 px-4 pb-6 md:px-6">
+      <div className="mx-auto max-w-2xl space-y-4 px-4 pt-1 pb-6 md:px-6">
         {error && <p role="alert" className="rounded-2xl bg-peach p-3 text-sm">{error}</p>}
         {notice && <p role="status" className="rounded-2xl bg-sky p-3 text-sm">{notice}</p>}
 

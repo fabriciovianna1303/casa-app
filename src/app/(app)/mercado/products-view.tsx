@@ -262,7 +262,7 @@ export function ProductsView({ api, onOpenList }: { api: ListsApi; onOpenList: (
   const exact = parsed.name && items.some((i) => i.name.toLowerCase() === parsed.name.toLowerCase());
 
   return (
-    <div className="space-y-3 pb-28">
+    <div className="space-y-4 pb-24 md:pb-0">
       {/* Para qual lista vão os produtos */}
       <div className="card flex flex-wrap items-center gap-2 bg-surface p-3">
         <label htmlFor="alvo" className="text-sm text-muted">
@@ -363,8 +363,8 @@ export function ProductsView({ api, onOpenList }: { api: ListsApi; onOpenList: (
                 return (
                   <li key={item.id} className="flex min-h-16 items-center gap-3 px-4 py-2" data-testid="product-row">
                     <div className="min-w-0 flex-1">
-                      <p className="truncate font-medium">{item.name}</p>
-                      <p className="truncate text-xs text-muted">
+                      <p className="font-medium break-words">{item.name}</p>
+                      <p className="text-xs break-words text-muted">
                         {detail}
                         {detail && best?.last_price != null ? " · " : ""}
                         {best?.last_price != null ? `${formatBRL(Number(best.last_price))} · ${stores.get(best.store_id)?.name ?? "loja"}` : ""}
@@ -397,7 +397,7 @@ export function ProductsView({ api, onOpenList }: { api: ListsApi; onOpenList: (
 
       {/* Resumo da lista escolhida */}
       {target && lines.size > 0 && (
-        <div className="pb-safe fixed inset-x-0 bottom-20 z-20 px-4 md:bottom-4 md:left-auto md:right-6 md:w-96">
+        <div className="fixed inset-x-0 bottom-0 z-20 bg-background px-4 pt-3 pb-[calc(env(safe-area-inset-bottom)+5.75rem)] md:sticky md:px-0 md:pb-4">
           <button
             onClick={() => onOpenList(target.id)}
             className="flex min-h-14 w-full items-center gap-3 rounded-full bg-accent px-5 text-left text-accent-fg shadow-[0_8px_30px_rgba(0,0,0,0.18)]"
@@ -426,7 +426,7 @@ export function ListsOverview({ api, onOpenList }: { api: ListsApi; onOpenList: 
   const [newList, setNewList] = useState(false);
   return (
     <div className="space-y-3 pb-6">
-      <ul className="grid gap-3 md:grid-cols-2">
+      <ul className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {api.lists.map((l) => {
           const c = api.counts.get(l.id) ?? { total: 0, checked: 0 };
           const toBuy = c.total - c.checked;

@@ -64,6 +64,10 @@ npm run build && GEMINI_API_KEY=teste GEMINI_BASE_URL=http://127.0.0.1:4010 npm 
 
 Cole o link (Instagram, TikTok, YouTube) ou a legenda. O servidor busca o texto público do post e a IA (Gemini, do Google) monta a receita para você revisar antes de salvar. Limite de 30 leituras por casa a cada 24 h.
 
+Links de sites também funcionam. Quando a página tem o vídeo da receita, o link dele é guardado em `recipes.video_url` e o vídeo aparece acima do modo de preparo (YouTube, Instagram, TikTok e Vimeo tocam no app; o Dailymotion abre no site dele). O app não copia o vídeo.
+
+Cada receita tem uma nota da casa em `recipes.rating`, de 0 a 5 com meia estrela, e a lista filtra a partir dela. As duas colunas vêm da migração `20261229000023_receitas_video_nota.sql`, que precisa ser aplicada antes de publicar o código.
+
 A leitura da receita usa a API do Gemini (modelo `gemini-3.8-flash`, com `gemini-3.6-flash` e `gemini-3.5-flash-lite` de reserva quando o principal está sobrecarregado; troque o principal com `GEMINI_MODEL`). A chave fica em Vercel > Settings > Environment Variables como `GEMINI_API_KEY` (projeto do Google AI Studio com faturamento ativo). Sem ela, o app abre o formulário para digitar a receita.
 
 ## Preços (Fase 5)

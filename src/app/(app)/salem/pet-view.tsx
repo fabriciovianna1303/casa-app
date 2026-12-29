@@ -205,12 +205,12 @@ function PetViewInner() {
         )}
       </PageHeader>
 
-      <div className="mx-auto max-w-5xl space-y-3 px-4 pb-6 md:px-6">
+      <div className="mx-auto max-w-5xl space-y-4 px-4 pt-1 pb-6 md:px-6">
         {error && <p role="alert" className="rounded-2xl bg-peach p-3 text-sm" onClick={() => setError("")}>{error}</p>}
 
         {loading ? (
-          <div className="grid gap-3 md:grid-cols-3">
-            <div className="h-48 animate-pulse rounded-[28px] bg-surface md:col-span-2" />
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+            <div className="h-48 animate-pulse rounded-[28px] bg-surface lg:col-span-2" />
             <div className="h-48 animate-pulse rounded-[28px] bg-surface" />
           </div>
         ) : !pet ? (
@@ -238,9 +238,9 @@ function PetViewInner() {
               </nav>
             ) : null}
 
-            <div className="grid gap-3 md:grid-cols-3">
-              <section className="card flex flex-col justify-between gap-6 bg-lilac p-5 md:col-span-2 md:p-6" aria-label="Ficha">
-                <div className="flex items-start gap-4">
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+              <section className="card flex flex-col justify-between gap-6 bg-lilac p-5 lg:col-span-2 md:p-6" aria-label="Ficha">
+                <div className="flex items-center gap-4">
                   {pet.photo_path ? (
                     <AttachmentPreview path={pet.photo_path} className="size-16 rounded-full" alt={pet.name} />
                   ) : (
@@ -302,18 +302,18 @@ function PetViewInner() {
               </section>
             </div>
 
-            <div className="grid items-start gap-3 md:grid-cols-3">
-              <section className="card space-y-3 p-5 md:col-span-2" aria-label="Peso">
-                <div className="flex items-center gap-2">
-                  <p className="flex-1 text-lg font-medium tracking-[-0.02em]">Peso</p>
+            <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-3">
+              <section className="card space-y-3 p-5 lg:col-span-2" aria-label="Peso">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-lg font-medium tracking-[-0.02em]">Peso</p>
                   <button className="chip" onClick={() => newEvent({ kind: "peso" })}>Registrar peso</button>
                 </div>
                 <WeightChart points={weights} />
               </section>
 
               <section className="card space-y-3 bg-sage p-5" aria-label="Compras do pet">
-                <div className="flex items-center gap-2">
-                  <p className="flex flex-1 items-center gap-2 text-lg font-medium tracking-[-0.02em]"><ShoppingBag className="size-4" aria-hidden /> Compras</p>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="flex items-center gap-2 text-lg font-medium tracking-[-0.02em]"><ShoppingBag className="size-4" aria-hidden /> Compras</p>
                   <button className="chip bg-surface" onClick={() => setPanel({ supply: null, initial: {} })}>Registrar</button>
                 </div>
                 {stock.length === 0 ? (

@@ -17,6 +17,7 @@
   --slate: #cdcdd8;
   --sky: #dbe7f5;
   --danger: #c2412d;
+  --star: #b86a00;
   --up: #c2412d;
   --down: #3f7d3a;
   /* séries dos gráficos (ordem fixa) */
@@ -42,6 +43,7 @@
     --slate: #34343d;
     --sky: #26344a;
     --danger: #f08a78;
+  --star: #ffc53d;
     --up: #f08a78;
     --down: #a6d88f;
     --series-1: #338ced;
@@ -66,6 +68,7 @@
   --color-slate: var(--slate);
   --color-sky: var(--sky);
   --color-danger: var(--danger);
+  --color-star: var(--star);
   --color-up: var(--up);
   --color-down: var(--down);
   --font-sans: var(--font-geist-sans), "Inter", system-ui, -apple-system, sans-serif;
@@ -117,4 +120,16 @@ body {
 }
 @utility headline {
   @apply font-medium tracking-[-0.04em] leading-[0.95];
+}
+
+/* Seta própria nas caixas de escolha: a do navegador encosta na borda arredondada */
+select.input,
+select.chip {
+  appearance: none;
+  padding-right: 2.5rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23808086' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.9rem center;
+  background-size: 1rem;
+  text-overflow: ellipsis;
 }

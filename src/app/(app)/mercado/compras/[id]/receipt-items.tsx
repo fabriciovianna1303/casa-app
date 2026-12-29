@@ -43,7 +43,7 @@ export function ReceiptItem({
         <div className="min-w-0 flex-1">
           <p className="text-sm font-medium break-words">{p.item_name}</p>
           <p className="text-xs text-muted">{c.fee ? "Não entra no comparativo" : detail || (c.missing ? "" : "Sem marca e tamanho")}</p>
-          {p.receipt_name && <p className="truncate text-[11px] text-muted/80">Na nota: {p.receipt_name}</p>}
+          {p.receipt_name && <p className="text-xs break-words text-muted">Na nota: {p.receipt_name}</p>}
         </div>
         <div className="shrink-0 text-right">
           <p className="text-sm font-medium">{formatBRL(c.paidTotal)}</p>

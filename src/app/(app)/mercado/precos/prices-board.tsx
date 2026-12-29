@@ -119,12 +119,12 @@ export function PricesBoard() {
               {s === "queda" ? "Maior queda" : s === "alta" ? "Maior alta" : "Nome"}
             </button>
           ))}
-          <select className="chip bg-transparent pr-2" value={section} onChange={(e) => setSection(e.target.value)} aria-label="Filtrar por setor">
+          <select className="chip max-w-full bg-transparent" value={section} onChange={(e) => setSection(e.target.value)} aria-label="Filtrar por setor">
             <option value="">Todos os setores</option>
             {sections.map((s) => <option key={s.id} value={s.id}>{s.icon} {s.name}</option>)}
           </select>
           {usedStores.length > 1 && (
-            <select className="chip bg-transparent pr-2" value={store} onChange={(e) => setStore(e.target.value)} aria-label="Filtrar por loja">
+            <select className="chip max-w-full bg-transparent" value={store} onChange={(e) => setStore(e.target.value)} aria-label="Filtrar por loja">
               <option value="">Todas as lojas</option>
               {usedStores.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
             </select>
@@ -132,29 +132,29 @@ export function PricesBoard() {
         </div>
 
         {loading ? (
-          <div className="grid gap-3 md:grid-cols-2">{[0, 1].map((i) => <div key={i} className="h-36 animate-pulse rounded-[28px] bg-surface" />)}</div>
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">{[0, 1].map((i) => <div key={i} className="h-36 animate-pulse rounded-[28px] bg-surface" />)}</div>
         ) : items.length === 0 ? (
           <div className="card space-y-3 bg-sage p-6">
             <p className="headline text-3xl">Nenhum item monitorado<span className="text-foreground/55">. Abra um item da lista e vincule o produto de cada loja.</span></p>
             <Link href="/mercado" className="btn-primary">Ir para a lista</Link>
           </div>
         ) : (
-          <ul className="grid grid-cols-1 items-start gap-3 md:grid-cols-2">
+          <ul className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
             {rows.map((r) => (
               <li key={r.itemId} className="min-w-0">
                 <button onClick={() => setOpen(r.item)} className="card w-full space-y-3 p-4 text-left md:p-5" data-testid="price-row">
-                  <div className="flex items-start gap-2">
-                    <p className="flex-1 text-lg font-medium tracking-[-0.02em]">{r.item.name}</p>
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-2">
+                    <p className="min-w-0 text-lg font-medium tracking-[-0.02em]">{r.item.name}</p>
                     {r.paid && <span className="chip shrink-0 text-xs">pago {formatBRL(r.paid.price)} em {formatDate(r.paid.at + "T12:00:00").slice(0, 5)}</span>}
                   </div>
                   {r.products.length === 0 ? (
                     <p className="text-sm text-muted">Sem produto vinculado. Toque para vincular.</p>
                   ) : (
-                    <ul className="space-y-1.5">
+                    <ul className="space-y-2">
                       {r.products.map((p) => (
-                        <li key={p.id} className="flex items-baseline gap-2 text-sm">
-                          <span className="w-24 shrink-0 truncate text-muted">{stores.get(p.store_id)?.name}</span>
-                          <span className="min-w-0 flex-1 truncate">{productLabel(p) || p.name}</span>
+                        <li key={p.id} className="flex items-baseline gap-3 text-sm">
+                          <span className="w-28 shrink-0 text-muted">{stores.get(p.store_id)?.name}</span>
+                          <span className="min-w-0 flex-1 break-words">{productLabel(p).replace(/ (?=(?:kg|g|L|ml|un)$)/, "\u00a0") || p.name}</span>
                           <span className={`shrink-0 font-medium ${r.best?.id === p.id && r.products.length > 1 ? "rounded-full bg-sage px-2" : ""}`}>
                             {p.last_price == null || p.last_available === false ? "—" : formatBRL(Number(p.last_price))}
                           </span>

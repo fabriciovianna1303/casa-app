@@ -90,6 +90,16 @@ describe("rota de leitura de receitas", () => {
     }
   });
 
+  it("vídeo da página: só entra se o título for o da receita", async () => {
+    const dm = (id: string) => `<div class="player-item" data-video-id="${id}"\n data-player-provider="dm"></div>`;
+    pages["https://blog.com/torta"] = dm("x111111") + dm("x84239d") + recipe("Torta de frango");
+    net["https://www.dailymotion.com/services/oembed?format=json&url=" + encodeURIComponent("https://www.dailymotion.com/video/x111111")] = JSON.stringify({ title: "Bolo de cenoura" });
+    net["https://www.dailymotion.com/services/oembed?format=json&url=" + encodeURIComponent("https://www.dailymotion.com/video/x84239d")] = JSON.stringify({ title: "Torta de frango — Receitas" });
+    expect((await read("https://blog.com/torta")).source.videoUrl).toBe("https://www.dailymotion.com/video/x84239d");
+    net = {};
+    expect((await read("https://blog.com/torta")).source.videoUrl).toBeNull();
+  });
+
   it("site que bloqueia pede para colar", async () => {
     const r = await read("https://fechado.com/bolo");
     expect(r).toMatchObject({ status: "needs_text", message: expect.stringContaining("não deixa o app ler") });

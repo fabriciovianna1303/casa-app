@@ -19,6 +19,9 @@ import { PageHeader } from "@/components/page-header";
 import { AttachmentPreview } from "@/components/attachment-field";
 import { RecipeEditor } from "../recipe-editor";
 import { CookMode } from "./cook-mode";
+import { RecipeVideo } from "./recipe-video";
+import { recipeVideo } from "@/lib/recipes/video";
+import { StarInput } from "@/components/stars";
 import { SendToList } from "./send-to-list";
 import { Sheet } from "@/components/sheet";
 import { usePrices } from "../../mercado/use-prices";
@@ -114,6 +117,19 @@ export function RecipeView() {
     await createClient().from("recipes").update({ favorite: !recipe.favorite }).eq("id", recipe.id);
   }
 
+  /** Mostra a nota na hora; se não salvar, volta a anterior */
+  async function rate(rating: number | null) {
+    if (!recipe || rating === recipe.rating) return;
+    const before = recipe.rating;
+    setError("");
+    setRecipe({ ...recipe, rating });
+    const { error } = await createClient().from("recipes").update({ rating }).eq("id", recipe.id);
+    if (error) {
+      setRecipe((r) => r && { ...r, rating: before });
+      setError(ptError(error));
+    }
+  }
+
   /** Manda os ingredientes marcados para a lista escolhida; o que já estiver lá soma. */
   async function addToList(listId: string, listName: string): Promise<string | null> {
     const chosen = lines.filter((l) => selected.has(l.id));
@@ -160,6 +176,7 @@ export function RecipeView() {
     router.replace("/receitas");
   }
 
+  const video = recipeVideo(recipe);
   const platform = recipe.source_platform ? PLATFORM[recipe.source_platform] : null;
 
   return (
@@ -171,7 +188,7 @@ export function RecipeView() {
         <button onClick={() => setEditing((v) => !v)} className="btn-ghost size-11 px-0" aria-label="Editar receita"><Pencil className="size-5" /></button>
       </PageHeader>
 
-      <div className="mx-auto max-w-5xl space-y-3 px-4 pb-6 md:px-6">
+      <div className="mx-auto max-w-5xl space-y-4 px-4 pt-1 pb-6 md:px-6">
         {error && <p role="alert" className="rounded-2xl bg-peach p-3 text-sm">{error}</p>}
         {msg && (
           <p role="status" className="flex items-center gap-3 rounded-2xl bg-lime p-3 text-sm text-foreground">
@@ -187,51 +204,54 @@ export function RecipeView() {
           </div>
         ) : (
           <>
-            <div className="grid gap-3 md:grid-cols-5">
-              <section className="card flex flex-col justify-between gap-6 bg-peach p-6 md:col-span-3 md:p-8">
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
+              <section className={`card flex flex-col justify-between gap-6 bg-peach p-6 md:p-8 ${recipe.photo_path ? "lg:col-span-3" : "lg:col-span-5"}`}>
                 <div className="flex flex-wrap items-center gap-2 text-sm">
                   {recipe.total_minutes && <span className="chip"><Clock className="size-3.5" aria-hidden /> {recipe.total_minutes} min</span>}
                   {recipe.tags.map((t) => <span key={t} className="chip">{t}</span>)}
                 </div>
-                <h2 className="headline text-4xl md:text-5xl">{recipe.title}</h2>
+                <div className="space-y-4">
+                  <h2 className="headline text-4xl leading-[1.02] break-words md:text-5xl">{recipe.title}</h2>
+                  <StarInput value={recipe.rating == null ? null : Number(recipe.rating)} onChange={rate} />
+                </div>
                 <div className="flex flex-wrap gap-2">
                   {recipe.steps.length > 0 && (
                     <button onClick={() => setCooking(true)} className="btn-primary"><ChefHat className="size-4" aria-hidden /> Modo cozinha</button>
                   )}
                   {recipe.source_url && (
-                    <a href={recipe.source_url} target="_blank" rel="noreferrer" className="btn-secondary bg-surface/70">
-                      <ExternalLink className="size-4" aria-hidden /> {platform ?? "Fonte"}{recipe.source_author ? ` · ${recipe.source_author}` : ""}
+                    <a href={recipe.source_url} target="_blank" rel="noreferrer" className="btn-secondary max-w-full bg-surface/70">
+                      <ExternalLink className="size-4 shrink-0" aria-hidden /> <span className="min-w-0 truncate">{platform ?? "Fonte"}{recipe.source_author ? ` · ${recipe.source_author}` : ""}</span>
                     </a>
                   )}
                 </div>
               </section>
               {recipe.photo_path ? (
-                <div className="card overflow-hidden p-0 md:col-span-2">
-                  <AttachmentPreview path={recipe.photo_path} className="h-full max-h-80 w-full rounded-none" alt={recipe.title} />
+                <div className="card relative overflow-hidden p-0 lg:col-span-2 lg:min-h-64">
+                  <AttachmentPreview path={recipe.photo_path} className="aspect-[4/3] w-full rounded-none md:aspect-[2/1] lg:absolute lg:inset-0 lg:aspect-auto lg:h-full" alt={recipe.title} />
                 </div>
               ) : null}
             </div>
 
-            <div className="grid items-start gap-3 md:grid-cols-5">
-              <section className="card space-y-3 p-5 md:col-span-2" aria-label="Ingredientes">
-                <div className="flex items-center gap-2">
-                  <p className="flex-1 text-lg font-medium tracking-[-0.02em]">Ingredientes</p>
+            <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-5">
+              <section className="card space-y-4 p-5 md:p-6 lg:col-span-2" aria-label="Ingredientes">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-lg font-medium tracking-[-0.02em]">Ingredientes</p>
                   {recipe.servings && servings && (
                     <div className="flex items-center gap-1 rounded-full bg-surface-2 p-1" role="group" aria-label="Porções">
                       <button className="flex size-8 items-center justify-center rounded-full bg-surface" onClick={() => setServings((s) => Math.max(1, (s ?? 1) - 1))} aria-label="Menos porções"><Minus className="size-3.5" /></button>
-                      <span className="min-w-16 text-center text-sm" aria-live="polite">{servings} {servings === 1 ? "porção" : "porções"}</span>
+                      <span className="min-w-20 text-center text-sm whitespace-nowrap" aria-live="polite">{servings} {servings === 1 ? "porção" : "porções"}</span>
                       <button className="flex size-8 items-center justify-center rounded-full bg-surface" onClick={() => setServings((s) => (s ?? 1) + 1)} aria-label="Mais porções"><Plus className="size-3.5" /></button>
                     </div>
                   )}
                 </div>
                 {cost.priced > 0 && (
-                  <div className="rounded-2xl bg-lime p-3 text-foreground" data-testid="recipe-cost">
+                  <div className="space-y-1.5 rounded-2xl bg-lime p-4 text-foreground" data-testid="recipe-cost">
                     <p className="text-sm">Custo estimado</p>
-                    <p className="headline text-3xl">
-                      {formatBRL(cost.total)}
-                      {servings ? <span className="text-lg text-foreground/60"> · {formatBRL(cost.total / servings)} por porção</span> : null}
+                    <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                      <span className="headline text-3xl">{formatBRL(cost.total)}</span>
+                      {servings ? <span className="text-foreground/70">{formatBRL(cost.total / servings)} por porção</span> : null}
                     </p>
-                    <p className="mt-1 text-xs text-foreground/70">
+                    <p className="text-xs leading-relaxed text-foreground/70">
                       Só a parte de cada embalagem que a receita usa, com o menor preço nas suas lojas. {cost.priced} de {cost.countable} {cost.countable === 1 ? "ingrediente tem" : "ingredientes têm"} preço.
                     </p>
                   </div>
@@ -242,40 +262,45 @@ export function RecipeView() {
                   <ul className="space-y-1">
                     {lines.map((l) => (
                       <li key={l.id}>
-                        <label className="flex min-h-11 items-start gap-3 rounded-2xl px-2 py-2 hover:bg-surface-2">
+                        <label className="flex min-h-11 items-start gap-3 rounded-2xl px-2 py-2.5 hover:bg-surface-2">
                           <input
                             type="checkbox"
-                            className="mt-1 size-5 accent-[var(--foreground)]"
+                            className="mt-0.5 size-5 shrink-0 accent-[var(--foreground)]"
                             checked={selected.has(l.id)}
                             onChange={(e) => setSelected((prev) => { const n = new Set(prev); if (e.target.checked) n.add(l.id); else n.delete(l.id); return n; })}
                           />
-                          <span className="flex-1">{l.text}</span>
+                          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                          <span className="break-words">{l.text}</span>
                           {(() => {
                             const c = costById.get(l.id);
                             if (!c) return null;
-                            if (c.used != null) return <span className="shrink-0 text-sm tabular-nums" title={c.matched ? `${c.matched}: embalagem ${formatBRL(c.pack ?? 0)}` : undefined}>{formatBRL(c.used)}</span>;
-                            if (c.reason === "sem-conversao" && c.pack != null) return <span className="shrink-0 text-xs text-muted">embalagem {formatBRL(c.pack)}</span>;
+                            if (c.used != null) return <span className="text-sm text-muted tabular-nums" title={c.matched ? `${c.matched}: embalagem ${formatBRL(c.pack ?? 0)}` : undefined}>{formatBRL(c.used)}</span>;
+                            if (c.reason === "sem-conversao" && c.pack != null) return <span className="text-sm text-muted tabular-nums">embalagem {formatBRL(c.pack)}</span>;
                             return null;
                           })()}
+                          </span>
                         </label>
                       </li>
                     ))}
                   </ul>
                 )}
                 {lines.length > 0 && (
-                  <button className="btn-secondary w-full" onClick={() => setPicking(true)} disabled={!selected.size}>
-                    <ShoppingCart className="size-4" aria-hidden /> Enviar {selected.size} para uma lista do mercado
+                  <button className="btn-secondary h-auto w-full py-2.5" onClick={() => setPicking(true)} disabled={!selected.size}>
+                    <ShoppingCart className="size-4 shrink-0" aria-hidden /> Enviar {selected.size} para uma lista do mercado
                   </button>
                 )}
               </section>
 
-              <section className="card space-y-4 p-5 md:col-span-3" aria-label="Modo de preparo">
+              <div className="space-y-4 lg:col-span-3">
+              {video && <RecipeVideo key={video.src} video={video} title={recipe.title} photoPath={recipe.photo_path} />}
+              <section className="card space-y-5 p-5 md:p-6" aria-label="Modo de preparo">
                 <p className="text-lg font-medium tracking-[-0.02em]">Modo de preparo</p>
-                <ol className="space-y-4">
+                {recipe.steps.length === 0 && <p className="text-sm text-muted">{video ? "Sem passos escritos. Acompanhe pelo vídeo." : "Sem passos ainda. Toque no lápis para escrever."}</p>}
+                <ol className="space-y-5">
                   {recipe.steps.map((s, n) => (
                     <li key={n} className="flex gap-3">
                       <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-accent text-sm text-accent-fg">{n + 1}</span>
-                      <span className="pt-0.5">{s}</span>
+                      <span className="min-w-0 pt-0.5 leading-relaxed break-words">{s}</span>
                     </li>
                   ))}
                 </ol>
@@ -286,12 +311,13 @@ export function RecipeView() {
                   </div>
                 )}
                 {recipe.source_text && (
-                  <details className="rounded-2xl bg-surface-2 p-3 text-sm">
+                  <details className="rounded-2xl bg-surface-2 p-4 text-sm">
                     <summary className="cursor-pointer">{recipe.source_platform === "outro" ? "Texto original" : "Legenda original"}</summary>
-                    <p className="mt-2 whitespace-pre-wrap text-muted">{recipe.source_text}</p>
+                    <p className="mt-2 break-words whitespace-pre-wrap text-muted">{recipe.source_text}</p>
                   </details>
                 )}
               </section>
+              </div>
             </div>
           </>
         )}

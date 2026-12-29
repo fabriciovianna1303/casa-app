@@ -178,7 +178,7 @@ export function StorePicker({
         <label htmlFor={`cep-${s.id}`} className="label">CEP de entrega no {s.name}</label>
         <input
           id={`cep-${s.id}`}
-          className="input"
+          className="input bg-surface"
           inputMode="numeric"
           placeholder="00000-000"
           value={(locations[s.id] ?? "").replace(/^(\d{5})(\d)/, "$1-$2")}
@@ -193,7 +193,7 @@ export function StorePicker({
         <label htmlFor={`loc-${s.id}`} className="label">Unidade do {s.name}</label>
         <select
           id={`loc-${s.id}`}
-          className="input"
+          className="input bg-surface"
           value={locations[s.id] ?? ""}
           disabled={!canEdit}
           onChange={(e) => setLocations((prev) => ({ ...prev, [s.id]: e.target.value }))}
@@ -251,7 +251,7 @@ export function StorePicker({
       )}
       <div className="flex gap-2">
         <input
-          className="input"
+          className="input bg-surface"
           placeholder="Pedir outra rede (ex.: Pão de Açúcar)"
           value={request}
           onChange={(e) => setRequest(e.target.value)}

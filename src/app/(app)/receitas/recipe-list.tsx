@@ -3,7 +3,7 @@
 import { readScreen, writeScreen } from "@/lib/screen-cache";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ChefHat, Clock, Heart, Plus, Search, Users } from "lucide-react";
+import { ChefHat, Clock, Heart, Play, Plus, Search, Users } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { ptError } from "@/lib/errors";
 import { searchRecipes, topTags } from "@/lib/recipes/search";
@@ -13,6 +13,9 @@ import { PageHeader } from "@/components/page-header";
 import { AttachmentPreview } from "@/components/attachment-field";
 import { RECIPE_CATEGORIES, guessCategory } from "@/lib/recipes/categories";
 import { VideoShelf } from "./video-shelf";
+import { hasVideo, recipeVideo } from "@/lib/recipes/video";
+import { RATING_FILTERS, filterByRating } from "@/lib/recipes/rating";
+import { Stars } from "@/components/stars";
 
 export function RecipeList() {
   const { household } = useHousehold();
@@ -27,6 +30,7 @@ function RecipeListInner() {
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<string>("todas");
+  const [stars, setStars] = useState("");
   const [view, setView] = useState<"receitas" | "videos">("receitas");
 
   useEffect(() => {
@@ -72,9 +76,10 @@ function RecipeListInner() {
       : filter === "favoritas" ? recipes.filter((r) => r.favorite)
       : filter.startsWith("tipo:") ? recipes.filter((r) => catOf.get(r.id) === filter.slice(5))
       : recipes.filter((r) => r.tags.includes(filter));
-    return searchRecipes(base, ingredients, query);
-  }, [recipes, ingredients, query, filter, catOf]);
-  const videoCount = recipes.filter((r) => r.source_url).length;
+    return searchRecipes(filterByRating(base, stars), ingredients, query);
+  }, [recipes, ingredients, query, filter, stars, catOf]);
+  const videoCount = recipes.filter(hasVideo).length;
+  const shown = view === "videos" ? visible.filter(hasVideo).length : visible.length;
 
   async function toggleFavorite(r: Recipe) {
     setRecipes((list) => list.map((x) => (x.id === r.id ? { ...x, favorite: !x.favorite } : x)));
@@ -89,10 +94,10 @@ function RecipeListInner() {
           <Plus className="size-5" />
         </Link>
       </PageHeader>
-      <div className="mx-auto max-w-5xl space-y-3 px-4 pb-6 md:px-6">
+      <div className="mx-auto max-w-5xl space-y-4 px-4 pt-1 pb-6 md:px-6">
         {error && <p role="alert" className="rounded-2xl bg-peach p-3 text-sm">{error}</p>}
         {loading ? (
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {[0, 1, 2].map((i) => <div key={i} className="h-56 animate-pulse rounded-[28px] bg-surface" />)}
           </div>
         ) : recipes.length === 0 ? (
@@ -129,26 +134,34 @@ function RecipeListInner() {
                 );
               })}
             </nav>
+            <div className="flex items-center justify-between gap-3 px-1">
+              <p className="text-sm text-muted" aria-live="polite">{shown} {view === "videos" ? (shown === 1 ? "vídeo" : "vídeos") : shown === 1 ? "receita" : "receitas"}</p>
+              <select className="chip min-h-10 bg-surface" value={stars} onChange={(e) => setStars(e.target.value)} aria-label="Filtrar por estrelas">
+                {RATING_FILTERS.map((f) => <option key={f.id} value={f.id}>★ {f.label}</option>)}
+              </select>
+            </div>
             {view === "videos" ? (
               <VideoShelf recipes={visible} ingredients={ingredients} />
             ) : visible.length === 0 ? (
               <p className="px-1 text-sm text-muted">Nenhuma receita encontrada.</p>
             ) : (
-              <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
                 {visible.map((r, idx) => (
                   <li key={r.id} className={`card relative overflow-hidden ${["bg-peach", "bg-sage", "bg-lilac", "bg-lime", "bg-sky"][idx % 5]}`}>
                     <Link href={`/receitas/${r.id}`} className="flex h-full flex-col">
                       {r.photo_path ? (
-                        <AttachmentPreview path={r.photo_path} className="pointer-events-none h-40 w-full rounded-none" alt="" />
+                        <AttachmentPreview path={r.photo_path} link={false} className="h-40 w-full rounded-none" alt="" />
                       ) : (
                         <span className="flex h-24 items-center justify-center" aria-hidden><ChefHat className="size-8 opacity-40" /></span>
                       )}
                       <span className="flex flex-1 flex-col gap-2 p-5">
-                        <span className="text-xl leading-tight font-medium tracking-[-0.02em] text-foreground dark:text-foreground">{r.title}</span>
-                        <span className="flex flex-wrap gap-3 text-xs text-foreground/70">
+                        <span className="text-xl leading-tight font-medium tracking-[-0.02em] break-words text-foreground">{r.title}</span>
+                        <span className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-foreground/70">
                           {r.total_minutes && <span className="flex items-center gap-1"><Clock className="size-3.5" aria-hidden /> {r.total_minutes} min</span>}
-                          {r.servings && <span className="flex items-center gap-1"><Users className="size-3.5" aria-hidden /> {r.servings} porções</span>}
+                          {r.servings && <span className="flex items-center gap-1"><Users className="size-3.5" aria-hidden /> {r.servings} {r.servings === 1 ? "porção" : "porções"}</span>}
+                          {recipeVideo(r) && <span className="flex items-center gap-1"><Play className="size-3.5" aria-hidden /> Vídeo</span>}
                         </span>
+                        {r.rating != null && <span className="mt-auto pt-1"><Stars value={Number(r.rating)} /></span>}
                       </span>
                     </Link>
                     <button

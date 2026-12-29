@@ -3,7 +3,7 @@ import { safeFetch } from "@/lib/safe-fetch";
 import { createClient } from "@/lib/supabase/server";
 import { detectPlatform, extractUrl, fetchSource, youtubeId, type SourceInfo } from "@/lib/recipes/sources";
 import { deleteGeminiFile, ExtractionBusy, ExtractionUnavailable, extractRecipe, uploadVideoToGemini, type RecipeDraft, type VideoInput } from "@/lib/recipes/extract";
-import { readSite, resolveShort } from "@/lib/recipes/read-site";
+import { findVideo, readSite, resolveShort } from "@/lib/recipes/read-site";
 import { captionLinks, looksComplete, sameRecipe, siteDraft, type SiteRecipe } from "@/lib/recipes/site";
 
 // Com vídeo, o Gemini precisa assistir antes de responder
@@ -66,7 +66,7 @@ export async function POST(request: Request) {
         source = await fetchSource(url);
       } else {
         siteRecipe = site.page?.recipe ?? null;
-        source = { url, platform: "outro", title: site.page?.title ?? null, caption: site.page?.text || null, author: siteRecipe?.author ?? null, thumbnailUrl: site.page?.image ?? null };
+        source = { url, platform: "outro", title: site.page?.title ?? null, caption: site.page?.text || null, author: siteRecipe?.author ?? null, thumbnailUrl: site.page?.image ?? null, videoUrl: site.page ? await findVideo(site.page) : null };
       }
     } else source = await fetchSource(url);
 

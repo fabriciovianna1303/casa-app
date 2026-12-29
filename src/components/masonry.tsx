@@ -2,7 +2,7 @@
 
 import { Fragment, useSyncExternalStore, type ReactNode } from "react";
 
-const QUERY = "(min-width: 768px)";
+const QUERY = "(min-width: 1024px)";
 const subscribe = (cb: () => void) => {
   const m = window.matchMedia(QUERY);
   m.addEventListener("change", cb);
@@ -27,7 +27,7 @@ export function Masonry<T>({
   const wide = useSyncExternalStore(subscribe, () => window.matchMedia(QUERY).matches, () => false);
   if (!wide || items.length < 2) {
     return (
-      <div className={`flex flex-col gap-3 ${className}`}>
+      <div className={`flex flex-col gap-4 ${className}`}>
         {items.map((it) => (
           <Fragment key={getKey(it)}>{render(it)}</Fragment>
         ))}
@@ -42,9 +42,9 @@ export function Masonry<T>({
     h[c] += weight(it);
   }
   return (
-    <div className={`grid grid-cols-2 items-start gap-3 ${className}`}>
+    <div className={`grid grid-cols-2 items-start gap-4 ${className}`}>
       {cols.map((col, i) => (
-        <div key={i} className="flex min-w-0 flex-col gap-3">
+        <div key={i} className="flex min-w-0 flex-col gap-4">
           {col.map((it) => (
             <Fragment key={getKey(it)}>{render(it)}</Fragment>
           ))}

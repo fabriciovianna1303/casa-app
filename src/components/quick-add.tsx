@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
 import { ChefHat, Home, Plus } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { ptError } from "@/lib/errors";
@@ -14,19 +13,14 @@ import { useLists } from "@/app/(app)/mercado/use-lists";
 import { Sheet } from "./sheet";
 import { useHousehold } from "./household-provider";
 
-/** Páginas em que o botão não aparece: o Mercado já tem o campo de adicionar, e as telas de formulário ficam livres. */
-const HIDE = ["/mercado", "/receitas/nova", "/ajustes"];
-
-/** Botão "+" fixo (só no celular): adiciona um item à lista aberta do Mercado de qualquer tela. */
+/** Botão "+" ao lado da barra de baixo (só no celular), num lugar próprio para não cobrir o conteúdo. */
 export function QuickAdd() {
-  const pathname = usePathname();
   const [open, setOpen] = useState(false);
-  if (HIDE.some((h) => pathname === h || pathname.startsWith(`${h}/`)) || /^\/receitas\/[^/]+\/cozinhar/.test(pathname)) return null;
   return (
     <>
       <button
         onClick={() => setOpen(true)}
-        className="btn-primary fixed right-4 bottom-24 z-30 size-14 px-0 shadow-[0_8px_30px_rgba(0,0,0,0.18)] md:hidden"
+        className="btn-primary size-14 shrink-0 px-0 shadow-[0_8px_30px_rgba(0,0,0,0.18)]"
         aria-label="Adicionar item"
       >
         <Plus className="size-6" aria-hidden />

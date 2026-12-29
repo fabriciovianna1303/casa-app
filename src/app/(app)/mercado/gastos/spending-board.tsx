@@ -119,7 +119,7 @@ export function SpendingBoard() {
               </div>
             </section>
 
-            <div className="grid gap-3 md:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
               <section className="card p-5 md:p-6" aria-labelledby="gastos-loja">
                 <h2 id="gastos-loja" className="mb-3 text-lg font-medium tracking-[-0.02em]">Por loja</h2>
                 {stores.length === 0 ? (
@@ -129,7 +129,7 @@ export function SpendingBoard() {
                     {stores.map(([name, v]) => (
                       <li key={name} className="space-y-1">
                         <p className="flex justify-between gap-2 text-sm">
-                          <span className="truncate">{name}</span>
+                          <span className="min-w-0 break-words">{name}</span>
                           <span className="shrink-0 font-medium">{formatBRL(v)}</span>
                         </p>
                         <div className="h-2 rounded-full bg-surface-2" aria-hidden>
@@ -150,7 +150,7 @@ export function SpendingBoard() {
                     {items.map(([name, v], i) => (
                       <li key={name} className="flex min-h-11 items-center gap-3 text-sm">
                         <span className="w-4 text-muted">{i + 1}</span>
-                        <span className="flex-1 truncate">{name}</span>
+                        <span className="min-w-0 flex-1 break-words">{name}</span>
                         <span className="font-medium">{formatBRL(v)}</span>
                       </li>
                     ))}
@@ -170,7 +170,7 @@ export function SpendingBoard() {
                   <Link href={`/mercado/compras/${r.id}`} className="flex min-w-0 flex-1 items-center gap-3" aria-label={`Abrir compra de ${r.issued_at.split("-").reverse().join("/")}`}>
                     <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-sky text-foreground"><ReceiptText className="size-4" aria-hidden /></span>
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-medium">{r.store_name ?? "Cupom fiscal"}</span>
+                      <span className="block break-words text-sm font-medium">{r.store_name ?? "Cupom fiscal"}</span>
                       <span className="block text-xs text-muted">
                         {r.issued_at.split("-").reverse().join("/")} · {r.items?.[0]?.count ?? 0} itens
                       </span>
