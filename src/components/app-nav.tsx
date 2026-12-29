@@ -6,6 +6,8 @@ import { Bell, Cat, ChefHat, Home, Settings, ShoppingCart, Sun } from "lucide-re
 import { useUnreadAlerts } from "@/lib/use-unread-alerts";
 import { useHousehold } from "./household-provider";
 import { QuickAdd } from "./quick-add";
+import { SlidingPill } from "./sliding-pill";
+import type { Track } from "@/lib/sliding-pill";
 
 export const TABS = [
   { href: "/hoje", label: "Hoje", Icon: Sun },
@@ -34,29 +36,40 @@ export function Logo({ className = "size-9" }: { className?: string }) {
   return <img src="/icons/icon-192.png" alt="" className={`${className} rounded-[9px]`} />;
 }
 
+const activeTab = (pathname: string) => TABS.findIndex((t) => pathname.startsWith(t.href));
+
+// Medidas dos itens abaixo: cinco colunas iguais na barra; min-h-11 com space-y-1 no menu lateral.
+const BOTTOM_TRACK: Track = { axis: "x", unit: "%", size: 20, step: 20, total: 100, radius: "22px" };
+const SIDE_TRACK: Track = { axis: "y", unit: "rem", size: 2.75, step: 3, total: 3 * TABS.length - 0.25, radius: "1.375rem" };
+const BOTTOM_ITEM = "flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-[22px] text-[10px] font-medium tracking-tight min-[375px]:text-xs";
+const SIDE_ITEM = "flex min-h-11 items-center gap-3 rounded-full px-4 text-[0.9375rem] font-medium tracking-tight";
+
 export function BottomNav() {
-  const pathname = usePathname();
+  const active = activeTab(usePathname());
   return (
     <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 px-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] md:hidden">
       <div className="pointer-events-auto mx-auto flex max-w-lg items-center gap-2">
         <nav aria-label="Navegação principal" className="glass min-w-0 flex-1 rounded-[28px] p-1.25">
-          <ul className="grid grid-cols-5">
-            {TABS.map(({ href, label, Icon }) => {
-              const active = pathname.startsWith(href);
-              return (
+          <div className="relative">
+            <ul className="grid grid-cols-5">
+              {TABS.map(({ href, label, Icon }, i) => (
                 <li key={href} className="min-w-0">
-                  <Link
-                    href={href}
-                    aria-current={active ? "page" : undefined}
-                    className={`flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-[22px] text-[10px] font-medium tracking-tight transition min-[375px]:text-xs ${active ? "bg-accent text-accent-fg" : "text-foreground/80"}`}
-                  >
-                    <Icon className="size-5.5" strokeWidth={active ? 2.25 : 1.75} aria-hidden />
+                  <Link href={href} aria-current={i === active ? "page" : undefined} className={`${BOTTOM_ITEM} text-foreground/80`}>
+                    <Icon className="size-5.5" strokeWidth={1.75} aria-hidden />
                     {label}
                   </Link>
                 </li>
-              );
-            })}
-          </ul>
+              ))}
+            </ul>
+            <SlidingPill track={BOTTOM_TRACK} active={active} className="grid grid-cols-5">
+              {TABS.map(({ href, label, Icon }) => (
+                <li key={href} className={`min-w-0 ${BOTTOM_ITEM}`}>
+                  <Icon className="size-5.5" strokeWidth={2.25} />
+                  {label}
+                </li>
+              ))}
+            </SlidingPill>
+          </div>
         </nav>
         <QuickAdd className="btn-primary size-14 shrink-0 px-0 shadow-[0_8px_30px_rgba(0,0,0,0.18)]" />
       </div>
@@ -71,12 +84,14 @@ export function SideNav() {
   const unread = useUnreadAlerts(household.id);
   const item = ({ href, label, Icon }: { href: string; label: string; Icon: typeof Bell }) => {
     const active = pathname.startsWith(href);
+    // Nos cinco principais quem pinta o ativo é a pílula; Alertas e Ajustes pintam o próprio fundo.
+    const filled = active && !TABS.some((t) => t.href === href);
     return (
       <li key={href}>
         <Link
           href={href}
           aria-current={active ? "page" : undefined}
-          className={`flex min-h-11 items-center gap-3 rounded-full px-4 text-[0.9375rem] font-medium tracking-tight transition ${active ? "bg-accent text-accent-fg" : "text-foreground hover:bg-foreground/[0.07]"}`}
+          className={`${SIDE_ITEM} transition ${filled ? "bg-accent text-accent-fg" : "text-foreground hover:bg-foreground/[0.07]"}`}
         >
           <Icon className="size-5" aria-hidden />
           <span className="flex-1">{label}</span>
@@ -109,7 +124,17 @@ export function SideNav() {
           )}
           <QuickAdd label className="btn-primary min-h-12 w-full shrink-0" />
           <nav aria-label="Navegação principal">
-            <ul className="space-y-1">{TABS.map(item)}</ul>
+            <div className="relative">
+              <ul className="space-y-1">{TABS.map(item)}</ul>
+              <SlidingPill track={SIDE_TRACK} active={activeTab(pathname)} className="space-y-1">
+                {TABS.map(({ href, label, Icon }) => (
+                  <li key={href} className={SIDE_ITEM}>
+                    <Icon className="size-5" />
+                    {label}
+                  </li>
+                ))}
+              </SlidingPill>
+            </div>
           </nav>
           <ul className="mt-auto space-y-1 border-t border-foreground/10 pt-3">
             {[ALERTS_LINK, { href: "/ajustes", label: "Ajustes", Icon: Settings }].map(item)}
