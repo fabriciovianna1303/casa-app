@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cartLines, splitCart, storeReference, storeTotals } from "../store-cart";
+import { cartLines, otherBrand, splitCart, storeReference, storeTotals } from "../store-cart";
 import type { GroceryItem, StoreProduct } from "../types";
 
 let n = 0;
@@ -22,8 +22,28 @@ describe("mercado de referência", () => {
     expect(r).toMatchObject({ cheaper: { storeId: "confianca", pct: 49.7 }, isLowest: false, compared: 2 });
     expect(storeReference(lines[0], "confianca")).toMatchObject({ cheaper: null, isLowest: true });
   });
+  it("menor preço compara a mesma quantidade: a granel e por unidade (casos reais)", () => {
+    const [alho, laranja] = cartLines([item("a", "Alho", 200, "g"), item("l", "Laranja", 1, "kg")], (id) =>
+      id === "a"
+        ? [sp("atacadao", "Alho a granel Quilo", 19.9, ""), sp("tauste", "Alho Selecionado Roxito Pacote 200g", 11.98, "Roxito"), sp("tenda", "Alho Select 200g", 9.39, "Select")]
+        : [sp("tenda", "Laranja Pera Unidade", 1, ""), sp("tauste", "Laranja 1000g", 2.95, ""), sp("confianca", "Laranja Pera 1kg - Aproximadamente 4 Unidades", 4.98, "")],
+    );
+    expect(storeReference(alho, null)).toMatchObject({ storeId: "atacadao", isLowest: true, compared: 3 });
+    expect(storeReference(laranja, null).storeId).toBe("tauste");
+    // Hortifrúti: a marca não conta
+    expect(storeReference(alho, "tauste").cheaper).toMatchObject({ storeId: "atacadao", otherBrand: null });
+  });
+  it("avisa quando o mais barato é de outra marca, também nas trocas", () => {
+    const [k] = cartLines([item("k", "Ketchup")], () => [sp("tauste", "Ketchup Hellmann's Tradicional Frasco 380g", 12.75, "Hellmann'S"), sp("tenda", "Ketchup Hellmanns Tradicional 380g", 10.59, "Hellmanns"), sp("atacadao", "Ketchup Bonare Tradicional 360g", 4.79, "Bonare")]);
+    expect(storeReference(k, "tauste").cheaper).toMatchObject({ storeId: "atacadao", otherBrand: "Bonare" });
+    expect(splitCart([k], { base: "tauste" }).swaps[0]).toMatchObject({ to: "atacadao", otherBrand: "Bonare" });
+    expect(splitCart(lines, { base: "tauste" }).swaps.every((s) => s.otherBrand === null)).toBe(true);
+    const a = sp("x", "Ketchup Hellmann's 380g", 1, "Hellmann's");
+    expect(otherBrand("Ketchup", a, sp("y", "Ketchup Hellmanns 380g", 1, "Hellmanns"))).toBeNull();
+    expect(otherBrand("Ketchup", a, sp("y", "Ketchup 380g", 1, ""))).toBeNull();
+  });
   it("sem preço lá ou sem outro mercado para comparar, não diz que é o menor", () => {
-    expect(storeReference(lines[1], "atacadao")).toEqual({ offer: null, compared: 0, cheaper: null, isLowest: false });
+    expect(storeReference(lines[1], "atacadao")).toEqual({ storeId: "atacadao", offer: null, compared: 0, cheaper: null, isLowest: false });
     expect(storeReference(undefined, "tauste").offer).toBeNull();
     const [only] = cartLines([item("x", "Palmito")], () => [sp("tauste", "Palmito Lapap 270g", 19.39, "Lapap")]);
     expect(storeReference(only, "tauste")).toMatchObject({ isLowest: false, cheaper: null });
@@ -52,7 +72,7 @@ describe("um carrinho por mercado", () => {
     expect(s.carts.map((c) => [c.storeId, c.items.length, c.total])).toEqual([["tauste", 3, 59.29], ["confianca", 1, 12.96]]);
     expect(s.total).toBe(72.25);
     expect(s.versusBase).toEqual({ saved: 12.78, compared: 3, onlyElsewhere: 0 });
-    expect(s.swaps).toEqual([{ id: "til", name: "Filé de tilápia", from: "tauste", to: "atacadao", saving: 2 }]);
+    expect(s.swaps).toEqual([{ id: "til", name: "Filé de tilápia", from: "tauste", to: "atacadao", saving: 2, otherBrand: null }]);
     expect(s.bestTotal).toBe(70.25);
   });
   it("escolha mais cara é respeitada e aparece como diferença negativa", () => {

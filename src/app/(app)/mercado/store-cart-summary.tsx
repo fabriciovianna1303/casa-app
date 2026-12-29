@@ -125,6 +125,7 @@ export function SwapList({ split, offerOf, storeName, onMove }: { split: CartSpl
                   <p className="flex flex-wrap items-center gap-1 text-xs text-muted">
                     {storeName(s.from)} <ArrowRight className="size-3" aria-label="para" /> {storeName(s.to)} · {formatBRL(offerOf(s.id, s.to)?.pay ?? 0)}
                   </p>
+                  {s.otherBrand && <p className="text-xs text-up">Outra marca: {s.otherBrand}</p>}
                 </div>
                 <span className="shrink-0 text-sm font-medium text-down tabular-nums">−{formatBRL(s.saving)}</span>
                 <button type="button" onClick={() => onMove([{ id: s.id, to: s.to }])} className="btn-secondary shrink-0 px-4" aria-label={`Levar ${s.name} no ${storeName(s.to)}`}>Trocar</button>
