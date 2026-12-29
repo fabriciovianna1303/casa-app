@@ -122,5 +122,8 @@ No Mercado, menu ⋯ › Importar lista (ou o botão na lista vazia). Aceita tex
 
 - Link de site: `src/lib/recipes/read-site.ts` abre a página (só https público, pelo `safeFetch`) e `site.ts` lê os dados `schema.org/Recipe` ou, sem eles, o texto visível. A IA organiza e traduz; se ela estiver fora do ar, a receita é montada só com os dados estruturados.
 - Post que aponta para um site: quando a legenda não traz a receita, o app abre até 3 links dela e só aceita a página se o nome da receita bater com o post.
+- Post sem a receita e sem link (Instagram e TikTok): `find-original.ts` procura no site de quem postou (endereço escrito na legenda ou com o nome do perfil, pela busca pública do WordPress) e, com `YOUTUBE_API_KEY`, no canal do autor no YouTube. As regras ficam em `original.ts`: mesmo autor, nome compatível, todo ingrediente citado no post presente na receita e um único resultado. Na dúvida, não aceita e pede o vídeo. A tela mostra de onde a receita veio (`foundAt`).
+- Legenda do TikTok: vem do JSON da página pública (`parseTikTokPage`), porque em 12/2026 o oEmbed parou de mandar legenda, autor e capa.
+- Custo da IA: o cabeçalho `x-leitura` traz modelo, tempo e tokens (entrada+saída) de cada tentativa.
 - Receita repetida: `link.ts` compara o link com os já guardados antes de gastar uma leitura.
 - Soma na lista: `add_recipe_items_to_list` (migration 22) soma g/kg, ml/L e un/dz; em unidade diferente, mantém a quantidade e avisa. Aplique a migration **antes** de publicar o app.

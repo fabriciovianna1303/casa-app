@@ -63,6 +63,7 @@ async function inlineImage(url: string) {
 type GeminiResponse = {
   candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] }; finishReason?: string }[];
   promptFeedback?: { blockReason?: string };
+  usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; thoughtsTokenCount?: number };
   error?: { message?: string };
 };
 
@@ -113,7 +114,10 @@ function firstAnswer(
       }
       if (done) return;
       running--;
-      o.trace?.push(`${model} ${status} ${Math.round((Date.now() - t0) / 100) / 10}s`);
+      // Tokens de entrada e de saída: é com eles que se calcula o custo de cada leitura
+      const u = body.usageMetadata;
+      const tokens = u ? ` ${u.promptTokenCount ?? 0}+${(u.candidatesTokenCount ?? 0) + (u.thoughtsTokenCount ?? 0)}tk` : "";
+      o.trace?.push(`${model} ${status} ${Math.round((Date.now() - t0) / 100) / 10}s${tokens}`);
       if (status >= 200 && status < 300) return finish(() => resolve(body));
       lastError = `Gemini ${status} (${model}): ${body.error?.message ?? "sem detalhe"}`;
       // Pedido recusado (não é falta de vaga): outro modelo recusaria também

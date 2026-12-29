@@ -20,7 +20,7 @@ export type SiteRecipe = {
   video: string | null;
 };
 
-export type SitePage = { /** Players soltos na página: podem ser de outra receita */ videos: string[]; recipe: SiteRecipe | null; title: string | null; image: string | null; text: string };
+export type SitePage = { /** Perfis do Instagram e do TikTok citados na página (sem @) */ profiles: string[]; /** Players soltos na página: podem ser de outra receita */ videos: string[]; recipe: SiteRecipe | null; title: string | null; image: string | null; text: string };
 
 const MARKS: Record<string, string> = { acute: "\u0301", grave: "\u0300", circ: "\u0302", tilde: "\u0303", uml: "\u0308", cedil: "\u0327" };
 const NAMED: Record<string, string> = { frac12: "½", frac14: "¼", frac34: "¾", deg: "°", ordm: "º", ordf: "ª", ndash: "–", mdash: "—", hellip: "…", rsquo: "’", lsquo: "‘", rdquo: "”", ldquo: "“" };
@@ -156,11 +156,13 @@ export function pageText(html: string, max = 10000): string {
   return text.slice(start, start + max);
 }
 
+const profilesOf = (html: string) => [...new Set([...html.matchAll(/(?:instagram\.com|tiktok\.com)(?:\\?\/)@?([\w.]+)/gi)].map((m) => m[1].toLowerCase()))];
+
 export function parseSite(html: string): SitePage {
   const meta = parseMetaTags(html);
   const recipe = parseRecipeJsonLd(html);
   const title = recipe?.name ?? (clean(meta["og:title"] ?? html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1]) || null);
-  return { recipe, title, image: recipe?.image ?? meta["og:image"] ?? meta["twitter:image"] ?? null, text: recipe ? recipeText(recipe) : pageText(html), videos: embeddedVideos(html) };
+  return { recipe, title, image: recipe?.image ?? meta["og:image"] ?? meta["twitter:image"] ?? null, text: recipe ? recipeText(recipe) : pageText(html), videos: embeddedVideos(html), profiles: profilesOf(html) };
 }
 
 /** Receita do site em texto corrido: é o que a IA lê e o que fica guardado como original */
@@ -243,7 +245,7 @@ export function looksComplete(text: string): boolean {
   return (text.match(AMOUNT)?.length ?? 0) >= 3 && /preparo|como fazer|mistur|asse\b|assar|coz(?:inhe|er|ido)|bata\b|refog|forno|instru|directions|method|bake|mix\b/i.test(text);
 }
 
-const NOT_RECIPE_HOSTS = /(?:^|\.)(?:facebook|fb|threads|twitter|x|whatsapp|wa|t|spotify|amazon|amzn|shopee|mercadolivre|magazineluiza|linktr|hotmart|pinterest|patreon|discord|google|apple)\.(?:com(?:\.br)?|me|to|ee|net|gg|link|co)$/i;
+export const NOT_RECIPE_HOSTS = /(?:^|\.)(?:facebook|fb|threads|twitter|x|whatsapp|wa|t|spotify|amazon|amzn|shopee|mercadolivre|magazineluiza|linktr|hotmart|pinterest|patreon|discord|google|apple)\.(?:com(?:\.br)?|me|to|ee|net|gg|link|co)$/i;
 
 /** Links do post que podem levar à receita escrita (sem redes sociais nem lojas) */
 export function captionLinks(text: string, max = 3): string[] {
@@ -259,7 +261,7 @@ export function captionLinks(text: string, max = 3): string[] {
 }
 
 const STOP = new Set(["receita", "recipe", "com", "sem", "para", "the", "and", "with", "como", "fazer", "mais", "melhor", "facil", "simples", "rapido", "rapida", "caseiro", "caseira"]);
-const words = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 2 && !STOP.has(w));
+export const words = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 2 && !STOP.has(w));
 
 /** A receita do site é a mesma do post? Evita aceitar outra receita que só foi citada. */
 export function sameRecipe(siteName: string, postText: string): boolean {

@@ -169,4 +169,46 @@ describe("rota de leitura de receitas", () => {
     net["https://www.tiktok.com/oembed"] = JSON.stringify({ title: "3 ovos, 200 g de fubá, 1 xícara de leite. Misture e asse." });
     expect((await read("https://vm.tiktok.com/ZZ/")).source.url).toBe("https://www.tiktok.com/@ana/video/99");
   });
+
+  describe("Reel sem a receita na legenda", () => {
+    const REEL = "https://www.instagram.com/reel/abc/";
+    const reel = (caption: string) => { net[REEL] = `<meta property="og:description" content="10 likes, 2 comments - docesdana no March 3, 2026: &quot;${caption}&quot;">`; };
+    const search = (q: string, rows: { url: string; title: string }[]) => { pages[`https://docesdana.com.br/wp-json/wp/v2/posts?per_page=10&orderby=relevance&_fields=link,title&search=${encodeURIComponent(q)}`] = JSON.stringify(rows.map((r) => ({ link: r.url, title: { rendered: r.title } }))); };
+    const own = '<a href="https://instagram.com/docesdana">Instagram</a>';
+
+    it("acha a receita escrita no site do autor e avisa de onde veio", async () => {
+      reel("Bolo de fubá cremoso! Quem quer?");
+      search("bolo fuba", [{ url: "https://docesdana.com.br/bolo", title: "Bolo de fub&#225; cremoso" }, { url: "https://docesdana.com.br/torta", title: "Torta de limão" }]);
+      pages["https://docesdana.com.br/bolo"] = own + recipe("Bolo de fubá cremoso");
+      expect(await read(REEL)).toMatchObject({ status: "ok", foundAt: "https://docesdana.com.br/bolo", source: { author: "docesdana", platform: "instagram" } });
+      expect(gemini[0]).toContain("200 g de fubá");
+    });
+
+    it("recusa site que não aponta para o perfil e resultado ambíguo", async () => {
+      reel("Bolo de fubá cremoso! Quem quer?");
+      search("bolo fuba", [{ url: "https://docesdana.com.br/bolo", title: "Bolo de fubá" }]);
+      pages["https://docesdana.com.br/bolo"] = recipe("Bolo de fubá");
+      expect((await read(REEL)).foundAt).toBeUndefined();
+      search("bolo fuba", [{ url: "https://docesdana.com.br/bolo", title: "Bolo de fubá" }, { url: "https://docesdana.com.br/bolo-2", title: "Bolo de fubá cremoso" }]);
+      pages["https://docesdana.com.br/bolo"] = own + recipe("Bolo de fubá");
+      pages["https://docesdana.com.br/bolo-2"] = own + recipe("Bolo de fubá cremoso");
+      expect((await read(REEL)).foundAt).toBeUndefined();
+    });
+
+    it("não achou em lugar nenhum: pede o vídeo", async () => {
+      reel("Bolo de fubá cremoso! Quem quer?");
+      expect(await read(REEL)).toMatchObject({ status: "not_recipe", message: expect.stringContaining("Envie o vídeo") });
+    });
+
+    it("com a chave do YouTube, assiste ao vídeo do canal do autor", async () => {
+      vi.stubEnv("YOUTUBE_API_KEY", "teste");
+      reel("Bolo de fubá cremoso! Quem quer?");
+      net["https://www.googleapis.com/youtube/v3/search"] = JSON.stringify({ items: [
+        { id: { videoId: "outro" }, snippet: { title: "Bolo de fubá cremoso", channelTitle: "Outra pessoa" } },
+        { id: { videoId: "certo" }, snippet: { title: "Bolo de fubá cremoso", channelTitle: "Doces da Ná" } },
+      ] });
+      await read(REEL);
+      expect(gemini[0]).toContain("watch?v=certo");
+    });
+  });
 });

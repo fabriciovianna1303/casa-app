@@ -37,6 +37,8 @@ export function NewRecipe() {
   const [error, setError] = useState("");
   const [draft, setDraft] = useState<{ form: RecipeForm; uncertain: Uncertain; auto: boolean } | null>(null);
   const [saving, setSaving] = useState(false);
+  // Site ou canal do autor em que a receita foi achada, quando o post não a trazia
+  const [foundAt, setFoundAt] = useState<string | null>(null);
   // Leitura sem receita (sem legenda, falhou ou não é receita): dá para guardar só o vídeo no acervo
   const [linkOnly, setLinkOnly] = useState<{ url: string; source: SourceInfo | null; photoPath: string | null } | null>(null);
 
@@ -173,6 +175,7 @@ export function NewRecipe() {
       };
       if (data.status === "ok") {
         const d = data.draft;
+        setFoundAt(data.foundAt ?? null);
         setDraft({
           auto: true,
           uncertain: d.uncertain_fields,
@@ -260,6 +263,11 @@ export function NewRecipe() {
               <p className="mb-4 flex items-start gap-2 rounded-2xl bg-lime p-3 text-sm text-foreground">
                 <Sparkles className="mt-0.5 size-4 shrink-0" aria-hidden />
                 Confira antes de salvar. Campos com contorno laranja são os que a leitura não teve certeza.
+              </p>
+            )}
+            {foundAt && (
+              <p className="mb-4 rounded-2xl bg-sky p-3 text-sm text-foreground">
+                O post não trazia a receita. Ela veio de <a href={foundAt} target="_blank" rel="noreferrer" className="font-medium underline">{new URL(foundAt).hostname.replace(/^www\./, "")}</a>, do mesmo autor. Confira se é a do vídeo.
               </p>
             )}
             <RecipeEditor householdId={household.id} initial={draft.form} uncertain={draft.uncertain} saving={saving} onSave={save} onCancel={() => setDraft(null)} />

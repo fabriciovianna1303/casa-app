@@ -3,6 +3,7 @@ import { safeFetch } from "@/lib/safe-fetch";
 import { createClient } from "@/lib/supabase/server";
 import { detectPlatform, extractUrl, fetchSource, youtubeId, type SourceInfo } from "@/lib/recipes/sources";
 import { deleteGeminiFile, ExtractionBusy, ExtractionUnavailable, extractRecipe, uploadVideoToGemini, type PhotoInput, type RecipeDraft, type VideoInput } from "@/lib/recipes/extract";
+import { findOriginal } from "@/lib/recipes/find-original";
 import { findVideo, readSite, resolveShort } from "@/lib/recipes/read-site";
 import { imageType, MAX_PHOTO_BYTES, MAX_PHOTOS } from "@/lib/recipes/photos";
 import { captionLinks, looksComplete, sameRecipe, siteDraft, type SiteRecipe } from "@/lib/recipes/site";
@@ -20,7 +21,7 @@ const DAILY_LIMIT = 30;
 const IMAGE_HOSTS = ["cdninstagram.com", "fbcdn.net", "tiktokcdn.com", "tiktokcdn-us.com", "ibyteimg.com", "ytimg.com", "ggpht.com"];
 
 export type ExtractResponse =
-  | { status: "ok"; draft: RecipeDraft; source: SourceInfo | null; photoPath: string | null }
+  | { status: "ok"; draft: RecipeDraft; source: SourceInfo | null; photoPath: string | null; /** Site ou vídeo do autor do post em que a receita foi achada */ foundAt?: string }
   | { status: "needs_text" | "not_recipe" | "unavailable"; source: SourceInfo | null; message: string; photoPath: string | null };
 
 /** Tempo da IA quando o site já entregou a receita pronta */
@@ -83,6 +84,8 @@ export async function POST(request: Request) {
   let siteRecipe: SiteRecipe | null = null;
   let siteBlocked = false;
   let linkedText = "";
+  let foundAt: string | undefined;
+  let video: VideoInput | null = null;
   if (url) {
     url = await resolveShort(url);
     if (detectPlatform(url) === "outro") {
@@ -107,6 +110,21 @@ export async function POST(request: Request) {
         siteRecipe = hit.page.recipe;
         linkedText = `Receita escrita no site do post (${hit.url}):\n${hit.page.text}`;
         source.caption = `${linkedText}\n\nTexto do post:\n${source.caption}`;
+      } else if (!photos.length) {
+        // Sem link: procura a mesma receita no site ou no canal de quem postou
+        const original = await findOriginal(source);
+        if (original) {
+          foundAt = original.url;
+          if (original.kind === "site") {
+            siteRecipe = original.recipe;
+            linkedText = `Receita escrita no site do autor do post (${original.url}):\n${original.text}`;
+          } else {
+            linkedText = `Vídeo da mesma receita no canal do autor do post (${original.url}):\n${original.text}`;
+            // Descrição com a receita inteira dispensa assistir ao vídeo
+            if (!looksComplete(original.text)) video = { fileUri: original.url };
+          }
+          source.caption = `${linkedText}\n\nTexto do post:\n${source.caption}`;
+        }
       }
     }
   }
@@ -115,7 +133,6 @@ export async function POST(request: Request) {
   const imageUrl = safeImage(source?.thumbnailUrl);
 
   // Vídeo: no YouTube o Gemini assiste pelo próprio link; no Instagram/TikTok, pelo vídeo que a pessoa enviou
-  let video: VideoInput | null = null;
   let geminiFile: string | null = null;
   const videoPath = body.videoPath && new RegExp(`^${house.id}/[0-9a-f-]{36}\\.(mp4|mov|webm|m4v)$`).test(body.videoPath) ? body.videoPath : null;
   const dropVideo = async () => {
@@ -175,7 +192,7 @@ export async function POST(request: Request) {
     // Sem a IA, os dados do próprio site já bastam para montar a receita e revisar
     if (siteRecipe?.ingredients.length && !pastedText && !photos.length) {
       if (!(err instanceof ExtractionUnavailable)) console.error("receita montada sem IA", err);
-      const r: ExtractResponse = { status: "ok", draft: siteDraft(siteRecipe), source, photoPath: await cover() };
+      const r: ExtractResponse = { status: "ok", draft: siteDraft(siteRecipe), source, photoPath: await cover(), foundAt };
       return NextResponse.json(r);
     }
     if (err instanceof ExtractionUnavailable) {
@@ -193,13 +210,19 @@ export async function POST(request: Request) {
   console.info("leitura de receita", trace.join(", "));
   await dropVideo();
   await supabase.from("recipe_extractions").insert({ household_id: house.id, source_url: url, ok: !!draft?.is_recipe });
+  // Legenda de rede social que só apresenta o prato: um rascunho sem ingredientes não ajuda ninguém
+  const social = !!source && !linkedText && source.platform !== "outro" && !video && !pastedText && !photos.length;
+  if (social && !draft?.ingredients.length) {
+    const r: ExtractResponse = { status: "not_recipe", source, photoPath: await cover(), message: "A legenda não traz a receita e não a encontramos no site do autor. Envie o vídeo salvo no celular ou cole a receita abaixo." };
+    return NextResponse.json(r);
+  }
   if (!draft || !draft.is_recipe) {
     const r: ExtractResponse = { status: "not_recipe", source, photoPath: await cover(), message: photos.length ? "Não achamos uma receita nas imagens. Tire a foto mais de perto, reta e com luz, ou cole o texto." : "O texto não parece ter uma receita. Cole a receita ou preencha à mão." };
     return NextResponse.json(r);
   }
 
   const photoPath = await cover();
-  const r: ExtractResponse = { status: "ok", draft, source, photoPath };
+  const r: ExtractResponse = { status: "ok", draft, source, photoPath, foundAt };
   // Qual modelo respondeu e em quanto tempo, para achar lentidão sem depender dos registros do servidor
   return NextResponse.json(r, { headers: { "x-leitura": trace.join(", ") } });
 }
