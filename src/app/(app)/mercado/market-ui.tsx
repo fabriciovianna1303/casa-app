@@ -8,6 +8,7 @@ import type { GroceryItem } from "@/lib/types";
 import { Stepper } from "@/components/stepper";
 
 export const STATUS_BORDER: Record<Status, string> = { ok: "border-ok", similar: "border-similar", out: "border-out" };
+export const STATUS_DOT: Record<Status, string> = { ok: "bg-ok", similar: "bg-similar", out: "bg-out" };
 
 export const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 /** Quantidade para o Stepper: "un" não precisa aparecer. */
