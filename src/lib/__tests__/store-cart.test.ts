@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cartLines, splitCart, storeTotals } from "../store-cart";
+import { cartLines, splitCart, storeReference, storeTotals } from "../store-cart";
 import type { GroceryItem, StoreProduct } from "../types";
 
 let n = 0;
@@ -14,6 +14,25 @@ const products: Record<string, StoreProduct[]> = {
   til: [sp("tauste", "Filé de Tilápia Copacol 800g", 39.9, "Copacol"), sp("atacadao", "Filé de Tilápia Copacol 800g", 37.9, "Copacol")],
 };
 const lines = cartLines(items, (id) => products[id] ?? []);
+
+describe("mercado de referência", () => {
+  it("mostra o preço de lá e quem sai mais barato", () => {
+    const r = storeReference(lines[0], "tauste");
+    expect(r.offer?.product.last_price).toBe(12.87);
+    expect(r).toMatchObject({ cheaper: { storeId: "confianca", pct: 49.7 }, isLowest: false, compared: 2 });
+    expect(storeReference(lines[0], "confianca")).toMatchObject({ cheaper: null, isLowest: true });
+  });
+  it("sem preço lá ou sem outro mercado para comparar, não diz que é o menor", () => {
+    expect(storeReference(lines[1], "atacadao")).toEqual({ offer: null, compared: 0, cheaper: null, isLowest: false });
+    expect(storeReference(undefined, "tauste").offer).toBeNull();
+    const [only] = cartLines([item("x", "Palmito")], () => [sp("tauste", "Palmito Lapap 270g", 19.39, "Lapap")]);
+    expect(storeReference(only, "tauste")).toMatchObject({ isLowest: false, cheaper: null });
+  });
+  it("embalagem maior mais cara no caixa não vira “mais barato em outro”", () => {
+    const [l] = cartLines([item("x", "Palmito", 540, "g")], () => [sp("tauste", "Palmito Lapap 540g", 30, "Lapap"), sp("confianca", "Palmito Lapap 270g", 20, "Lapap")]);
+    expect(storeReference(l, "tauste").cheaper).toBeNull();
+  });
+});
 
 describe("um carrinho por mercado", () => {
   it("sem escolha, tudo começa no mercado que tem mais itens", () => {

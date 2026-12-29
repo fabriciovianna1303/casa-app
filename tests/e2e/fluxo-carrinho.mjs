@@ -70,6 +70,27 @@ try {
   await p.getByTestId("filter-queda").waitFor();
   await p.screenshot({ path: `${OUT}/carrinho-1-inicio.png` });
   await fits("início");
+  const refBar = p.getByTestId("price-reference");
+  const row = (name) => p.getByTestId("product-row").filter({ has: p.getByRole("button", { name: `Ver preços de ${name}`, exact: true }) });
+  await row("Salsicha").getByText("R$ 6,48").waitFor();
+  await refBar.getByRole("button", { name: /^Tauste/ }).click();
+  await row("Salsicha").getByText(/R\$\s12,87 no Tauste.*49,7% mais barato no Confiança/).waitFor();
+  await row("Palmito").getByText(/R\$\s19,39 no Tauste, o menor de 2 mercados/).waitFor();
+  await p.getByTestId("filter-outro").click();
+  must((await row("Palmito").count()) === 0 && (await row("Salsicha").count()) === 1, "“Mais barato em outro” mostrou o produto errado");
+  await p.getByTestId("filter-todos").click();
+  await p.locator("[aria-label=Mostrar]").evaluate((e) => (e.scrollLeft = 0));
+  await p.screenshot({ path: `${OUT}/carrinho-12-referencia.png` });
+  await row("Salsicha").evaluate((e) => e.scrollIntoView({ block: "center" }));
+  await p.waitForTimeout(300);
+  await p.screenshot({ path: `${OUT}/carrinho-13-referencia-produtos.png` });
+  await fits("referência");
+  await p.reload();
+  await refBar.getByRole("button", { name: /^Tauste/ }).and(p.locator("[aria-pressed=true]")).waitFor();
+  await refBar.getByRole("button", { name: /^Atacadão/ }).click();
+  await row("Palmito").getByText(/Sem preço no Atacadão · R\$\s19,39 no Tauste/).waitFor();
+  await refBar.getByRole("button", { name: /^Tauste/ }).click();
+  log("mercado de referência: preço do Tauste em tudo, filtros, lembrado ao reabrir");
   for (const [name] of PRODUCTS) await p.getByRole("button", { name: `Adicionar ${name}`, exact: true }).click();
   must(tables.grocery_list_items.length === 0, "a seleção sem lista não pode gravar em lista");
   await p.reload();
@@ -89,7 +110,8 @@ try {
   const list = tables.grocery_lists.find((l) => l.name === "Compra do mês");
   const rowOf = (name) => tables.grocery_list_items.find((r) => r.list_id === list.id && r.item_id === `item-${PRODUCTS.findIndex((x) => x[0] === name)}`);
   must(tables.grocery_list_items.filter((r) => r.list_id === list.id && r.on_list).length === 6, "a lista não recebeu os 6 produtos");
-  log("seleção vira a lista “Compra do mês” com 6 produtos");
+  must(list.base_store_id === "tauste", "a lista nova deveria começar no mercado de referência");
+  log("seleção vira a lista “Compra do mês” com 6 produtos, no mercado de referência");
 
   // 3. Preços: tudo começa no mesmo mercado
   await p.getByTestId("open-summary").click();
@@ -195,6 +217,7 @@ try {
   await d.locator("aside").getByTestId("selection-total").waitFor();
   await d.waitForTimeout(500);
   await d.screenshot({ path: `${OUT}/carrinho-8-desktop-inicio.png` });
+  must(await d.getByTestId("price-reference").isVisible(), "referência deveria aparecer no computador");
   await d.goto(`${BASE}/mercado/precos?lista=${list.id}`);
   await d.getByTestId("price-row").first().waitFor();
   await d.waitForTimeout(500);

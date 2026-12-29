@@ -126,3 +126,30 @@ export function splitCart(lines: CartLine[], opts: { base?: string | null; choic
     bestTotal: r2(total - swaps.reduce((s, x) => s + x.saving, 0)),
   };
 }
+
+export type StoreReference = {
+  /** O produto do mercado de referência; nulo quando ele não tem preço lá. */
+  offer: StoreOffer | null;
+  /** Mercados com produto equivalente, contando o de referência. */
+  compared: number;
+  /** O mercado que sai mais barato na mesma quantidade, e quanto por cento. */
+  cheaper: { storeId: string; pct: number } | null;
+  /** Comparado com pelo menos mais um mercado, e nenhum sai mais barato. */
+  isLowest: boolean;
+};
+
+/** O preço de um item no mercado de referência, e como ele fica perto dos outros. */
+export function storeReference(line: CartLine | undefined, storeId: string): StoreReference {
+  const offer = line?.offers.get(storeId) ?? null;
+  if (!line || !offer || !offer.fair) return { offer, compared: 0, cheaper: null, isLowest: false };
+  let best = { storeId, fair: offer.fair };
+  let compared = 1;
+  for (const [id, o] of line.offers) {
+    if (id === storeId || o.fair == null) continue;
+    compared++;
+    if (o.fair < best.fair) best = { storeId: id, fair: o.fair };
+  }
+  const pct = Math.round((1 - best.fair / offer.fair) * 1000) / 10;
+  const cheaper = pct > 0 ? { storeId: best.storeId, pct } : null;
+  return { offer, compared, cheaper, isLowest: compared > 1 && !cheaper };
+}
