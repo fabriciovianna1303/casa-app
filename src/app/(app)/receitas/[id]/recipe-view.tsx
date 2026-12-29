@@ -3,10 +3,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { ChefHat, Clock, ExternalLink, Heart, Minus, Pencil, Plus, ShoppingCart, Trash2 } from "lucide-react";
+import { CalendarDays, ChefHat, Clock, ExternalLink, Heart, MessageCircleQuestionMark, Minus, Pencil, Plus, ShoppingCart, Trash2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { ptError } from "@/lib/errors";
-import { guessSection } from "@/lib/grocery";
+import { loadCatalog } from "@/lib/recipes/shop-items";
+import { estimateNutrition } from "@/lib/recipes/nutrition";
 import { formatAmount, ingredientText, scaleQuantity } from "@/lib/recipes/scale";
 import { toGrams } from "@/lib/recipes/grams";
 import { clearCook, readCook, type CookSession } from "@/lib/recipes/cook-session";
@@ -15,12 +16,14 @@ import { shopMessage, toShopItems, type ShopResult } from "@/lib/recipes/shoppin
 import { formatBRL } from "@/lib/format";
 import { saveRecipe, toForm, type RecipeForm } from "@/lib/recipes/save";
 import { removeAttachment } from "@/lib/attachments";
-import type { GrocerySection, Recipe, RecipeIngredient } from "@/lib/types";
+import type { Recipe, RecipeIngredient } from "@/lib/types";
 import { useHousehold } from "@/components/household-provider";
 import { PageHeader } from "@/components/page-header";
 import { AttachmentPreview } from "@/components/attachment-field";
 import { RecipeEditor } from "../recipe-editor";
 import { CookMode } from "./cook-mode";
+import { Assistant, type ChatMessage } from "./assistant";
+import { NutritionCard } from "./nutrition-card";
 import { RecipeVideo } from "./recipe-video";
 import { recipeVideo } from "@/lib/recipes/video";
 import { StarInput } from "@/components/stars";
@@ -43,6 +46,8 @@ export function RecipeView() {
   const [cooking, setCooking] = useState(false);
   // Preparo começado e não terminado neste aparelho
   const [paused, setPaused] = useState<CookSession | null>(null);
+  const [asking, setAsking] = useState(false);
+  const [chat, setChat] = useState<ChatMessage[]>([]);
   const [msg, setMsg] = useState("");
   const [msgList, setMsgList] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
@@ -95,6 +100,8 @@ export function RecipeView() {
     () => recipeCost(lines.map((l) => ({ id: l.id, item: l.item, scaled: l.scaled, unit: l.unit })), catalog, (itemId) => prices.get(itemId)?.products ?? []),
     [lines, catalog, prices],
   );
+  // Na receita original: por porção, o número não muda com as porções escolhidas
+  const nutrition = useMemo(() => estimateNutrition(ingredients), [ingredients]);
   const costById = useMemo(() => new Map(cost.lines.map((c) => [c.id, c])), [cost]);
 
   if (recipe === undefined) {
@@ -141,14 +148,8 @@ export function RecipeView() {
     if (!chosen.length) return "Marque ao menos um ingrediente.";
     if (sentTo.current.has(listId) && !confirm(`Você já enviou esta receita para “${listName}”. Enviar de novo e somar outra vez?`)) return "Nada foi enviado.";
     const supabase = createClient();
-    const [s, g] = await Promise.all([
-      supabase.from("grocery_sections").select("*").eq("household_id", household.id),
-      supabase.from("grocery_items").select("name").eq("household_id", household.id),
-    ]);
-    const sections = (s.data ?? []) as GrocerySection[];
-    const names = ((g.data ?? []) as { name: string }[]).map((x) => x.name);
-    const known = new Set(names.map((n) => n.toLowerCase()));
-    const items = toShopItems(chosen, names).map((x) => ({ ...x, section: known.has(x.name.toLowerCase()) ? null : guessSection(x.name, sections) }));
+    const shop = await loadCatalog(household.id);
+    const items = shop.withSection(toShopItems(chosen, shop.names));
     const { data, error } = await supabase.rpc("add_recipe_items_to_list", { p_list: listId, p_items: items });
     if (error) return ptError(error);
     sentTo.current.add(listId);
@@ -231,6 +232,8 @@ export function RecipeView() {
                     <button onClick={() => cook(paused)} className="btn-primary"><ChefHat className="size-4" aria-hidden /> {paused ? `Continuar no passo ${paused.step + 1}` : "Modo cozinha"}</button>
                   )}
                   {paused && <button onClick={() => cook(null)} className="btn-secondary bg-surface/70">Começar do início</button>}
+                  <Link href={`/receitas/semana?receita=${recipe.id}`} className="btn-secondary bg-surface/70"><CalendarDays className="size-4" aria-hidden /> Planejar</Link>
+                  <button onClick={() => setAsking(true)} className="btn-secondary bg-surface/70"><MessageCircleQuestionMark className="size-4" aria-hidden /> Tirar dúvida</button>
                   {recipe.source_url && (
                     <a href={recipe.source_url} target="_blank" rel="noreferrer" className="btn-secondary max-w-full bg-surface/70">
                       <ExternalLink className="size-4 shrink-0" aria-hidden /> <span className="min-w-0 truncate">{platform ?? "Fonte"}{recipe.source_author ? ` · ${recipe.source_author}` : ""}</span>
@@ -297,6 +300,7 @@ export function RecipeView() {
                     ))}
                   </ul>
                 )}
+                {lines.length > 0 && <NutritionCard estimate={nutrition} servings={recipe.servings} />}
                 {lines.length > 0 && (
                   <button className="btn-secondary h-auto w-full py-2.5" onClick={() => setPicking(true)} disabled={!selected.size}>
                     <ShoppingCart className="size-4 shrink-0" aria-hidden /> Enviar {selected.size} para uma lista do mercado
@@ -340,6 +344,8 @@ export function RecipeView() {
         <SendToList householdId={household.id} count={selected.size} onSend={addToList} />
       </Sheet>
 
+      <Assistant open={asking} onClose={() => setAsking(false)} recipeId={recipe.id} servings={servings} messages={chat} setMessages={setChat} />
+
       {cooking && (
         <CookMode
           recipeId={recipe.id}
@@ -349,6 +355,7 @@ export function RecipeView() {
           servings={servings}
           scaled={servings !== recipe.servings}
           initial={paused}
+          onAsk={() => setAsking(true)}
           onClose={() => {
             setPaused(readCook(recipe.id, recipe.steps.length));
             setCooking(false);

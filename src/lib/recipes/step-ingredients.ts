@@ -19,7 +19,7 @@ const GENERIC = new Set("creme massa molho caldo mistura doce pasta recheio cobe
 const CONTAINER = new Set("dente folha ramo talo lata pacote caixa caixinha maco cubo tablete fio pitada punhado xicara colher copo".split(" "));
 /** Segunda palavra que, sozinha no passo, costuma ser outra coisa */
 const WEAK = new Set("passa branco branca preto preta vermelho vermelha verde roxo roxa amarelo amarela azedo azeda natural po sal gosto".split(" "));
-const DESCRIPTOR = /^(medi[oa]|grande|pequen[oa]|picad[oa]|picadinh[oa]|ralad[oa]|fatiad[oa]|cortad[oa]|cozid[oa]|fresc[oa]|madur[oa]|inteir[oa]|batid[oa]|peneirad[oa]|derretid[oa]|amolecid[oa]|gelad[oa]|morn[oa]|quente|fervente|ambiente|temperatura|quimic[oa]|biologic[oa]|descascad[oa]|amassad[oa]|espremid[oa]|desfiad[oa]|chei[oa]|ras[oa]|bem|gosto|\d+)$/;
+export const DESCRIPTOR = /^(medi[oa]|grande|pequen[oa]|picad[oa]|picadinh[oa]|ralad[oa]|fatiad[oa]|cortad[oa]|cozid[oa]|fresc[oa]|madur[oa]|inteir[oa]|batid[oa]|peneirad[oa]|derretid[oa]|amolecid[oa]|gelad[oa]|morn[oa]|quente|fervente|ambiente|temperatura|quimic[oa]|biologic[oa]|descascad[oa]|amassad[oa]|espremid[oa]|desfiad[oa]|chei[oa]|ras[oa]|bem|gosto|\d+)$/;
 
 const same = (a: string[], b: string[]) => a.length === b.length && a.every((w, i) => w === b[i]);
 const starts = (long: string[], short: string[]) => short.every((w, i) => long[i] === w);

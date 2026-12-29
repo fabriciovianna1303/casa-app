@@ -1,8 +1,8 @@
 import { normText } from "./search";
 import { words } from "./words";
 
-/** Medidas brasileiras em ml. "Colher" sozinha, copo e xícara de café ficam de fora: o tamanho varia. */
-function unitMl(unit: string | null): number | null {
+/** Medidas caseiras brasileiras em ml. "Colher" sozinha, copo e xícara de café ficam de fora: o tamanho varia. */
+export function unitMl(unit: string | null): number | null {
   switch (words(unit ?? "").join(" ")) {
     case "xicara":
     case "xicara cha":
@@ -66,9 +66,14 @@ const PACKING = /\b(chei[oa]s?|peneirad[oa]s?|apertad[oa]s?|compactad[oa]s?|pren
 export function toGrams(q: number | null, unit: string | null, item: string, note: string | null = null): number | null {
   const ml = unitMl(unit);
   if (q == null || q <= 0 || ml == null || PACKING.test(normText(`${item} ${note ?? ""}`))) return null;
+  const d = gramsPerMl(item);
+  return d == null ? null : q * ml * d;
+}
+
+/** Quanto pesa 1 ml do ingrediente, ou nulo se não estiver na tabela. */
+export function gramsPerMl(item: string): number | null {
   const name = words(item.replace(/\([^)]*\)/g, " "));
   // "manteiga sem sal" é manteiga; "sem" sozinho não basta para tirar outras palavras
   const plain = name.join(" ").replace(/\b(sem|com) sal\b/, " ").split(" ").filter((w) => w && !NEUTRAL.test(w)).join(" ");
-  const d = DENSITY.get(plain);
-  return d == null ? null : q * ml * d;
+  return DENSITY.get(plain) ?? null;
 }

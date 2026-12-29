@@ -19,7 +19,7 @@ vi.mock("@/lib/supabase/server", () => ({
     from: (t: string) =>
       t === "households"
         ? { select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { id: "casa" } }) }) }) }
-        : { select: () => ({ eq: () => ({ gte: async () => ({ count: 0 }) }) }), insert: async () => ({}) },
+        : { select: () => ({ eq: () => ({ eq: () => ({ gte: async () => ({ count: 0 }) }) }) }), insert: async () => ({}) },
     storage: { from: () => ({ upload: async () => ({ error: null }) }) },
   }),
 }));

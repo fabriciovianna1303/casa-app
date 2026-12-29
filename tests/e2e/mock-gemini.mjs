@@ -16,6 +16,11 @@ export function startMockGemini(port = 4010) {
         res.writeHead(503, { "content-type": "application/json" });
         return res.end(JSON.stringify({ error: { code: 503, message: "This model is currently experiencing high demand.", status: "UNAVAILABLE" } }));
       }
+      // Assistente da receita: responde em texto
+      if (/ajuda alguém a cozinhar/.test(JSON.stringify(state.last.body.systemInstruction ?? ""))) {
+        res.writeHead(200, { "content-type": "application/json" });
+        return res.end(JSON.stringify({ candidates: [{ content: { role: "model", parts: [{ text: "A receita não diz. Em geral, dá para trocar o óleo por manteiga derretida." }] }, finishReason: "STOP" }] }));
+      }
       const text = JSON.stringify(state.last.body.contents?.[0]?.parts ?? "");
       const isRecipe = /ingredientes/i.test(text);
       const draft = isRecipe
