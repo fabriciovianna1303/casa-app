@@ -3,6 +3,8 @@ import { safeFetch } from "@/lib/safe-fetch";
 import { createClient } from "@/lib/supabase/server";
 import { detectPlatform, extractUrl, fetchSource, youtubeId, type SourceInfo } from "@/lib/recipes/sources";
 import { deleteGeminiFile, ExtractionBusy, ExtractionUnavailable, extractRecipe, uploadVideoToGemini, type RecipeDraft, type VideoInput } from "@/lib/recipes/extract";
+import { readSite, resolveShort } from "@/lib/recipes/read-site";
+import { captionLinks, looksComplete, sameRecipe, siteDraft, type SiteRecipe } from "@/lib/recipes/site";
 
 // Com vídeo, o Gemini precisa assistir antes de responder
 export const maxDuration = 120;
@@ -13,7 +15,7 @@ const VIDEO_TYPES = /^video\/(mp4|quicktime|webm|x-m4v)$/;
 
 /** Extrações automáticas por casa a cada 24 h (controle de custo da IA). */
 const DAILY_LIMIT = 30;
-/** Só buscamos páginas e imagens destes sites (evita usar o servidor para acessar qualquer endereço). */
+/** Capas que vão direto para a IA: só destes sites. Páginas e capas de outros sites passam pelo safeFetch. */
 const IMAGE_HOSTS = ["cdninstagram.com", "fbcdn.net", "tiktokcdn.com", "tiktokcdn-us.com", "ibyteimg.com", "ytimg.com", "ggpht.com"];
 
 export type ExtractResponse =
@@ -40,15 +42,41 @@ export async function POST(request: Request) {
     return NextResponse.json({ message: `Limite de ${DAILY_LIMIT} receitas automáticas por dia atingido. Você ainda pode digitar a receita.` }, { status: 429 });
   }
 
-  const url = body.url ? extractUrl(body.url) : null;
+  let url = body.url ? extractUrl(body.url) : null;
   if (body.url && !url) return NextResponse.json({ message: "Link inválido." }, { status: 400 });
   const pastedText = body.text?.trim() || "";
 
   let source: SourceInfo | null = null;
+  // Receita com os dados prontos no site: a leitura funciona até sem a IA
+  let siteRecipe: SiteRecipe | null = null;
+  let siteBlocked = false;
+  let linkedText = "";
   if (url) {
-    source = detectPlatform(url) === "outro"
-      ? { url, platform: "outro", title: null, caption: null, author: null, thumbnailUrl: null }
-      : await fetchSource(url);
+    url = await resolveShort(url);
+    if (detectPlatform(url) === "outro") {
+      const site = await readSite(url);
+      siteBlocked = site.blocked;
+      // Encurtador que leva a uma rede social segue o caminho da rede
+      if (detectPlatform(site.url) !== "outro") {
+        url = site.url;
+        source = await fetchSource(url);
+      } else {
+        siteRecipe = site.page?.recipe ?? null;
+        source = { url, platform: "outro", title: site.page?.title ?? null, caption: site.page?.text || null, author: siteRecipe?.author ?? null, thumbnailUrl: site.page?.image ?? null };
+      }
+    } else source = await fetchSource(url);
+
+    // O post só chama para o site ("receita completa no link"): lê o site, se for mesmo a receita do post
+    if (source && source.platform !== "outro" && !pastedText && !body.videoPath && source.caption && !looksComplete(source.caption)) {
+      const post = `${source.title ?? ""} ${source.caption}`;
+      const sites = await Promise.all(captionLinks(source.caption).map(readSite));
+      const hit = sites.find((s) => s.page?.recipe?.ingredients.length && s.page.recipe.steps.length && sameRecipe(s.page.recipe.name, post));
+      if (hit?.page?.recipe) {
+        siteRecipe = hit.page.recipe;
+        linkedText = `Receita escrita no site do post (${hit.url}):\n${hit.page.text}`;
+        source.caption = `${linkedText}\n\nTexto do post:\n${source.caption}`;
+      }
+    }
   }
 
   const text = pastedText || source?.caption?.trim() || "";
@@ -76,12 +104,13 @@ export async function POST(request: Request) {
       if (err instanceof ExtractionUnavailable) return NextResponse.json({ message: "A leitura automática ainda não está ligada." }, { status: 503 });
       return NextResponse.json({ message: "Não deu para ler o vídeo. Tente um vídeo menor (até 50 MB) ou cole a legenda." }, { status: 502 });
     }
-  } else if (url && detectPlatform(url) === "youtube") {
+  } else if (url && !linkedText && detectPlatform(url) === "youtube") {
     const id = youtubeId(url);
     if (id) video = { fileUri: `https://www.youtube.com/watch?v=${id}` };
   }
   // Capa guardada mesmo sem legenda: o vídeo entra no acervo com miniatura
-  const cover = () => (imageUrl ? copyCover(supabase, house.id, imageUrl) : Promise.resolve(null));
+  const coverUrl = imageUrl ?? (source?.platform === "outro" ? source.thumbnailUrl : null);
+  const cover = () => (coverUrl ? copyCover(supabase, house.id, coverUrl) : Promise.resolve(null));
   if (text.length < 20 && !video) {
     const r: ExtractResponse = {
       status: "needs_text",
@@ -90,7 +119,9 @@ export async function POST(request: Request) {
       message:
         source?.platform === "instagram"
           ? "O Instagram não mostrou a legenda. Copie a legenda do post e cole abaixo."
-          : "Não encontramos o texto da receita no link. Cole a legenda ou a receita abaixo.",
+          : siteBlocked
+            ? "Esse site não deixa o app ler a página. Copie a receita e cole abaixo."
+            : "Não encontramos o texto da receita no link. Cole a legenda ou a receita abaixo.",
     };
     return NextResponse.json(r);
   }
@@ -105,6 +136,12 @@ export async function POST(request: Request) {
     });
   } catch (err) {
     await dropVideo();
+    // Sem a IA, os dados do próprio site já bastam para montar a receita e revisar
+    if (siteRecipe?.ingredients.length && !pastedText) {
+      if (!(err instanceof ExtractionUnavailable)) console.error("receita montada sem IA", err);
+      const r: ExtractResponse = { status: "ok", draft: siteDraft(siteRecipe), source, photoPath: await cover() };
+      return NextResponse.json(r);
+    }
     if (err instanceof ExtractionUnavailable) {
       const r: ExtractResponse = { status: "unavailable", source, photoPath: await cover(), message: "A leitura automática ainda não está ligada. Preencha a receita abaixo; a legenda já está guardada." };
       return NextResponse.json(r);

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { ChefHat, Clock, ExternalLink, Heart, Minus, Pencil, Plus, ShoppingCart, Trash2 } from "lucide-react";
@@ -9,6 +9,7 @@ import { ptError } from "@/lib/errors";
 import { guessSection } from "@/lib/grocery";
 import { ingredientText, scaleQuantity } from "@/lib/recipes/scale";
 import { recipeCost } from "@/lib/recipes/cost";
+import { shopMessage, toShopItems, type ShopResult } from "@/lib/recipes/shopping";
 import { formatBRL } from "@/lib/format";
 import { saveRecipe, toForm, type RecipeForm } from "@/lib/recipes/save";
 import { removeAttachment } from "@/lib/attachments";
@@ -23,8 +24,6 @@ import { Sheet } from "@/components/sheet";
 import { usePrices } from "../../mercado/use-prices";
 
 const PLATFORM = { instagram: "Instagram", tiktok: "TikTok", youtube: "YouTube", outro: "Link", manual: null } as const;
-/** Só levamos a quantidade para a lista quando ela faz sentido no mercado. */
-const SHOP_UNITS = /^(g|kg|ml|l|un|lata|maço|pacote|pct|dz|bandeja)$/i;
 
 export function RecipeView() {
   const { id } = useParams<{ id: string }>();
@@ -40,6 +39,8 @@ export function RecipeView() {
   const [msg, setMsg] = useState("");
   const [msgList, setMsgList] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
+  // Listas que já receberam esta receita nesta visita: enviar de novo soma outra vez
+  const sentTo = useRef(new Set<string>());
   const [error, setError] = useState("");
   const [catalog, setCatalog] = useState<{ id: string; name: string }[]>([]);
   const { byItem: prices } = usePrices(household.id);
@@ -113,38 +114,26 @@ export function RecipeView() {
     await createClient().from("recipes").update({ favorite: !recipe.favorite }).eq("id", recipe.id);
   }
 
-  /** Manda os ingredientes marcados para a lista escolhida (todos de uma vez, em paralelo). */
+  /** Manda os ingredientes marcados para a lista escolhida; o que já estiver lá soma. */
   async function addToList(listId: string, listName: string): Promise<string | null> {
     const chosen = lines.filter((l) => selected.has(l.id));
     if (!chosen.length) return "Marque ao menos um ingrediente.";
+    if (sentTo.current.has(listId) && !confirm(`Você já enviou esta receita para “${listName}”. Enviar de novo e somar outra vez?`)) return "Nada foi enviado.";
     const supabase = createClient();
     const [s, g] = await Promise.all([
       supabase.from("grocery_sections").select("*").eq("household_id", household.id),
       supabase.from("grocery_items").select("name").eq("household_id", household.id),
     ]);
     const sections = (s.data ?? []) as GrocerySection[];
-    const known = new Set(((g.data ?? []) as { name: string }[]).map((x) => x.name.toLowerCase()));
-    const results = await Promise.all(
-      chosen.map((l) => {
-        const name = l.item.charAt(0).toUpperCase() + l.item.slice(1);
-        const shop = l.unit && SHOP_UNITS.test(l.unit.trim()) && l.scaled != null;
-        return supabase.rpc("add_grocery_item_to_list", {
-          p_list: listId,
-          p_name: name,
-          p_section: known.has(name.toLowerCase()) ? null : guessSection(name, sections),
-          p_quantity: shop ? Math.round(l.scaled! * 100) / 100 : null,
-          p_unit: shop ? l.unit!.trim() : null,
-        });
-      }),
-    );
-    const failed = results.filter((r) => r.error);
-    if (failed.length === results.length) return ptError(failed[0].error);
+    const names = ((g.data ?? []) as { name: string }[]).map((x) => x.name);
+    const known = new Set(names.map((n) => n.toLowerCase()));
+    const items = toShopItems(chosen, names).map((x) => ({ ...x, section: known.has(x.name.toLowerCase()) ? null : guessSection(x.name, sections) }));
+    const { data, error } = await supabase.rpc("add_recipe_items_to_list", { p_list: listId, p_items: items });
+    if (error) return ptError(error);
+    sentTo.current.add(listId);
     setPicking(false);
     setMsgList(listId);
-    setMsg(
-      `${results.length - failed.length} ${results.length - failed.length === 1 ? "ingrediente foi" : "ingredientes foram"} para “${listName}”.` +
-        (failed.length ? ` ${failed.length} não ${failed.length === 1 ? "entrou" : "entraram"}; tente de novo.` : ""),
-    );
+    setMsg(shopMessage((data ?? []) as ShopResult[], listName));
     return null;
   }
 
@@ -298,7 +287,7 @@ export function RecipeView() {
                 )}
                 {recipe.source_text && (
                   <details className="rounded-2xl bg-surface-2 p-3 text-sm">
-                    <summary className="cursor-pointer">Legenda original</summary>
+                    <summary className="cursor-pointer">{recipe.source_platform === "outro" ? "Texto original" : "Legenda original"}</summary>
                     <p className="mt-2 whitespace-pre-wrap text-muted">{recipe.source_text}</p>
                   </details>
                 )}

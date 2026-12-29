@@ -26,11 +26,13 @@ export const RecipeDraftSchema = z.object({
 export type RecipeDraft = z.infer<typeof RecipeDraftSchema>;
 
 const SYSTEM = `Você transforma um vídeo de receita (Instagram, TikTok, YouTube) numa receita estruturada em português do Brasil.
-A fonte pode ter: a legenda/descrição do post, a capa e o próprio vídeo. Quando houver vídeo, assista inteiro: transcreva o que a pessoa FALA e o que aparece escrito ou é feito na tela, e use isso para os ingredientes, quantidades e o modo de preparo. Junte com a legenda quando ela tiver a receita escrita (a legenda escrita vale mais para quantidades exatas).
+A fonte pode ter: a legenda/descrição do post, o texto de um site de receita, a capa e o próprio vídeo. Quando houver vídeo, assista inteiro: transcreva o que a pessoa FALA e o que aparece escrito ou é feito na tela, e use isso para os ingredientes, quantidades e o modo de preparo. Junte com a legenda quando ela tiver a receita escrita (a legenda escrita vale mais para quantidades exatas).
 Regras:
 - Use só o que está na fonte (texto, imagem, fala e cenas do vídeo). Não invente ingredientes, quantidades nem passos. Se algo não estiver claro, deixe null e marque como incerto.
 - Ignore hashtags, chamadas para seguir/curtir, cupons e propaganda.
 - Converta frações para número (1/2 → 0.5). Mantenha as medidas caseiras como estão (xícara, colher de sopa).
+- Receita em outro idioma: traduza tudo, inclusive as medidas (cup = xícara, tablespoon = colher de sopa, teaspoon = colher de chá), e converta onças e libras para gramas e Fahrenheit para Celsius.
+- Em texto de site, ignore menus, comentários e outras receitas sugeridas na página.
 - Passos curtos e no imperativo ("Misture...", "Leve ao forno...").
 - Se o texto não for uma receita, responda is_recipe=false e listas vazias.`;
 

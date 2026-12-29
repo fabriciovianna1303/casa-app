@@ -1,6 +1,6 @@
 import type { GroceryItem, GrocerySection } from "./types";
 
-const UNITS: Record<string, string> = {
+export const UNITS: Record<string, string> = {
   un: "un", und: "un", unid: "un", unidade: "un", unidades: "un",
   kg: "kg", quilo: "kg", quilos: "kg", g: "g", gr: "g", grama: "g", gramas: "g",
   l: "L", lt: "L", litro: "L", litros: "L", ml: "ml",
