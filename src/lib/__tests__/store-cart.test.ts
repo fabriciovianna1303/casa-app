@@ -1,0 +1,59 @@
+import { describe, expect, it } from "vitest";
+import { cartLines, splitCart, storeTotals } from "../store-cart";
+import type { GroceryItem, StoreProduct } from "../types";
+
+let n = 0;
+const sp = (store_id: string, name: string, last_price: number, brand: string) =>
+  ({ id: `p${n++}`, store_id, name, last_price, brand, last_available: true, auto: true, pack_qty: null, pack_unit: null, last_checked_at: null }) as unknown as StoreProduct;
+const item = (id: string, name: string, quantity: number | null = 1, unit: string | null = "un") => ({ id, name, quantity, unit, variety: null, preferred_brand: null }) as GroceryItem;
+
+const items = [item("sals", "Salsicha", 2), item("palm", "Palmito"), item("til", "Filé de tilápia"), item("sal", "Sal rosa")];
+const products: Record<string, StoreProduct[]> = {
+  sals: [sp("confianca", "Salsicha Perdigão 500g", 6.48, "Perdigão"), sp("tauste", "Salsicha Perdigão 500g", 12.87, "Perdigão")],
+  palm: [sp("confianca", "Palmito Lapap 270g", 21, "Lapap"), sp("tauste", "Palmito Lapap 270g", 19.39, "Lapap")],
+  til: [sp("tauste", "Filé de Tilápia Copacol 800g", 39.9, "Copacol"), sp("atacadao", "Filé de Tilápia Copacol 800g", 37.9, "Copacol")],
+};
+const lines = cartLines(items, (id) => products[id] ?? []);
+
+describe("um carrinho por mercado", () => {
+  it("sem escolha, tudo começa no mercado que tem mais itens", () => {
+    expect(storeTotals(lines)).toEqual([
+      { storeId: "tauste", covered: 3, total: 85.03 },
+      { storeId: "confianca", covered: 2, total: 33.96 },
+      { storeId: "atacadao", covered: 1, total: 37.9 },
+    ]);
+    const s = splitCart(lines);
+    expect(s.base).toBe("tauste");
+    expect(s.carts).toHaveLength(1);
+    expect([s.total, s.priced, s.versusBase.saved]).toEqual([85.03, 3, 0]);
+    expect(s.unpriced).toEqual([{ id: "sal", name: "Sal rosa", elsewhere: [] }]);
+  });
+  it("cada escolha muda os dois carrinhos, o total e a economia", () => {
+    const s = splitCart(lines, { base: "tauste", choices: new Map([["sals", "confianca"]]) });
+    expect(s.carts.map((c) => [c.storeId, c.items.length, c.total])).toEqual([["tauste", 3, 59.29], ["confianca", 1, 12.96]]);
+    expect(s.total).toBe(72.25);
+    expect(s.versusBase).toEqual({ saved: 12.78, compared: 3, onlyElsewhere: 0 });
+    expect(s.swaps).toEqual([{ id: "til", name: "Filé de tilápia", from: "tauste", to: "atacadao", saving: 2 }]);
+    expect(s.bestTotal).toBe(70.25);
+  });
+  it("escolha mais cara é respeitada e aparece como diferença negativa", () => {
+    const s = splitCart(lines, { base: "tauste", choices: new Map([["palm", "confianca"]]) });
+    expect(s.versusBase.saved).toBe(-1.61);
+    expect(s.storeOf.get("palm")).toBe("confianca");
+  });
+  it("item sem preço na base continua nela e mostra onde tem; comprado fora não vira economia", () => {
+    const s = splitCart(lines, { base: "confianca" });
+    expect(s.unpriced.map((u) => [u.id, u.elsewhere])).toEqual([["til", ["tauste", "atacadao"]], ["sal", []]]);
+    const t = splitCart(lines, { base: "confianca", choices: new Map([["til", "atacadao"]]) });
+    expect(t.versusBase).toEqual({ saved: 0, compared: 2, onlyElsewhere: 1 });
+  });
+  it("embalagem menor custa menos, mas não é sugerida como economia", () => {
+    const l = cartLines([item("m", "Molho de tomate")], () => [sp("a", "Molho de Tomate Heinz 340g", 4, "Heinz"), sp("b", "Molho de Tomate Heinz 200g", 3, "Heinz")]);
+    expect(l[0].offers.size).toBe(2);
+    expect(splitCart(l, { base: "a" }).swaps).toEqual([]);
+  });
+  it("lista vazia ou sem preços não quebra", () => {
+    expect(splitCart([]).total).toBe(0);
+    expect(splitCart(cartLines([item("x", "Xis")], () => [])).base).toBeNull();
+  });
+});

@@ -16,6 +16,8 @@ type Props = {
   sections: GrocerySection[];
   prices: Map<string, ItemPrices>;
   stores: Map<string, Store>;
+  /** Mercado escolhido para cada item ainda por comprar. */
+  storeOf: ReadonlyMap<string, string>;
   online: boolean;
   pending: number;
   onToggle: (item: GroceryItem) => void;
@@ -30,7 +32,11 @@ const SWIPE = 90;
 const storeKey = (listName: string) => `casa:lista:loja:${listName}`;
 
 /** Tela cheia para usar dentro do mercado: letras grandes, toque para marcar, deslizar para "não tinha", tela sempre ligada. */
-export function ShoppingMode({ listName, items, sections, prices, stores, online, pending, onToggle, onNotFound, onRestore, onClose }: Props) {
+export function ShoppingMode({ listName, items, sections, prices, stores, storeOf, online, pending, onToggle, onNotFound, onRestore, onClose }: Props) {
+  // Item já no carrinho sai da conta da lista, mas continua no mercado em que estava ao abrir
+  const [opening] = useState(storeOf);
+  const cartOf = (i: GroceryItem) => i.store_id ?? storeOf.get(i.id) ?? opening.get(i.id) ?? null;
+  const divided = new Set(storeOf.values()).size > 1 || new Set(opening.values()).size > 1;
   const awake = useWakeLock(true);
   const [storeId, setStoreId] = useState<string | null>(null);
   const [last, setLast] = useState<{ label: string; run: () => void } | null>(null);
@@ -70,9 +76,13 @@ export function ShoppingMode({ listName, items, sections, prices, stores, online
     return () => clearTimeout(t);
   }, [last]);
 
-  const groups = useMemo(() => groupBySection(items, sections), [items, sections]);
-  const totals = useMemo(() => cartTotals(items, (id) => prices.get(id), storeId), [items, prices, storeId]);
-  const onList = items.filter((i) => i.on_list);
+  // Compra dividida: no mercado escolhido aparecem só os itens que vão para ele
+  const here = divided && storeId ? items.filter((i) => cartOf(i) === storeId) : items;
+  const groups = groupBySection(here, sections);
+  const priceStore = (i: GroceryItem) => storeId ?? (divided ? cartOf(i) : null);
+  const parts = [...new Set(here.map(priceStore))].map((s) => cartTotals(here.filter((i) => priceStore(i) === s), (id) => prices.get(id), s));
+  const totals = parts.reduce((a, b) => ({ inCart: a.inCart + b.inCart, left: a.left + b.left, unpriced: a.unpriced + b.unpriced }), { inCart: 0, left: 0, unpriced: 0 });
+  const onList = here.filter((i) => i.on_list);
   const done = onList.filter((i) => i.checked).length;
 
   function toggle(item: GroceryItem) {
@@ -100,9 +110,9 @@ export function ShoppingMode({ listName, items, sections, prices, stores, online
       {storeIds.length > 0 && (
         <div className="px-4 pb-2">
           <div role="group" aria-label="Preços de qual loja" className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1">
-            <button onClick={() => pickStore(null)} aria-pressed={storeId === null} className={`chip min-h-11 shrink-0 ${storeId === null ? "border-transparent bg-accent text-accent-fg" : "bg-surface"}`}>Menor preço</button>
-            {storeIds.map((id) => (
-              <button key={id} onClick={() => pickStore(id)} aria-pressed={storeId === id} className={`chip min-h-11 shrink-0 ${storeId === id ? "border-transparent bg-accent text-accent-fg" : "bg-surface"}`}>{stores.get(id)?.name}</button>
+            <button onClick={() => pickStore(null)} aria-pressed={storeId === null} className={`chip min-h-11 shrink-0 ${storeId === null ? "border-transparent bg-accent text-accent-fg" : "bg-surface"}`}>{divided ? "Todos" : "Menor preço"}</button>
+            {storeIds.filter((id) => !divided || id === storeId || items.some((i) => i.on_list && cartOf(i) === id)).map((id) => (
+              <button key={id} onClick={() => pickStore(id)} aria-pressed={storeId === id} className={`chip min-h-11 shrink-0 ${storeId === id ? "border-transparent bg-accent text-accent-fg" : "bg-surface"}`}>{stores.get(id)?.name}{divided && ` · ${items.filter((i) => i.on_list && !i.checked && cartOf(i) === id).length}`}</button>
             ))}
           </div>
           <p className="mt-1 text-sm" data-testid="cart-totals">
@@ -114,7 +124,7 @@ export function ShoppingMode({ listName, items, sections, prices, stores, online
 
       <div className="flex-1 overflow-y-auto px-3 pb-24">
         {onList.length === 0 ? (
-          <p className="p-6 text-center text-muted">A lista está vazia.</p>
+          <p className="p-6 text-center text-muted">{storeId && divided ? "Nenhum item da lista vai para este mercado." : "A lista está vazia."}</p>
         ) : (
           groups.map(({ section, items: list }) => (
             <section key={section?.id ?? "none"} aria-label={section?.name ?? "Sem setor"} className="mb-4">
@@ -125,7 +135,7 @@ export function ShoppingMode({ listName, items, sections, prices, stores, online
               </h2>
               <ul className="space-y-1.5">
                 {list.map((item) => (
-                  <Row key={item.id} item={item} prices={prices.get(item.id)} storeId={storeId} onToggle={() => toggle(item)} onNotFound={() => notFound(item)} />
+                  <Row key={item.id} item={item} prices={prices.get(item.id)} storeId={priceStore(item)} onToggle={() => toggle(item)} onNotFound={() => notFound(item)} />
                 ))}
               </ul>
             </section>

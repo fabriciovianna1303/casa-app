@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { estimateItem, packsNeeded, planSplit, projectList } from "../projection";
+import { estimateItem, packsNeeded, projectList } from "../projection";
 import type { StoreProduct } from "../types";
 
 const sp = (price: number, name: string, extra: Partial<StoreProduct> = {}) => ({ last_price: price, name, pack_qty: null, pack_unit: null, ...extra }) as StoreProduct;
@@ -30,31 +30,5 @@ describe("total previsto da lista", () => {
     );
     expect(r).toMatchObject({ total: 35.9, priced: 2, fromStores: 1 });
     expect(r.missing.map((m) => m.id)).toEqual(["c"]);
-  });
-});
-
-describe("onde comprar", () => {
-  const li = (id: string, costs: Record<string, number> = {}) => ({ id, name: id, offers: new Map(Object.entries(costs).map(([s, cost]) => [s, { cost, differences: [] }])) });
-  it("fica em uma loja quando dividir não compensa", () => {
-    const r = planSplit([li("a", { t: 20, c: 19.5 }), li("b", { t: 10, c: 12 })])!;
-    expect(r.stops).toHaveLength(1);
-    expect(r.stops[0].storeId).toBe("t");
-    expect(r.savings).toBe(0);
-  });
-  it("divide em duas lojas quando a economia compensa", () => {
-    const r = planSplit([li("a", { t: 50, c: 30 }), li("b", { t: 20, c: 40 })])!;
-    expect(r.stops.map((s) => s.storeId).sort()).toEqual(["c", "t"]);
-    expect(r.total).toBe(50);
-    expect(r.single).toEqual({ storeId: "c", total: 70 });
-    expect(r.savings).toBe(20);
-  });
-  it("item que só uma loja tem obriga a loja e itens sem preço ficam de fora", () => {
-    const r = planSplit([li("a", { t: 10 }), li("b", { t: 5, c: 4.9 }), li("c")])!;
-    expect(r.stops).toHaveLength(1);
-    expect(r.stops[0]).toMatchObject({ storeId: "t", total: 15 });
-    expect(r.unpriced).toBe(1);
-  });
-  it("sem nenhum preço, não há plano", () => {
-    expect(planSplit([li("a")])).toBeNull();
   });
 });
