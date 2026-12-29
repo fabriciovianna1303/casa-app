@@ -162,8 +162,9 @@ export async function POST(request: Request) {
   const simple = !!siteRecipe?.ingredients.length && !pastedText && !photos.length;
   const budgetMs = simple ? SITE_AI_MS : Math.max(5_000, started + 105_000 - Date.now());
   let draft: RecipeDraft | null = null;
+  const trace: string[] = [];
   try {
-    draft = await extractRecipe({ text, title: source?.title, imageUrl, video, photos, budgetMs, simple }).catch((err) => {
+    draft = await extractRecipe({ text, title: source?.title, imageUrl, video, photos, budgetMs, simple, trace }).catch((err) => {
       if (err instanceof ExtractionUnavailable || err instanceof ExtractionBusy) throw err;
       // Vídeo do YouTube privado/longo demais ou capa expirada: tenta de novo só com o texto, se houver
       if ((video || imageUrl) && !photos.length && text.length >= 20) return extractRecipe({ text, title: source?.title, budgetMs: Math.max(5_000, started + 105_000 - Date.now()) });
@@ -189,6 +190,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ message: "A leitura automática falhou. Tente de novo ou preencha à mão." }, { status: 502 });
   }
 
+  console.info("leitura de receita", trace.join(", "));
   await dropVideo();
   await supabase.from("recipe_extractions").insert({ household_id: house.id, source_url: url, ok: !!draft?.is_recipe });
   if (!draft || !draft.is_recipe) {
@@ -198,7 +200,8 @@ export async function POST(request: Request) {
 
   const photoPath = await cover();
   const r: ExtractResponse = { status: "ok", draft, source, photoPath };
-  return NextResponse.json(r);
+  // Qual modelo respondeu e em quanto tempo, para achar lentidão sem depender dos registros do servidor
+  return NextResponse.json(r, { headers: { "x-leitura": trace.join(", ") } });
 }
 
 function safeImage(raw: string | null | undefined): string | null {
