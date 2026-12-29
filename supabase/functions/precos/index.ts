@@ -247,6 +247,8 @@ type Row = Linked & { household_id: string; last_checked_at?: string | null };
 
 /** Produtos por chamada ao sincronizar um mercado: cabe no tempo da função. */
 const STORE_BATCH = 25;
+/** Lojas que demoram a montar a página: dois produtos por vez quando alguém pede a sincronização. As outras seguem um por vez. */
+const STORE_PARALLEL: Record<string, number> = { tauste: 2 };
 
 async function refresh(db: Rest, householdId: string, itemId: string | null, force: boolean, storeId: string | null) {
   if (itemId && !/^[0-9a-f-]{36}$/i.test(itemId)) return json({ error: "Item inválido" }, 400);
@@ -262,8 +264,10 @@ async function refresh(db: Rest, householdId: string, itemId: string | null, for
   const all = (data ?? []).filter((p) => (force && itemId) || !p.last_checked_at || now - Date.parse(p.last_checked_at) > MIN_MANUAL_GAP_MS);
   const due = storeId ? all.slice(0, STORE_BATCH) : all;
   const ads = await adaptersFor(db, due.map((p) => p.store_id));
-  const { outcomes } = await refreshPrices(due, ads, fetchWithTimeout, { delayMs: 300, maxPerStore: 40 });
+  const { outcomes, refused } = await refreshPrices(due, ads, fetchWithTimeout, { delayMs: 300, maxPerStore: 40, parallel: storeId ? STORE_PARALLEL[storeId] : undefined });
   await save(db, due, outcomes, "manual");
+  // Guarda o que já veio e para: o app mostra que não deu, em vez de insistir com a loja
+  if (refused) return json({ error: "A loja pediu para esperar. Tente mais tarde." }, 503);
   return json({ checked: due.length, pending: all.length - due.length, skipped: (data ?? []).length - all.length, failed: outcomes.filter((o) => !o.ok).length });
 }
 
