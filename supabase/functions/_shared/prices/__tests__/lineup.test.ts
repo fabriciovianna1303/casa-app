@@ -3,7 +3,7 @@ import { gather, searchUntil, type StoreSearch } from "../gather.ts";
 import { lineUp, type Option } from "../lineup.ts";
 import { AdapterError, type Candidate } from "../types.ts";
 import { boughtPack } from "../pick.ts";
-import { parsePack } from "../units.ts";
+import { isPortions, parsePack } from "../units.ts";
 
 const c = (name: string, price: number | null, brand: string | null = null, extra: Partial<Candidate & Option> = {}): Candidate & Option => ({
   externalId: name, name, brand, url: null, imageUrl: null, price, listPrice: price, onSale: false, available: true, pack: parsePack(name), ...extra,
@@ -123,5 +123,28 @@ describe("tamanho da última compra", () => {
     expect(boughtPack({ quantity: 0.494, unit: "kg" })).toEqual({ qty: 494, unit: "g" });
     expect(boughtPack({ quantity: 3, unit: "un" })).toBeNull();
     expect(boughtPack(undefined)).toBeNull();
+  });
+});
+
+describe("caixa de sachês não é o pacote", () => {
+  const box = c("Sal Lebre 1000x0,8g", 15.79, "Lebre");
+  const bag = c("Sal Refinado LEBRE Pacote 1Kg", 3.39, "Lebre");
+  it("não entra no lugar do pacote, nem quando é a única opção da loja", () => {
+    expect(picks(lineUp(new Map([["paodeacucar", [bag]], ["tenda", [box]]]), { product: "Sal" }))).toEqual({ paodeacucar: "= Sal Refinado LEBRE Pacote 1Kg" });
+    expect(picks(lineUp(new Map([["paodeacucar", [bag]], ["tenda", [box, c("Sal Refinado Lebre 1kg", 3.19, "Lebre")]]]), { product: "Sal" })).tenda).toBe("= Sal Refinado Lebre 1kg");
+    expect(lineUp(new Map([["tenda", [box]]]), { product: "Sal" })).toBeNull();
+  });
+  it("sem o pacote na loja, também não põe outro tipo de sal no lugar", () => {
+    const others = ["Sal Light Lebre 500g", "Sal de Parrilla Lebre 500g", "Sal do Himalaia Lebre 500g", "Sal grosso Marfim 1kg para temperar preparos"].map((n) => c(n, 5, "Lebre"));
+    expect(picks(lineUp(new Map([["paodeacucar", [bag]], ["tenda", [box, ...others]]]), { product: "Sal" }))).toEqual({ paodeacucar: "= Sal Refinado LEBRE Pacote 1Kg" });
+    expect(lineUp(new Map([["tenda", others]]), { product: "Sal grosso" })?.base.name).toBe("Sal grosso Marfim 1kg para temperar preparos");
+  });
+  it("vale se o item pede sachê ou se a pessoa vinculou", () => {
+    expect(lineUp(new Map([["tenda", [c("Sal Sachê Lebre 1000x0,8g", 15.79, "Lebre")]]]), { product: "Sal", variety: "sachê" })?.stores.size).toBe(1);
+    expect(lineUp(new Map([["tenda", [{ ...box, pinned: true }]]]), { product: "Sal" })?.stores.size).toBe(1);
+  });
+  it("reconhece as porções sem confundir com embalagens comuns", () => {
+    for (const n of ["Sal Lebre 1000x0,8g", "Açúcar Refinado União Sachê 5g com 400 unidades", "Ketchup Heinz 192 sachês 7g", "Sal 1.000 x 1g"]) expect(isPortions(n), n).toBe(true);
+    for (const n of ["Champignon Vale Fértil Sachet 100g", "Amaciante Downy Concentrado Sachet 750ml", "Creme Dental Colgate Total 12 3x90g", "Bis Original Ao Leite - Kit com 3 unidades de 100,8g", "Cenoura 600g - Aproximadamente 4 Unidades", "Fermento Biológico Fleischmann 4x10g", "Chá Mate Real 25x1,6g", "Sal Refinado Miramar 1kg"]) expect(isPortions(n), n).toBe(false);
   });
 });
