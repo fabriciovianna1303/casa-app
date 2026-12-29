@@ -25,7 +25,7 @@ export function UpdateChecker() {
         const r = await fetch("/api/versao", { cache: "no-store" });
         const { build } = (await r.json()) as { build?: string };
         if (!build || build === "dev" || build === MINE) return;
-        if (cameBack && !document.querySelector("dialog[open]")) window.location.reload();
+        if (cameBack && !document.querySelector("dialog[open], [aria-modal='true']")) window.location.reload();
         else setStale(true);
       } catch {
         // sem rede: tenta de novo depois

@@ -7,7 +7,9 @@ import { ChefHat, Clock, ExternalLink, Heart, Minus, Pencil, Plus, ShoppingCart,
 import { createClient } from "@/lib/supabase/client";
 import { ptError } from "@/lib/errors";
 import { guessSection } from "@/lib/grocery";
-import { ingredientText, scaleQuantity } from "@/lib/recipes/scale";
+import { formatAmount, ingredientText, scaleQuantity } from "@/lib/recipes/scale";
+import { toGrams } from "@/lib/recipes/grams";
+import { clearCook, readCook, type CookSession } from "@/lib/recipes/cook-session";
 import { recipeCost } from "@/lib/recipes/cost";
 import { shopMessage, toShopItems, type ShopResult } from "@/lib/recipes/shopping";
 import { formatBRL } from "@/lib/format";
@@ -39,6 +41,8 @@ export function RecipeView() {
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [cooking, setCooking] = useState(false);
+  // Preparo começado e não terminado neste aparelho
+  const [paused, setPaused] = useState<CookSession | null>(null);
   const [msg, setMsg] = useState("");
   const [msgList, setMsgList] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
@@ -57,6 +61,7 @@ export function RecipeView() {
     if (r.error || i.error) setError(ptError(r.error ?? i.error));
     const rec = (r.data ?? null) as Recipe | null;
     setRecipe(rec);
+    setPaused(rec ? readCook(rec.id, rec.steps.length) : null);
     setServings(rec?.servings ?? null);
     const list = (i.data ?? []) as RecipeIngredient[];
     setIngredients(list);
@@ -81,7 +86,7 @@ export function RecipeView() {
     () =>
       ingredients.map((i) => {
         const q = scaleQuantity(i.quantity, recipe?.servings ?? null, servings);
-        return { ...i, scaled: q, text: ingredientText(q, i.unit, i.item, i.note) };
+        return { ...i, scaled: q, text: ingredientText(q, i.unit, i.item, i.note), grams: toGrams(q, i.unit, i.item, i.note) };
       }),
     [ingredients, recipe?.servings, servings],
   );
@@ -176,6 +181,13 @@ export function RecipeView() {
     router.replace("/receitas");
   }
 
+  function cook(from: CookSession | null) {
+    if (!from) clearCook(id);
+    else if (from.servings) setServings(from.servings);
+    setPaused(from);
+    setCooking(true);
+  }
+
   const video = recipeVideo(recipe);
   const platform = recipe.source_platform ? PLATFORM[recipe.source_platform] : null;
 
@@ -216,8 +228,9 @@ export function RecipeView() {
                 </div>
                 <div className="flex flex-wrap gap-2">
                   {recipe.steps.length > 0 && (
-                    <button onClick={() => setCooking(true)} className="btn-primary"><ChefHat className="size-4" aria-hidden /> Modo cozinha</button>
+                    <button onClick={() => cook(paused)} className="btn-primary"><ChefHat className="size-4" aria-hidden /> {paused ? `Continuar no passo ${paused.step + 1}` : "Modo cozinha"}</button>
                   )}
+                  {paused && <button onClick={() => cook(null)} className="btn-secondary bg-surface/70">Começar do início</button>}
                   {recipe.source_url && (
                     <a href={recipe.source_url} target="_blank" rel="noreferrer" className="btn-secondary max-w-full bg-surface/70">
                       <ExternalLink className="size-4 shrink-0" aria-hidden /> <span className="min-w-0 truncate">{platform ?? "Fonte"}{recipe.source_author ? ` · ${recipe.source_author}` : ""}</span>
@@ -270,7 +283,7 @@ export function RecipeView() {
                             onChange={(e) => setSelected((prev) => { const n = new Set(prev); if (e.target.checked) n.add(l.id); else n.delete(l.id); return n; })}
                           />
                           <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                          <span className="break-words">{l.text}</span>
+                          <span className="break-words">{l.text}{l.grams != null && <span className="whitespace-nowrap text-muted"> ≈ {formatAmount(l.grams, "g")} g</span>}</span>
                           {(() => {
                             const c = costById.get(l.id);
                             if (!c) return null;
@@ -327,7 +340,21 @@ export function RecipeView() {
         <SendToList householdId={household.id} count={selected.size} onSend={addToList} />
       </Sheet>
 
-      {cooking && <CookMode title={recipe.title} steps={recipe.steps} ingredients={lines.map((l) => l.text)} onClose={() => setCooking(false)} />}
+      {cooking && (
+        <CookMode
+          recipeId={recipe.id}
+          title={recipe.title}
+          steps={recipe.steps}
+          ingredients={lines}
+          servings={servings}
+          scaled={servings !== recipe.servings}
+          initial={paused}
+          onClose={() => {
+            setPaused(readCook(recipe.id, recipe.steps.length));
+            setCooking(false);
+          }}
+        />
+      )}
     </>
   );
 }
