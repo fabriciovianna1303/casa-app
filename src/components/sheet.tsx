@@ -60,8 +60,10 @@ export function Sheet({
   return (
     <dialog
       ref={ref}
-      onClose={onClose}
+      // Um painel aberto por cima deste (ex.: uma pergunta) avisa aqui ao fechar: só vale o próprio
+      onClose={(e) => e.target === e.currentTarget && onClose()}
       onCancel={(e) => {
+        if (e.target !== e.currentTarget) return;
         // Esc: com texto digitado, pede confirmação
         if (dirty.current && !window.confirm(DISCARD)) e.preventDefault();
       }}

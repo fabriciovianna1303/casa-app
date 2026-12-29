@@ -1,6 +1,6 @@
 "use client";
 
-import { useSheetDirty } from "@/components/sheet";
+import { Sheet, useSheetDirty } from "@/components/sheet";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, ExternalLink, Link2, Minus, RefreshCw, Search, Trash2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
@@ -170,10 +170,18 @@ export function PricePanel({ item, last }: { item: GroceryItem; last: LastPurcha
     await saveMonitoring({ monitored: next });
   }
 
+  // Produto tocado na lixeira, esperando o Sim ou o Não
+  const [removing, setRemoving] = useState<StoreProduct | null>(null);
+  const [removeBusy, setRemoveBusy] = useState(false);
+  const [removeErr, setRemoveErr] = useState("");
   async function unlink(p: StoreProduct) {
+    setRemoveBusy(true);
+    setRemoveErr("");
     const { error } = await createClient().from("store_products").delete().eq("id", p.id);
-    if (error) setMsg(ptError(error));
-    else load();
+    setRemoveBusy(false);
+    if (error) return setRemoveErr(ptError(error));
+    setRemoving(null);
+    load();
   }
 
   const acceptedList = accepted.split(",").map((s) => s.trim()).filter(Boolean);
@@ -297,7 +305,7 @@ export function PricePanel({ item, last }: { item: GroceryItem; last: LastPurcha
                 {s.store.status === "broken" && <span className="rounded-full bg-peach px-2 py-0.5 text-xs text-foreground">site com falha</span>}
               </p>
               {list.map((p) => (
-                <LinkedRow key={p.id} p={p} last={last} onUnlink={() => unlink(p)} />
+                <LinkedRow key={p.id} p={p} last={last} onUnlink={() => { setRemoveErr(""); setRemoving(p); }} />
               ))}
               {!s.location ? (
                 <p className="text-xs text-muted">Escolha a unidade do {s.store.name} em Ajustes.</p>
@@ -331,6 +339,22 @@ export function PricePanel({ item, last }: { item: GroceryItem; last: LastPurcha
       )}
       <History products={products} snaps={snaps} stores={stores} last={last} />
       {msg && <p role="status" className="px-1 text-sm text-muted">{msg}</p>}
+      <Sheet open={!!removing} title="Desvincular produto?" onClose={() => !removeBusy && setRemoving(null)}>
+        {removing && (
+          <div className="space-y-4" data-testid="confirm-unlink">
+            <p>
+              <strong className="font-medium">{removing.name}</strong> deixa de ser o produto de {item.name} no{" "}
+              {stores.find((s) => s.store_id === removing.store_id)?.store.name ?? "mercado"}.
+            </p>
+            <p className="text-sm text-muted">O histórico de preços dele nesse mercado também é apagado.</p>
+            {removeErr && <p role="alert" className="rounded-xl bg-peach p-2.5 text-sm">{removeErr}</p>}
+            <div className="grid grid-cols-2 gap-2">
+              <button type="button" onClick={() => setRemoving(null)} disabled={removeBusy} className="btn-secondary min-h-12">Não</button>
+              <button type="button" onClick={() => unlink(removing)} disabled={removeBusy} className="btn-primary min-h-12">{removeBusy ? "Desvinculando…" : "Sim, desvincular"}</button>
+            </div>
+          </div>
+        )}
+      </Sheet>
     </section>
   );
 }
@@ -457,6 +481,8 @@ function ProductSearch({
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [saving, setSaving] = useState<string | null>(null);
+  // Produto tocado em "Vincular", esperando o Sim ou o Não
+  const [asking, setAsking] = useState<{ c: PriceCandidate; match: BrandMatch } | null>(null);
 
   async function run(e?: React.FormEvent) {
     e?.preventDefault();
@@ -479,6 +505,7 @@ function ProductSearch({
 
   async function link(c: PriceCandidate, match: BrandMatch) {
     setSaving(c.externalId);
+    setErr("");
     const supabase = createClient();
     const now = new Date().toISOString();
     const { data, error } = await supabase
@@ -564,7 +591,7 @@ function ProductSearch({
                   </span>
                 )}
               </div>
-              <button type="button" onClick={() => link(c, match)} disabled={saving !== null} className="btn-secondary min-h-10 shrink-0 px-3 text-sm">
+              <button type="button" onClick={() => { setErr(""); setAsking({ c, match }); }} disabled={saving !== null} className="btn-secondary min-h-10 shrink-0 px-3 text-sm">
                 {saving === c.externalId ? "…" : "Vincular"}
               </button>
             </li>
@@ -572,6 +599,21 @@ function ProductSearch({
         })}
       </ul>
       <button type="button" onClick={onCancel} className="text-sm text-muted underline">Cancelar</button>
+      <Sheet open={!!asking} title="Salvar alterações?" onClose={() => saving === null && setAsking(null)}>
+        {asking && (
+          <div className="space-y-4" data-testid="confirm-link">
+            <p>
+              Vincular <strong className="font-medium">{asking.c.name}</strong>
+              {asking.c.price != null && ` (${formatBRL(asking.c.price)})`} a {item.name} no {store.store.name}.
+            </p>
+            {err && <p role="alert" className="rounded-xl bg-peach p-2.5 text-sm">{err}</p>}
+            <div className="grid grid-cols-2 gap-2">
+              <button type="button" onClick={() => setAsking(null)} disabled={saving !== null} className="btn-secondary min-h-12">Não</button>
+              <button type="button" onClick={() => link(asking.c, asking.match)} disabled={saving !== null} className="btn-primary min-h-12">{saving !== null ? "Salvando…" : "Sim, salvar"}</button>
+            </div>
+          </div>
+        )}
+      </Sheet>
     </div>
   );
 }

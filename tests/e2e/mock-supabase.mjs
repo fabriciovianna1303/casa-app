@@ -4,7 +4,7 @@ import { createServer } from "node:http";
 
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
 
-export function startMockSupabase(tables, { port = 54399, rpc = {} } = {}) {
+export function startMockSupabase(tables, { port = 54399, rpc = {}, functions = {} } = {}) {
   const user = { id: "00000000-0000-4000-8000-000000000001", aud: "authenticated", role: "authenticated", email: "cozinha@teste.local", app_metadata: {}, user_metadata: {}, created_at: "2026-01-01T00:00:00Z" };
   const exp = Math.floor(Date.now() / 1000) + 30 * 86400;
   const access_token = `${b64({ alg: "HS256", typ: "JWT" })}.${b64({ sub: user.id, role: "authenticated", aud: "authenticated", email: user.email, exp, iat: exp - 60 })}.${b64("teste")}`;
@@ -25,6 +25,8 @@ export function startMockSupabase(tables, { port = 54399, rpc = {} } = {}) {
       if (url.pathname === "/auth/v1/user") return send(200, user);
       const fn = url.pathname.match(/^\/rest\/v1\/rpc\/(\w+)$/)?.[1];
       if (fn) return rpc[fn] ? send(200, rpc[fn](JSON.parse(body || "{}"))) : send(404, { message: `função ${fn} não existe` });
+      const edge = url.pathname.match(/^\/functions\/v1\/(\w+)$/)?.[1];
+      if (edge && functions[edge]) return send(200, functions[edge](JSON.parse(body || "{}")));
       const name = url.pathname.match(/^\/rest\/v1\/(\w+)$/)?.[1];
       if (!name) return send(404, { message: "não existe no Supabase falso" });
       const table = (tables[name] ??= []);
