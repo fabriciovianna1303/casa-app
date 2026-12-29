@@ -68,7 +68,7 @@ log("acervo: 3 vídeos em Doces, Bolos e Frango, miniatura abre o link de origem
 
 // Link sem legenda: guardar só o vídeo
 await p.goto(`${BASE}/receitas/nova`);
-await p.getByLabel("Link do vídeo").fill(`https://www.instagram.com/reel/semlegenda${RUN}/`);
+await p.getByLabel("Link da receita").fill(`https://www.instagram.com/reel/semlegenda${RUN}/`);
 await p.getByRole("button", { name: "Ler receita" }).click();
 await p.getByRole("button", { name: /Guardar só o vídeo/ }).click({ timeout: 40000 });
 await p.waitForURL((x) => /^\/receitas\/[0-9a-f-]{36}$/.test(x.pathname));

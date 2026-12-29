@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Bookmark, ClipboardPaste, Film, Link2, PenLine, Sparkles } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
@@ -8,6 +9,7 @@ import { useHousehold } from "@/components/household-provider";
 import { PageHeader } from "@/components/page-header";
 import { ptError } from "@/lib/errors";
 import { detectPlatform, extractUrl, type SourceInfo } from "@/lib/recipes/sources";
+import { findSaved } from "@/lib/recipes/link";
 import { guessCategory } from "@/lib/recipes/categories";
 import { saveRecipe, type RecipeForm } from "@/lib/recipes/save";
 import type { ExtractResponse } from "@/app/api/receitas/extrair/route";
@@ -36,6 +38,9 @@ export function NewRecipe() {
   const [saving, setSaving] = useState(false);
   // Leitura sem receita (sem legenda, falhou ou não é receita): dá para guardar só o vídeo no acervo
   const [linkOnly, setLinkOnly] = useState<{ url: string; source: SourceInfo | null; photoPath: string | null } | null>(null);
+
+  // Receita já guardada com este link: avisa antes de gastar uma leitura
+  const [saved, setSaved] = useState<{ id: string; title: string } | null>(null);
 
   const [stage, setStage] = useState("");
   // Veio do "Compartilhar" (Android) ou do Atalho do iPhone com o link: já começa a ler
@@ -68,8 +73,15 @@ export function NewRecipe() {
     setStage("");
   }
 
-  async function extract(videoPath?: string) {
+  /** Falha na busca não impede a leitura: só fica sem o aviso. */
+  async function lookSaved(url: string) {
+    const { data } = await createClient().from("recipes").select("id, title, source_url").eq("household_id", household.id).not("source_url", "is", null);
+    return findSaved((data ?? []) as { id: string; title: string; source_url: string | null }[], url);
+  }
+
+  async function extract(videoPath?: string, again = false) {
     setBusy(true);
+    setSaved(null);
     if (!videoPath && extractUrl(link) && detectPlatform(link) === "youtube") setStage("Assistindo ao vídeo do YouTube e transcrevendo a receita…");
     setError("");
     setNotice("");
@@ -80,6 +92,10 @@ export function NewRecipe() {
       return setError("Esse link não parece válido.");
     }
     try {
+      if (url && !again && !videoPath) {
+        const found = await lookSaved(url);
+        if (found) return setSaved(found);
+      }
       const res = await fetch("/api/receitas/extrair", {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -90,10 +106,13 @@ export function NewRecipe() {
         if (url && res.status !== 401 && res.status !== 403) setLinkOnly({ url, source: null, photoPath: null });
         return setError(("message" in data && data.message) || "Algo deu errado.");
       }
+      // O servidor resolve links curtos: o mesmo vídeo pode já estar guardado pelo endereço completo
+      const finalUrl = data.source?.url ?? url;
+      if (finalUrl && finalUrl !== url && !again) setSaved(await lookSaved(finalUrl));
       const base: RecipeForm = {
         ...EMPTY,
-        source_url: url,
-        source_platform: url ? detectPlatform(url) : "manual",
+        source_url: finalUrl,
+        source_platform: finalUrl ? detectPlatform(finalUrl) : "manual",
         source_author: data.source?.author ?? null,
         source_text: (showText && text.trim()) || data.source?.caption || null,
         title: data.source?.title ?? "",
@@ -119,7 +138,7 @@ export function NewRecipe() {
       } else if (data.status === "needs_text" || data.status === "not_recipe") {
         setShowText(true);
         setNotice(data.message);
-        if (url) setLinkOnly({ url, source: data.source, photoPath: data.photoPath });
+        if (finalUrl) setLinkOnly({ url: finalUrl, source: data.source, photoPath: data.photoPath });
       } else {
         // Leitura automática desligada: segue para o preenchimento manual, com a legenda guardada
         setNotice(data.message);
@@ -138,7 +157,7 @@ export function NewRecipe() {
     const { url, source, photoPath } = linkOnly;
     const platform = detectPlatform(url);
     const name = { instagram: "Instagram", tiktok: "TikTok", youtube: "YouTube", outro: "link" }[platform];
-    const title = (source?.title?.trim() || (source?.author ? `Vídeo de ${source.author}` : `Vídeo do ${name}`)).slice(0, 160);
+    const title = (source?.title?.trim() || (source?.author ? `Vídeo de ${source.author}` : platform === "outro" ? "Receita de um site" : `Vídeo do ${name}`)).slice(0, 160);
     await save({
       ...EMPTY,
       title,
@@ -171,6 +190,16 @@ export function NewRecipe() {
         {error && <p role="alert" className="rounded-2xl bg-peach p-3 text-sm">{error}</p>}
         {notice && <p role="status" className="rounded-2xl bg-sky p-3 text-sm">{notice}</p>}
 
+        {saved && (
+          <section role="status" className="card space-y-3 bg-lime p-5 text-foreground">
+            <p><span className="font-medium">Você já tem esta receita:</span> {saved.title}</p>
+            <div className="flex flex-wrap gap-2">
+              <Link href={`/receitas/${saved.id}`} className="btn-primary">Abrir receita</Link>
+              {!draft && <button type="button" className="btn-secondary bg-surface" disabled={busy} onClick={() => extract(undefined, true)}>Ler de novo</button>}
+            </div>
+          </section>
+        )}
+
         {draft ? (
           <div className="card p-5">
             {draft.auto && (
@@ -185,7 +214,7 @@ export function NewRecipe() {
           <>
             <section className="card space-y-4 bg-peach p-5 md:p-6">
               <p className="headline text-4xl">
-                Cole o link<span className="text-foreground/55"> do Reels, TikTok ou YouTube.</span>
+                Cole o link<span className="text-foreground/55"> do vídeo ou do site da receita.</span>
               </p>
               <form
                 className="space-y-3"
@@ -195,8 +224,8 @@ export function NewRecipe() {
                 }}
               >
                 <div className="flex gap-2">
-                  <label htmlFor="rlink" className="sr-only">Link do vídeo</label>
-                  <input id="rlink" className="input bg-surface" inputMode="url" placeholder="https://www.instagram.com/reel/…" value={link} onChange={(e) => setLink(e.target.value)} />
+                  <label htmlFor="rlink" className="sr-only">Link da receita</label>
+                  <input id="rlink" className="input bg-surface" inputMode="url" placeholder="https://www.instagram.com/reel/…" value={link} onChange={(e) => { setLink(e.target.value); setSaved(null); }} />
                   <button
                     type="button"
                     className="btn-secondary size-12 shrink-0 bg-surface px-0"
@@ -205,6 +234,7 @@ export function NewRecipe() {
                       try {
                         const t = await navigator.clipboard.readText();
                         setLink(extractUrl(t) ?? t);
+                        setSaved(null);
                       } catch {}
                     }}
                   >
@@ -214,7 +244,7 @@ export function NewRecipe() {
                 {showText && (
                   <div>
                     <label htmlFor="rtext" className="label">Legenda ou texto da receita</label>
-                    <textarea id="rtext" className="input min-h-40 bg-surface py-3 text-sm" value={text} onChange={(e) => setText(e.target.value)} placeholder="Cole aqui a legenda do post" />
+                    <textarea id="rtext" className="input min-h-40 bg-surface py-3 text-sm" value={text} onChange={(e) => setText(e.target.value)} placeholder="Cole aqui a legenda do post ou o texto da receita" />
                   </div>
                 )}
                 <button className="btn-primary w-full" disabled={busy || (!link.trim() && !text.trim())}>
@@ -226,7 +256,7 @@ export function NewRecipe() {
               <button className="card flex w-full items-center gap-3 bg-lime p-5 text-left" onClick={saveLinkOnly} disabled={saving}>
                 <Bookmark className="size-5 shrink-0" aria-hidden />
                 <span>
-                  <span className="block font-medium">{saving ? "Guardando…" : "Guardar só o vídeo"}</span>
+                  <span className="block font-medium">{saving ? "Guardando…" : detectPlatform(linkOnly.url) === "outro" ? "Guardar só o link" : "Guardar só o vídeo"}</span>
                   <span className="text-sm text-foreground/70">Entra no acervo com a miniatura; a receita você completa depois.</span>
                 </span>
               </button>

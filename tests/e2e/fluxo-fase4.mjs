@@ -40,7 +40,7 @@ await p.screenshot({ path: `${OUT}/receitas-01-vazio.png` });
 
 // Link de site comum (o app não busca páginas fora das redes): pede para colar a legenda
 await p.getByRole("link", { name: "Adicionar receita" }).click();
-await p.getByLabel("Link do vídeo").fill("Olha esse bolo https://receitas.exemplo.com/bolo");
+await p.getByLabel("Link da receita").fill("Olha esse bolo https://receitas.exemplo.com/bolo");
 await p.getByRole("button", { name: "Ler receita" }).click();
 await p.getByText(/Cole a legenda ou a receita abaixo/).waitFor();
 const legenda = "Bolo de cenoura 🥕\nIngredientes: 3 cenouras, 1/2 xícara de óleo, 2 xícaras de açúcar, 3 ovos, 2 xícaras de farinha\nModo de preparo: bata tudo e asse. #bolo #receita";

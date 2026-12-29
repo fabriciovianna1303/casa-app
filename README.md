@@ -111,3 +111,10 @@ No Mercado, menu ⋯ › Importar lista (ou o botão na lista vazia). Aceita tex
 - Vocabulário do cupom (abreviações, marcas, linhas de produto como Fandangos → Elma Chips, palavras de tipo) num lugar só: `src/lib/receipt-words.ts`. Gravação na compra e na lista geral: `src/lib/receipt-save.ts` (também usada para reler a nota de uma compra já registrada e para corrigir um item).
 - Regras do comparativo em `supabase/functions/_shared/prices/compare.ts` (migration 0021 guarda `basis` e `note`): a granel compara o preço do kg (da loja, convertido do pacote ou estimado pelo peso médio da unidade, marcado "estimado"); embalado, mesma marca e tamanho (outro tamanho da marca é convertido); sem marca ou sem tamanho não compara e a tela pede para completar. Taxas (entrega, sacola) ficam fora.
 - Publicar: aplicar as migrations 0020 e 0021 e publicar a função `precos`.
+
+## Receitas: sites, repetidas e soma na lista
+
+- Link de site: `src/lib/recipes/read-site.ts` abre a página (só https público, pelo `safeFetch`) e `site.ts` lê os dados `schema.org/Recipe` ou, sem eles, o texto visível. A IA organiza e traduz; se ela estiver fora do ar, a receita é montada só com os dados estruturados.
+- Post que aponta para um site: quando a legenda não traz a receita, o app abre até 3 links dela e só aceita a página se o nome da receita bater com o post.
+- Receita repetida: `link.ts` compara o link com os já guardados antes de gastar uma leitura.
+- Soma na lista: `add_recipe_items_to_list` (migration 22) soma g/kg, ml/L e un/dz; em unidade diferente, mantém a quantidade e avisa. Aplique a migration **antes** de publicar o app.
