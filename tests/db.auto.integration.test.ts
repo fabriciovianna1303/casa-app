@@ -1,5 +1,5 @@
 /**
- * Preço automático: a Edge Function escolhe em cada loja o produto do item com menor preço por kg/L.
+ * Preço automático: a Edge Function escolhe em cada loja o mesmo produto ou, sem ele, o mais parecido.
  * Precisa de `npx supabase functions serve --env-file` com as lojas falsas (veja db.fase5).
  */
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";

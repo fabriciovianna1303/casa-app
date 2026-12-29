@@ -40,6 +40,8 @@ export type StoreProduct = {
   image_url: string | null;
   pack_qty: number | null;
   pack_unit: "g" | "ml" | "un" | null;
+  /** Código de barras, quando a loja informa. */
+  ean?: string | null;
   is_similar: boolean;
   auto?: boolean;
   last_price: number | null;

@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, ExternalLink, Link2, Minus, RefreshCw, Search, Trash2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { ptError } from "@/lib/errors";
+import { MatchTag } from "@/components/match-tag";
 import { formatBRL, formatDate } from "@/lib/format";
 import {
   brandMatch,
@@ -127,7 +128,7 @@ export function PricePanel({ item, last }: { item: GroceryItem; last: LastPurcha
   }
 
   const autoRef = useRef(autoPrice);
-  /** Procura em cada loja e fica com o produto de menor preço por kg/L (só quando a pessoa pede ou abre o item). */
+  /** Procura em cada loja e fica com o mesmo produto ou o mais parecido (só quando a pessoa pede ou abre o item). */
   async function runAuto(force: boolean) {
     setRefreshing(true);
     setMsg("");
@@ -245,8 +246,8 @@ export function PricePanel({ item, last }: { item: GroceryItem; last: LastPurcha
           <label className="flex min-h-11 items-center gap-3">
             <input type="checkbox" className="size-5 accent-[var(--foreground)]" checked={autoPrice} onChange={toggleAuto} disabled={refreshing} />
             <span className="flex-1">
-              Vincular sozinho pelo menor preço
-              <span className="block text-xs text-muted">Em cada supermercado da casa, fica com o produto mais barato por kg ou litro e mostra a marca e o tamanho. Respeita as marcas acima e o tamanho da lista. Lojas onde você escolheu o produto à mão ficam como estão.</span>
+              Procurar nas lojas sozinho
+              <span className="block text-xs text-muted">Procura o mesmo produto em todos os supermercados da casa. Onde não houver, usa o mais parecido e avisa que é similar. Respeita as marcas acima e o tamanho da lista. Lojas onde você escolheu o produto à mão ficam como estão.</span>
             </span>
           </label>
           {autoPrice && (
@@ -352,12 +353,12 @@ function LinkedRow({ p, last, onUnlink }: { p: StoreProduct; last: LastPurchase 
         {(p.auto || productLabel(p)) && (
           <p className="flex flex-wrap items-center gap-1.5">
             {productLabel(p) && <span className="font-medium" data-testid="product-label">{productLabel(p)}</span>}
-            {p.auto && <span className="rounded-full bg-lime px-2 py-0.5 text-xs text-foreground">menor preço por kg/L na loja</span>}
+            {p.auto && <span className="rounded-full bg-lime px-2 py-0.5 text-xs text-foreground">escolhido pelo app</span>}
           </p>
         )}
         <p className="text-sm leading-snug text-muted">
           {p.name}
-          {p.is_similar && <span className="ml-1.5 rounded-full bg-lilac px-2 py-0.5 text-xs text-foreground">similar</span>}
+          {p.is_similar && <> <MatchTag similar /></>}
         </p>
         {price == null || p.last_available === false ? (
           <p className="text-sm text-muted">

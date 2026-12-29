@@ -1,6 +1,6 @@
 // Confiança (Oracle Commerce Cloud). Preço muda por "site" (cidade/loja):
 // headers x-ccsite e x-ccpricelistgroup. Preço: /ccstore/v1/prices/{id} → { list, sale }.
-import { parsePack } from "./units.ts";
+import { cleanEan, parsePack } from "./units.ts";
 import { AdapterError, USER_AGENT, type Candidate, type FetchLike, type PriceResult, type ProductRef, type StoreAdapter } from "./types.ts";
 
 export const CONFIANCA_SITES: Record<string, { priceList: string; slug: string }> = {
@@ -74,6 +74,17 @@ export function parseConfiancaPrice(json: unknown): PriceResult {
   };
 }
 
+/** Códigos de barras de vários produtos num pedido só: { id → código }. */
+export function parseConfiancaBarcodes(json: unknown): Map<string, string> {
+  const items = (json as { items?: { id?: string; childSKUs?: { barcode?: string | null }[] }[] })?.items ?? [];
+  const out = new Map<string, string>();
+  for (const i of items) {
+    const ean = cleanEan(i.childSKUs?.[0]?.barcode);
+    if (i.id && ean) out.set(i.id, ean);
+  }
+  return out;
+}
+
 function titleBrand(b: string | null) {
   if (!b) return null;
   return b
@@ -93,12 +104,25 @@ export function confiancaAdapter(base = "https://www.confianca.com.br"): StoreAd
       "x-ccpricelistgroup": s.priceList,
     };
   };
+  /** A busca não traz o código de barras: pede à parte. É um extra; sem ele a comparação segue pela descrição. */
+  async function withBarcodes(found: Candidate[], location: string, fetchFn: FetchLike): Promise<Candidate[]> {
+    const ids = found.map((c) => c.externalId).filter((id) => /^[A-Za-z0-9_-]{1,40}$/.test(id));
+    if (!ids.length) return found;
+    try {
+      const res = await fetchFn(`${base}/ccstore/v1/products?productIds=${ids.join(",")}&fields=items.id,items.childSKUs.barcode`, { headers: headersFor(location) });
+      if (!res.ok) return found;
+      const eans = parseConfiancaBarcodes(JSON.parse(await res.text()));
+      return found.map((c) => ({ ...c, ean: eans.get(c.externalId) ?? null }));
+    } catch {
+      return found;
+    }
+  }
   return {
     id: "confianca",
     async search(query, location, fetchFn: FetchLike) {
       const res = await fetchFn(`${base}/ccstore/v1/search?Ntt=${encodeURIComponent(query)}&Nrpp=20`, { headers: headersFor(location) });
       if (!res.ok) throw new AdapterError(`Confiança respondeu ${res.status}`, res.status);
-      return parseConfiancaSearch(JSON.parse(await res.text()), location, base);
+      return withBarcodes(parseConfiancaSearch(JSON.parse(await res.text()), location, base), location, fetchFn);
     },
     async getPrice(ref: ProductRef, fetchFn: FetchLike) {
       if (!/^[A-Za-z0-9_-]{1,40}$/.test(ref.externalId)) throw new AdapterError("Código de produto inválido");

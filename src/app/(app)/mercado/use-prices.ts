@@ -125,7 +125,7 @@ export function useAutoLink(householdId: string, items: { id: string; auto_price
           try {
             localStorage.setItem(stamp, String(Date.now()));
           } catch {}
-          for (let round = 0; round < 8; round++) {
+          for (let round = 0; round < 16; round++) {
             const { data, error } = await supabase.functions.invoke("precos", { body: { action: "auto", householdId } });
             if (error || !data) break;
             if (data.results?.length) changed = true;

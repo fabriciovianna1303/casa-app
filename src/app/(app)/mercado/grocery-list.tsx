@@ -8,7 +8,8 @@ import { createClient } from "@/lib/supabase/client";
 import { ptError } from "@/lib/errors";
 import { formatBRL, formatQty } from "@/lib/format";
 import { formatPct, productLabel } from "@/lib/prices";
-import { planSplit, projectByStore, projectList } from "@/lib/projection";
+import { basketLines } from "@/lib/market-compare";
+import { planSplit, projectList } from "@/lib/projection";
 import { groupBySection, guessSection, parseQuickAdd, sectionTone } from "@/lib/grocery";
 import type { GroceryItem, GroceryList, GroceryListItem, GrocerySection } from "@/lib/types";
 import { projectItems, splitPatch } from "@/lib/lists";
@@ -32,6 +33,7 @@ import { useHousehold } from "@/components/household-provider";
 import { PageHeader } from "@/components/page-header";
 import { Sheet } from "@/components/sheet";
 import { Masonry } from "@/components/masonry";
+import { BasketCompare } from "./basket-compare";
 import { ItemEditor } from "./item-editor";
 import { StaplesPicker } from "./staples-picker";
 import { ProductPicker } from "./product-picker";
@@ -419,9 +421,9 @@ function GroceryListInner({ list, bar }: { list: GroceryList; bar: React.ReactNo
     [toBuy, prices],
   );
 
-  const byStore = useMemo(() => projectByStore(toBuy, (i) => prices.get(i.id)?.products ?? []), [toBuy, prices]);
-  const plan = useMemo(() => planSplit(toBuy, (i) => prices.get(i.id)?.products ?? []), [toBuy, prices]);
-  const cheapestStore = byStore.length > 1 && byStore[0].missing === byStore[1].missing ? byStore[0].storeId : null;
+  const lines = useMemo(() => basketLines(toBuy, (i) => prices.get(i.id)?.products ?? []), [toBuy, prices]);
+  const plan = useMemo(() => planSplit(lines), [lines]);
+  const pricedStores = useMemo(() => new Set(lines.flatMap((l) => [...l.offers.keys()])).size, [lines]);
 
   // Autocomplete com o que a casa já comprou
   const [brand, setBrand] = useState("");
@@ -608,28 +610,8 @@ function GroceryListInner({ list, bar }: { list: GroceryList; bar: React.ReactNo
                   : `${projection.priced} de ${toBuy.length} ${toBuy.length === 1 ? "item" : "itens"} com preço: menor preço atual nas suas lojas${projection.fromStores < projection.priced ? " ou, sem ele, o último que vocês pagaram" : ""}, vezes as embalagens da lista.`}
                 {projection.missing.length > 0 && projection.priced > 0 && ` Sem preço: ${projection.missing.slice(0, 3).map((i) => i.name).join(", ")}${projection.missing.length > 3 ? ` e mais ${projection.missing.length - 3}` : ""}.`}
               </p>
-              {byStore.length > 0 && (
-                <div className="space-y-2 border-t border-foreground/10 pt-4" data-testid="store-compare">
-                  <p className="text-sm text-foreground/70">Comprando tudo em uma loja só</p>
-                  <ul className="space-y-1.5">
-                    {byStore.map((r) => (
-                      <li key={r.storeId} className="flex items-baseline justify-between gap-3">
-                        <span className="min-w-0">
-                          <span className="font-medium">{storeMap.get(r.storeId)?.name ?? "Loja"}</span>
-                          {r.storeId === cheapestStore && <span className="ml-2 rounded-full bg-foreground px-2 py-0.5 text-xs text-background">menor total</span>}
-                          <span className="block text-xs text-foreground/70">
-                            {r.covered} de {toBuy.length} {toBuy.length === 1 ? "item" : "itens"}
-                            {r.missing > 0 ? ` · faltam ${r.missing} nesta loja` : ""}
-                          </span>
-                        </span>
-                        <span className="text-lg font-medium tabular-nums">{formatBRL(r.total)}</span>
-                      </li>
-                    ))}
-                  </ul>
-                  {byStore.some((r) => r.missing > 0) && <p className="text-xs text-foreground/70">Lojas com menos itens somam menos: compare só as que cobrem a mesma quantidade.</p>}
-                </div>
-              )}
-              {plan && byStore.length > 1 && (
+              <BasketCompare lines={lines} storeName={(id) => storeMap.get(id)?.name ?? "Loja"} />
+              {plan && pricedStores > 1 && (
                 <div className="space-y-2 border-t border-foreground/10 pt-4" data-testid="where-to-buy">
                   <p className="text-sm text-foreground/70">Onde comprar</p>
                   <p className="text-lg font-medium tracking-[-0.02em]">
@@ -642,7 +624,7 @@ function GroceryListInner({ list, bar }: { list: GroceryList; bar: React.ReactNo
                       Economiza <strong>{formatBRL(plan.savings)}</strong> em relação a comprar tudo no {storeMap.get(plan.single.storeId)?.name ?? "melhor mercado"} ({formatBRL(plan.single.total)}).
                     </p>
                   )}
-                  {plan.stops.length === 1 && byStore.length > 1 && <p className="text-xs text-foreground/70">Dividir entre lojas não compensa: a economia seria pequena para o trajeto a mais.</p>}
+                  {plan.stops.length === 1 && pricedStores > 1 && <p className="text-xs text-foreground/70">Dividir entre lojas não compensa: a economia seria pequena para o trajeto a mais.</p>}
                   <ul className="space-y-1">
                     {plan.stops.map((st) => (
                       <li key={st.storeId}>

@@ -95,7 +95,7 @@ await tauResults.getByText("similar aceita").waitFor();
 await tauResults.getByRole("listitem").filter({ hasText: "Italac" }).getByRole("button", { name: "Vincular" }).click();
 const tauRow = tau.getByTestId("linked-product");
 await tauRow.getByText("R$ 5,38", { exact: true }).waitFor();
-await tauRow.getByText("similar", { exact: true }).waitFor();
+await tauRow.getByText("≈ similar", { exact: true }).waitFor();
 await tauRow.getByText(/3,5% acima do que vocês pagaram/).waitFor();
 const tSearch = mock.state.calls.find((c) => c.path.startsWith("/tauste/sorocaba2/catalogsearch"));
 if (!tSearch) throw new Error("busca não usou a unidade sorocaba2");

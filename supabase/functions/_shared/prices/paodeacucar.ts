@@ -68,13 +68,16 @@ export function paoAdapter(api = API): StoreAdapter {
         page: 1,
         sortBy: "relevance",
         resultsPerPage: perPage,
-        allowRedirect: true,
+        // Com redirecionamento, busca de marca responde 302 sem produtos
+        allowRedirect: false,
         storeId: storeOf(location),
         department: "ecom",
         customerPlus: true,
         partner: "fallback",
       }),
     });
+    // Busca sem resultado também responde 404: não é falha da loja
+    if (res.status === 404) return [];
     if (!res.ok) throw new AdapterError(`Pão de Açúcar respondeu ${res.status}`, res.status);
     return parsePaoSearch(JSON.parse(await res.text()));
   }

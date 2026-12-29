@@ -1,6 +1,7 @@
 // Comparativo de uma compra: o que foi pago no dia × o preço de hoje do mesmo produto (mesma marca e tamanho).
 // Código puro (sem rede): recebe as compras do cupom e as cotações salvas pela função "precos" (action "compare").
 // O preço de hoje já vem comparável: do kg (a granel) ou de uma embalagem do tamanho comprado (basis diz como).
+import type { BasketLine } from "./market-compare";
 import { isFee, missingForCompare, type Basis } from "../../supabase/functions/_shared/prices/compare";
 
 export type ComparePurchase = {
@@ -28,6 +29,8 @@ export type Quote = {
   url: string | null;
   basis: Basis | null;
   note: string | null;
+  /** O que muda em relação ao comprado: vazio é idêntico; null é cotação antiga, sem classificação. */
+  differences?: string[] | null;
   checked_at: string;
 };
 
@@ -37,7 +40,7 @@ export type ItemComparison = {
   paidTotal: number;
   /** Mesmo produto hoje na loja da compra. */
   sameStore: Quote | null;
-  /** O mais barato hoje entre as lojas da casa. */
+  /** O mais barato hoje entre as lojas da casa; com produto idêntico em alguma, só entre os idênticos. */
   cheapest: Quote | null;
   /** Diferença do preço unitário de hoje (no mais barato) para o pago: +0,12 = 12% mais caro hoje. */
   change: number | null;
@@ -61,9 +64,16 @@ export type ReceiptComparison = {
   cheapestToday: number;
   /** Os mesmos itens hoje na loja da compra (só os achados lá). */
   sameStore: { found: number; paid: number; today: number } | null;
-  /** Total por loja, só quando a loja tem todos os itens achados. */
-  byStore: { store_id: string; found: number; today: number; paid: number }[];
+  /** Itens que dá para comparar, com o preço de hoje em cada loja: base do ranking de mercados. */
+  lines: BasketLine[];
 };
+
+/** Só parecido com o comprado? Cotação antiga, sem classificação, conta como parecida: na dúvida, não é idêntico. */
+export const isSimilar = (q: Quote) => quoteDifferences(q).length > 0;
+export function quoteDifferences(q: Quote): string[] {
+  if (q.differences) return q.differences;
+  return [q.note ?? "comparação antiga: toque em Atualizar"];
+}
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -80,7 +90,8 @@ export function compareReceipt(purchases: ComparePurchase[], quotes: Quote[], pu
   const items: ItemComparison[] = purchases.map((p) => {
     const qs = byPurchase.get(p.id) ?? [];
     const priced = qs.filter((q) => q.price != null && q.price > 0);
-    const cheapest = priced.sort((a, b) => a.price! - b.price! || a.store_id.localeCompare(b.store_id))[0] ?? null;
+    const identical = priced.filter((q) => !isSimilar(q));
+    const cheapest = (identical.length ? identical : [...priced]).sort((a, b) => a.price! - b.price! || a.store_id.localeCompare(b.store_id))[0] ?? null;
     const sameStore = purchaseStoreId ? (priced.find((q) => q.store_id === purchaseStoreId) ?? null) : null;
     const qty = qtyOf(p);
     const paid = Number(p.price_paid);
@@ -103,17 +114,17 @@ export function compareReceipt(purchases: ComparePurchase[], quotes: Quote[], pu
 
   const found = items.filter((i) => i.cheapest);
   const inSame = items.filter((i) => i.sameStore);
-  const stores = new Map<string, { found: number; today: number; paid: number }>();
-  for (const i of items) {
-    for (const q of byPurchase.get(i.purchase.id) ?? []) {
-      if (q.price == null || q.price <= 0) continue;
-      const s = stores.get(q.store_id) ?? { found: 0, today: 0, paid: 0 };
-      s.found += 1;
-      s.today += q.price * i.qty;
-      s.paid += i.paidTotal;
-      stores.set(q.store_id, s);
-    }
-  }
+  const lines = items
+    .filter((i) => !i.fee)
+    .map((i) => ({
+      id: i.purchase.id,
+      name: i.purchase.item_name,
+      offers: new Map(
+        (byPurchase.get(i.purchase.id) ?? [])
+          .filter((q) => q.price != null && q.price > 0)
+          .map((q) => [q.store_id, { cost: r2(q.price! * i.qty), differences: quoteDifferences(q), product: q.name ?? undefined, checkedAt: q.checked_at }]),
+      ),
+    }));
   return {
     items,
     found: found.length,
@@ -122,9 +133,7 @@ export function compareReceipt(purchases: ComparePurchase[], quotes: Quote[], pu
     sameStore: purchaseStoreId
       ? { found: inSame.length, paid: r2(inSame.reduce((s, i) => s + i.paidTotal, 0)), today: r2(inSame.reduce((s, i) => s + i.sameStore!.price! * i.qty, 0)) }
       : null,
-    byStore: [...stores.entries()]
-      .map(([store_id, s]) => ({ store_id, found: s.found, today: r2(s.today), paid: r2(s.paid) }))
-      .sort((a, b) => b.found - a.found || a.today - b.today),
+    lines,
   };
 }
 

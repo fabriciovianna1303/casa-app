@@ -12,6 +12,7 @@ import { alignReceipt, describeLine, householdBrands, purchaseFields, refreshAut
 import { useHousehold } from "@/components/household-provider";
 import { PageHeader } from "@/components/page-header";
 import type { GroceryItem, GroceryList } from "@/lib/types";
+import { BasketCompare } from "../../basket-compare";
 import { ListPicker, ReceiptItem } from "./receipt-items";
 
 type Receipt = { id: string; store_id: string | null; store_name: string | null; issued_at: string; total: number | null; quoted_at: string | null; url: string | null };
@@ -58,7 +59,7 @@ export function ReceiptDetail() {
       supabase.from("receipts").select("id, store_id, store_name, issued_at, total, quoted_at, url").eq("id", id).eq("household_id", household.id).maybeSingle(),
       supabase
         .from("purchases")
-        .select("id, item_id, item_name, receipt_name, brand, variety, pack_qty, pack_unit, price_paid, quantity, unit, quotes:purchase_quotes(purchase_id, store_id, name, brand, price, list_price, on_sale, url, basis, note, checked_at)")
+        .select("id, item_id, item_name, receipt_name, brand, variety, pack_qty, pack_unit, price_paid, quantity, unit, quotes:purchase_quotes(purchase_id, store_id, name, brand, price, list_price, on_sale, url, basis, note, checked_at, differences)")
         .eq("receipt_id", id)
         .eq("household_id", household.id)
         .order("created_at")
@@ -301,18 +302,7 @@ export function ReceiptDetail() {
               )}
             </div>
           )}
-          {cmp.byStore.length > 1 && (
-            <ul className="grid gap-2 lg:grid-cols-2" aria-label="Por loja">
-              {cmp.byStore.map((s) => (
-                <li key={s.store_id} className="chip justify-between gap-2 text-sm">
-                  <span className="truncate">{storeName(s.store_id)}</span>
-                  <span className="shrink-0 text-muted">
-                    {s.found} {s.found === 1 ? "item" : "itens"} · {formatBRL(s.today)}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
+          <BasketCompare lines={cmp.lines} storeName={storeName} />
         </section>
 
         <section className="card p-5 md:p-6" aria-labelledby="itens-compra">

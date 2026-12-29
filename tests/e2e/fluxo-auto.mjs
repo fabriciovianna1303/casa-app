@@ -1,5 +1,5 @@
 /**
- * Preço automático: ao abrir a lista, o app vincula sozinho o menor preço por kg/L em cada loja e mostra marca e tamanho.
+ * Preço automático: ao abrir a lista, o app vincula sozinho o mesmo produto (ou o mais parecido) em cada loja e mostra marca e tamanho.
  * Pré-requisitos: Supabase local, `supabase functions serve --env-file` com lojas falsas (porta 4020), `npm start`.
  * Rode: node tests/e2e/fluxo-auto.mjs /tmp/telas
  */
@@ -47,14 +47,16 @@ log("lista aberta: item vinculado sozinho nas lojas da casa");
 
 await p.getByRole("button", { name: "Editar Leite" }).click();
 // O item vinculado passa a ser monitorado sozinho, e o automático já vem ligado
-const autoBox = p.getByRole("checkbox", { name: /Vincular sozinho pelo menor preço/ });
+const autoBox = p.getByRole("checkbox", { name: /Procurar nas lojas sozinho/ });
 await autoBox.waitFor({ timeout: 20000 });
 if (!(await autoBox.isChecked())) throw new Error("automático deveria vir ligado");
 if (!(await p.getByRole("checkbox", { name: /Monitorar preço/ }).isChecked())) throw new Error("item vinculado deveria ficar monitorado");
 const labels = p.getByTestId("product-label");
 await p.getByTestId("store-confianca").getByText("Jussara · 1 L").waitFor({ timeout: 20000 });
 await p.getByTestId("store-tauste").getByText("Italac · 1 L").waitFor();
-if ((await p.getByText("menor preço por kg/L").count()) !== 2) throw new Error("selo do automático");
+if ((await p.getByText("escolhido pelo app").count()) !== 2) throw new Error("selo do automático");
+// Marcas diferentes: uma das lojas fica marcada como similar
+if ((await p.getByText("≈ similar", { exact: true }).count()) !== 1) throw new Error("selo de similar");
 await p.getByTestId("store-confianca").scrollIntoViewIfNeeded();
 await p.screenshot({ path: `${OUT}/auto-01-item.png` });
 log("no item: Jussara 1 L no Confiança e Italac 1 L no Tauste, com marca e tamanho");

@@ -1,7 +1,7 @@
 // Lojas VTEX (Atacadão e outras). A unidade é o CEP da casa: a VTEX devolve a "região" do CEP e os preços dela.
 // Busca: intelligent-search com regionId. Preço de um produto já vinculado: simulação do carrinho para o CEP.
 // Carrinho: link /checkout/cart/add?sku=..&qty=..&seller=..&sc=.. (abre no navegador da pessoa, com o login dela).
-import { parsePack } from "./units.ts";
+import { cleanEan, parsePack } from "./units.ts";
 import { AdapterError, USER_AGENT, type Candidate, type FetchLike, type PriceResult, type ProductRef, type StoreAdapter } from "./types.ts";
 import { splitRef, type VtexStore } from "./cart-link.ts";
 export { splitRef, VTEX_STORES, vtexCartUrl, vtexStoreOf, type VtexStore } from "./cart-link.ts";
@@ -19,7 +19,7 @@ const money = (v: unknown) => {
 
 type Offer = { Price?: number; ListPrice?: number; PriceWithoutDiscount?: number; AvailableQuantity?: number };
 type Seller = { sellerId: string; commertialOffer?: Offer };
-type Item = { itemId: string; images?: { imageUrl?: string }[]; sellers?: Seller[] };
+type Item = { itemId: string; ean?: string | null; images?: { imageUrl?: string }[]; sellers?: Seller[] };
 type Product = { productId: string; productName: string; brand?: string | null; linkText?: string; items?: Item[] };
 
 export function parseVtexSearch(data: { products?: Product[] }, store: VtexStore): Candidate[] {
@@ -43,6 +43,7 @@ export function parseVtexSearch(data: { products?: Product[] }, store: VtexStore
       onSale: !!price && !!list && list > price,
       available: !!price && (offer.AvailableQuantity ?? 0) > 0,
       pack: parsePack(p.productName),
+      ean: cleanEan(it.ean),
     });
   }
   return out;
