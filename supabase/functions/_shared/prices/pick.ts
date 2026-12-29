@@ -12,17 +12,21 @@ export const words = (s: string) =>
     .split(" ")
     .filter((w) => w && !STOP.has(w) && !/^\d/.test(w));
 
+/** Nome curto da lista → como as lojas chamam o produto (nelas, "multiuso" sozinho é também esponja, escova e acendedor). */
+export const fullName = (s: string) => s.replace(/^\s*multi[\s-]?uso\b/i, "Limpador multiuso");
+
 const LEAD = new Set(["kit", "pack", "oferta", "promocao", "leve", "novo", "nova", "refil"]);
 
 /** O produto é do item procurado? Todas as palavras da busca aparecem no nome (aceita plural e abreviação de 3+ letras),
  *  e o nome começa pela primeira palavra da busca ("Leite Integral" sim, "Doce de Leite" e "Biscoito de Arroz" não). */
 export function matchesQuery(name: string, query: string): boolean {
-  const q = words(query);
+  const q = words(fullName(query));
   const n = words(name);
   if (!q.length || !n.length) return false;
   // Vale o plural, a palavra do nome que completa a da busca ("leit" → "leite") e a abreviação comprida ("refrig" → "refrigerante").
+  // Falta de poucas letras não é abreviação: "pimenta" não é "pimentão".
   // Pedaço curto não vale: "sal" não é "salsicha", "mel" não é "melancia" e "multi-inseticida" não é "multiuso".
-  const hit = (w: string, t: string) => t === w || (w.length >= 4 && t.startsWith(w)) || (t.length >= 6 && w.startsWith(t)) || t === w + "s" || w === t + "s";
+  const hit = (w: string, t: string) => t === w || (w.length >= 4 && t.startsWith(w)) || (t.length >= 6 && w.length - t.length >= 3 && w.startsWith(t)) || t === w + "s" || w === t + "s";
   const head = n.find((t) => !LEAD.has(t)) ?? n[0];
   if (!hit(q[0], head)) return false;
   return q.every((w) => n.some((t) => hit(w, t)));
@@ -30,7 +34,7 @@ export function matchesQuery(name: string, query: string): boolean {
 
 /** Junta nome e um complemento (tipo ou marca) sem repetir palavra que já está no nome: "Arroz" + "parboilizado". */
 export function searchTerms(base: string, extra: string | null | undefined): string {
-  const b = base.trim();
+  const b = fullName(base).trim();
   const e = extra?.trim();
   if (!e) return b.slice(0, 80);
   const have = new Set(words(b));

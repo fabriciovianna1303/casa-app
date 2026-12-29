@@ -59,11 +59,39 @@ describe("outro produto com nome parecido fica de fora", () => {
     ["Condicionador Infantil Granado 250ml", "Condicionador"],
     ["Salgadinho de Queijo", "Sal"],
     ["Melancia Baby", "Mel"],
+    ["Batata Yacon Orgânica 500g", "Batata"],
+    ["Batata Baroa 500g", "Batata"],
+    ["Cenoura Em Cubos 180g", "Cenoura"],
+    ["Mandioquinha Cubos Swift 300g", "Mandioquinha"],
+    ["Mamão Formosa em Cubos Pote 750g", "Mamão"],
+    ["Mandioca Descascada 600g", "Mandioca"],
+    ["Couve Manteiga Fatiada 200g", "Couve"],
+    ["Couve Flor Unidade", "Couve"],
+    ["Bananada Cremosa 400g", "Banana"],
+    ["Cenoura Baby Snack 100gr", "Cenoura"],
+    ["Banana da Terra 1kg", "Banana"],
+    ["Limão Siciliano 600g", "Limão"],
+    ["Tomate Cereja 300g", "Tomate"],
+    ["Pimenta Calabresa Pacote 20g", "Pimentão"],
+    ["Pimentão Verde Quilo", "Pimenta"],
+    ["Arroz Momiji Camil 5kg", "Arroz"],
+    ["Arroz Parboilizado Camil 5kg", "Arroz"],
+    ["Esponja Multiuso 4 Unidades", "Multiuso"],
+    ["Acendedor Bic Multiuso", "Multiuso"],
   ])("%s não é %s", (name, product) => expect(fits(name, product)).toBe(false));
   it("a não ser que o item peça", () => {
     expect(fits("Batata Doce Rosada 1kg", "Batata doce")).toBe(true);
     expect(fits("Condicionador Infantil Granado 250ml", "Condicionador infantil")).toBe(true);
     expect(isOtherProduct("Batata Asterix 1kg", "Batata")).toBe(false);
+    expect(fits("Batata Doce Rosada 1kg", "Batata", "doce")).toBe(true);
+    expect(fits("Mamão Formosa em Cubos 400g", "Mamão em cubos")).toBe(true);
+    expect(fits("Tomate Sweet Grape 180g", "Tomate grape")).toBe(true);
+    expect(fits("Refrig. Cola 2L", "Refrigerante")).toBe(true);
+  });
+  it.each(["Batata Inglesa 1kg", "Batata Lavada Quilo", "Batata Asterix 800g"])("variedade do mesmo produto continua valendo: %s", (name) => expect(fits(name, "Batata")).toBe(true));
+  it("multiuso, nas lojas, é o limpador", () => {
+    expect(fits("Limpador Veja Multiuso Gold Original Frasco 500ml", "Multiuso")).toBe(true);
+    expect(compare("Multiuso", d("Limpador Multiuso Veja Gold Original 500ml", "Veja"), d("Limpador Veja Multiuso Gold Original Frasco 500ml", "Veja")).level).toBe("identical");
   });
 });
 
@@ -78,6 +106,11 @@ describe("idêntico", () => {
     ["Creme de leite", d("Creme de Leite Piracanjuba Zero Lactose 200g", "Piracanjuba"), d("Creme de Leite Piracanjuba sem Lactose Tetra Pack 200g", "Piracanjuba")],
     ["Leite", d("Leite Integral Jussara 1 Litro", "Jussara"), d("Leite Integral Jussara 1L", "Jussara")],
     ["Maionese", d("Maionese Hellmann's Tradicional 335g", "Hellmann's"), d("Maionese Hellmanns Tradicional 335g", "Hellmanns")],
+    ["Fraldinha", d("Fraldinha Bovina Frigol 1300g", "Frigol"), d("Fraldinha Frigol a Vácuo 1300g", "Frigol")],
+    ["Café", d("Café Pilão Torrado e Moído 500g", "Pilão"), d("Café Pilão a Vácuo 500g", "Pilão")],
+    ["Tomate grape", d("Tomate Sweet Grape 180g"), d("Tomate Doce Grape Bandeja 180g")],
+    ["Limão", d("Limão Taiti 600g"), d("Limão Tahiti Inteiro 600g")],
+    ["Mandioca", d("Mandioca 500g"), d("Mandioca Aipim 500g")],
     ["Café", d("Café Gourmet 3 Corações 250g", "3 Corações"), d("Café 3 Corações Gourmet 250g", "Rituais")],
   ])("%s: mesma marca, tipo e tamanho", (product, a, b) => expect(compare(product, a, b).level).toBe("identical"));
   it("hortifrúti: o quilo da loja e o pacote pesado são o mesmo produto", () => {
@@ -100,6 +133,10 @@ describe("similar, com o motivo", () => {
     ["Pão de forma", d("Pão de Forma Pullman 480g", "Pullman"), d("Pão de Forma Pullman Integral 480g", "Pullman"), "tem a mais “integral”"],
     ["Leite", d("Leite Italac Zero Lactose 1L", "Italac"), d("Leite Italac 1L", "Italac"), "não informa “zero lactose”"],
     ["Refrigerante", d("Refrigerante Fanta Laranja 2L", "Fanta"), d("Refrigerante Fanta Laranja Zero Açúcar 2L", "Fanta"), "tem a mais “zero açúcar”"],
+    ["Batata", d("Batata Asterix 1kg"), d("Batata Inglesa 1kg"), "“inglesa” em vez de “asterix”"],
+    ["Manga", d("Manga Tommy 500g"), d("Manga Palmer 500g"), "“palmer” em vez de “tommy”"],
+    ["Maçã", d("Maçã Bandeja 750g"), d("Maçã Pink Lady 500g", "Pink Lady"), "tem a mais “Pink Lady”"],
+    ["Feijão", d("Feijão Camil 1kg", "Camil"), d("Feijão Preto Camil 1kg", "Camil"), "tem a mais “preto”"],
     ["Manteiga", d("Manteiga Aviação com Sal 200g", "Aviação"), d("Manteiga Aviação sem Sal 200g", "Aviação"), "“sem sal” em vez de “com sal”"],
   ])("característica: %s", (product, a, b, reason) => {
     const m = compare(product, a, b);
@@ -121,6 +158,9 @@ describe("incompatível fica fora da conta", () => {
     ["Sabonete líquido", d("Sabonete Líquido Dove 250ml", "Dove"), d("Sabonete Líquido Dove", "Dove")],
     ["Sabonete", d("Sabonete Dove 90g", "Dove"), d("Sabonete Dove 4 un", "Dove")],
     ["Alho", d("Alho Fresco 200g"), d("Alho a granel 10kg")],
+    ["Batata", d("Batata Doce 1kg"), d("Batata Asterix 1kg")],
+    ["Cenoura", d("Cenoura 800g"), d("Cenoura em Rodelas 800g")],
+    ["Feijão", d("Feijão Preto Camil 1kg", "Camil"), d("Feijão Carioca Camil 1kg", "Camil")],
     ["Shampoo", d("Shampoo Elseve Collagen Lifter 400ml", "Elseve"), d("Shampoo Haskell Ametista Brilho 300ml", "Haskell")],
   ])("%s: tamanho ou produto distante demais", (product, a, b) => expect(compare(product, a, b).level).toBe("incompatible"));
 });
