@@ -100,6 +100,42 @@ describe("rota de leitura de receitas", () => {
     expect((await read("https://blog.com/torta")).source.videoUrl).toBeNull();
   });
 
+  describe("fotos e prints", () => {
+    const JPG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
+    const send = async (files: Uint8Array<ArrayBuffer>[], extra: Record<string, string> = {}) => {
+      const form = new FormData();
+      form.set("householdId", "casa");
+      for (const [k, v] of Object.entries(extra)) form.set(k, v);
+      files.forEach((f, i) => form.append("photos", new File([f], `${i}.jpg`, { type: "image/jpeg" })));
+      const res = await POST(new Request("http://x/api", { method: "POST", body: form }));
+      return { http: res.status, ...(await res.json()) };
+    };
+
+    it("manda todas as imagens para a IA, na ordem", async () => {
+      expect(await send([JPG, new Uint8Array([...JPG, 9])])).toMatchObject({ http: 200, status: "ok", source: null, photoPath: null });
+      const parts = JSON.parse(gemini[0]).contents[0].parts;
+      expect(parts.slice(0, 2).map((p: { inlineData: { mimeType: string; data: string } }) => p.inlineData)).toEqual([
+        { mimeType: "image/jpeg", data: Buffer.from(JPG).toString("base64") },
+        { mimeType: "image/jpeg", data: Buffer.from([...JPG, 9]).toString("base64") },
+      ]);
+      expect(parts[2].text).toContain("imagens acima");
+    });
+
+    it("link bloqueado com print: lê o print e guarda o link", async () => {
+      const r = await send([JPG], { url: "https://bloqueado.com/bolo" });
+      expect(r).toMatchObject({ status: "ok", source: { url: "https://bloqueado.com/bolo" } });
+      expect(gemini).toHaveLength(1);
+    });
+
+    it("recusa arquivo que não é imagem, imagem pesada e imagens demais, sem gastar leitura", async () => {
+      const text = new TextEncoder().encode("<script>oi</script>");
+      const big = new Uint8Array(700 * 1024);
+      big.set(JPG);
+      for (const files of [[text], [big], Array(7).fill(JPG)]) expect((await send(files)).http).toBe(400);
+      expect(gemini).toHaveLength(0);
+    });
+  });
+
   it("site que bloqueia pede para colar", async () => {
     const r = await read("https://fechado.com/bolo");
     expect(r).toMatchObject({ status: "needs_text", message: expect.stringContaining("não deixa o app ler") });

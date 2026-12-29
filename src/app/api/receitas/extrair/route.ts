@@ -2,8 +2,9 @@ import { NextResponse } from "next/server";
 import { safeFetch } from "@/lib/safe-fetch";
 import { createClient } from "@/lib/supabase/server";
 import { detectPlatform, extractUrl, fetchSource, youtubeId, type SourceInfo } from "@/lib/recipes/sources";
-import { deleteGeminiFile, ExtractionBusy, ExtractionUnavailable, extractRecipe, uploadVideoToGemini, type RecipeDraft, type VideoInput } from "@/lib/recipes/extract";
+import { deleteGeminiFile, ExtractionBusy, ExtractionUnavailable, extractRecipe, uploadVideoToGemini, type PhotoInput, type RecipeDraft, type VideoInput } from "@/lib/recipes/extract";
 import { findVideo, readSite, resolveShort } from "@/lib/recipes/read-site";
+import { imageType, MAX_PHOTO_BYTES, MAX_PHOTOS } from "@/lib/recipes/photos";
 import { captionLinks, looksComplete, sameRecipe, siteDraft, type SiteRecipe } from "@/lib/recipes/site";
 
 // Com vídeo, o Gemini precisa assistir antes de responder
@@ -25,9 +26,33 @@ export type ExtractResponse =
 /** Tempo da IA quando o site já entregou a receita pronta */
 const SITE_AI_MS = 20_000;
 
+type Body = { householdId?: string; url?: string; text?: string; videoPath?: string; photos?: File[] };
+
+/** Com fotos o pedido vem como formulário; sem fotos, como JSON. */
+async function readBody(request: Request): Promise<Body | null> {
+  if (!request.headers.get("content-type")?.startsWith("multipart/form-data")) return request.json().catch(() => null);
+  const form = await request.formData().catch(() => null);
+  if (!form) return null;
+  const str = (k: string) => (typeof form.get(k) === "string" ? (form.get(k) as string) : undefined);
+  return { householdId: str("householdId"), url: str("url"), text: str("text"), photos: form.getAll("photos").filter((f): f is File => typeof f !== "string") };
+}
+
+/** Confere cada imagem pelo conteúdo; null se alguma não servir. */
+async function readPhotos(files: File[]): Promise<PhotoInput[] | null> {
+  if (files.length > MAX_PHOTOS || files.some((f) => f.size > MAX_PHOTO_BYTES)) return null;
+  const out: PhotoInput[] = [];
+  for (const f of files) {
+    const buf = Buffer.from(await f.arrayBuffer());
+    const mimeType = imageType(buf);
+    if (!mimeType) return null;
+    out.push({ mimeType, data: buf.toString("base64") });
+  }
+  return out;
+}
+
 export async function POST(request: Request) {
   const started = Date.now();
-  const body = (await request.json().catch(() => null)) as { householdId?: string; url?: string; text?: string; videoPath?: string } | null;
+  const body = await readBody(request);
   if (!body?.householdId) return NextResponse.json({ message: "Pedido inválido." }, { status: 400 });
 
   const supabase = await createClient();
@@ -45,6 +70,9 @@ export async function POST(request: Request) {
   if ((count ?? 0) >= DAILY_LIMIT) {
     return NextResponse.json({ message: `Limite de ${DAILY_LIMIT} receitas automáticas por dia atingido. Você ainda pode digitar a receita.` }, { status: 429 });
   }
+
+  const photos = await readPhotos(body.photos ?? []);
+  if (!photos) return NextResponse.json({ message: `Envie até ${MAX_PHOTOS} imagens em JPG, PNG ou WebP.` }, { status: 400 });
 
   let url = body.url ? extractUrl(body.url) : null;
   if (body.url && !url) return NextResponse.json({ message: "Link inválido." }, { status: 400 });
@@ -108,14 +136,14 @@ export async function POST(request: Request) {
       if (err instanceof ExtractionUnavailable) return NextResponse.json({ message: "A leitura automática ainda não está ligada." }, { status: 503 });
       return NextResponse.json({ message: "Não deu para ler o vídeo. Tente um vídeo menor (até 50 MB) ou cole a legenda." }, { status: 502 });
     }
-  } else if (url && !linkedText && detectPlatform(url) === "youtube") {
+  } else if (url && !linkedText && !photos.length && detectPlatform(url) === "youtube") {
     const id = youtubeId(url);
     if (id) video = { fileUri: `https://www.youtube.com/watch?v=${id}` };
   }
   // Capa guardada mesmo sem legenda: o vídeo entra no acervo com miniatura
   const coverUrl = imageUrl ?? (source?.platform === "outro" ? source.thumbnailUrl : null);
   const cover = () => (coverUrl ? copyCover(supabase, house.id, coverUrl) : Promise.resolve(null));
-  if (text.length < 20 && !video) {
+  if (text.length < 20 && !video && !photos.length) {
     const r: ExtractResponse = {
       status: "needs_text",
       source,
@@ -131,20 +159,20 @@ export async function POST(request: Request) {
   }
 
   // Com a receita já lida do site, a IA só organiza: se demorar, seguimos com os dados do site
-  const simple = !!siteRecipe?.ingredients.length && !pastedText;
+  const simple = !!siteRecipe?.ingredients.length && !pastedText && !photos.length;
   const budgetMs = simple ? SITE_AI_MS : Math.max(5_000, started + 105_000 - Date.now());
   let draft: RecipeDraft | null = null;
   try {
-    draft = await extractRecipe({ text, title: source?.title, imageUrl, video, budgetMs, simple }).catch((err) => {
+    draft = await extractRecipe({ text, title: source?.title, imageUrl, video, photos, budgetMs, simple }).catch((err) => {
       if (err instanceof ExtractionUnavailable || err instanceof ExtractionBusy) throw err;
       // Vídeo do YouTube privado/longo demais ou capa expirada: tenta de novo só com o texto, se houver
-      if ((video || imageUrl) && text.length >= 20) return extractRecipe({ text, title: source?.title, budgetMs: Math.max(5_000, started + 105_000 - Date.now()) });
+      if ((video || imageUrl) && !photos.length && text.length >= 20) return extractRecipe({ text, title: source?.title, budgetMs: Math.max(5_000, started + 105_000 - Date.now()) });
       throw err;
     });
   } catch (err) {
     await dropVideo();
     // Sem a IA, os dados do próprio site já bastam para montar a receita e revisar
-    if (siteRecipe?.ingredients.length && !pastedText) {
+    if (siteRecipe?.ingredients.length && !pastedText && !photos.length) {
       if (!(err instanceof ExtractionUnavailable)) console.error("receita montada sem IA", err);
       const r: ExtractResponse = { status: "ok", draft: siteDraft(siteRecipe), source, photoPath: await cover() };
       return NextResponse.json(r);
@@ -164,7 +192,7 @@ export async function POST(request: Request) {
   await dropVideo();
   await supabase.from("recipe_extractions").insert({ household_id: house.id, source_url: url, ok: !!draft?.is_recipe });
   if (!draft || !draft.is_recipe) {
-    const r: ExtractResponse = { status: "not_recipe", source, photoPath: await cover(), message: "O texto não parece ter uma receita. Cole a receita ou preencha à mão." };
+    const r: ExtractResponse = { status: "not_recipe", source, photoPath: await cover(), message: photos.length ? "Não achamos uma receita nas imagens. Tire a foto mais de perto, reta e com luz, ou cole o texto." : "O texto não parece ter uma receita. Cole a receita ou preencha à mão." };
     return NextResponse.json(r);
   }
 
