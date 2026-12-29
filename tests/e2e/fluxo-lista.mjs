@@ -67,6 +67,15 @@ try {
     must((await line("Feijão").getAttribute("data-status")) === "similar", "o feijão é similar");
     must((await page.getByTestId("product-line").locator("img").count()) === 0 && (await page.getByTestId("product-line").getByText("ADD").count()) === 0, "foto ou ADD na lista");
     must(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "passou da largura");
+    if (!phone) {
+      await page.getByText("Marque o círculo de um produto").filter({ visible: true }).waitFor();
+      // Janela estreita com o carrinho ao lado: o nome não pode quebrar no meio da palavra
+      await page.setViewportSize({ width: 1024, height: 768 });
+      const width = await page.getByRole("button", { name: "Detalhes de Café gourmet" }).evaluate((e) => e.getBoundingClientRect().width);
+      must(width > 150, `nome espremido na janela estreita: ${width}`);
+      await shot(`${mode}-estreita`);
+      await page.setViewportSize({ width: 1280, height: 860 });
+    }
     log(`${mode}: linha só com nome, preço e situação`);
 
     // Círculo: põe, tira e devolve a quantidade de antes

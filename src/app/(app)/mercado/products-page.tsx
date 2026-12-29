@@ -238,6 +238,7 @@ export function ProductsPage({ market, lists, form, setForm, onOpenLists }: { ma
   const panelBody = (
     <CartPanel
       items={inCart}
+      hint={view === "lista" ? "Marque o círculo de um produto para ele entrar aqui." : "Toque em ADD em um produto para ele entrar aqui."}
       lists={lists.lists}
       created={created}
       total={storeId && inCart.length ? { label: `Total no ${storeName(storeId)}${unpriced ? `, ${unpriced} sem preço` : ""}`, value: total } : null}
@@ -325,7 +326,7 @@ export function ProductsPage({ market, lists, form, setForm, onOpenLists }: { ma
             <section key={g.section?.id ?? "sem"} className="space-y-2.5" aria-label={g.section?.name ?? "Sem departamento"}>
               <h2 className="card-title">{g.section?.name ?? "Sem departamento"}</h2>
               {view === "lista" ? (
-                <ul className="divide-y divide-border overflow-hidden rounded-[22px] bg-surface">
+                <ul className="@container divide-y divide-border overflow-hidden rounded-[22px] bg-surface">
                   {g.items.map((item) => (
                     <ProductLine key={item.id} item={item} checked={cart.has(item.id)} priced={!!storeId} offer={offers.get(item.id)} onToggle={() => toggle(item)} onOpen={() => open(item)} onSeen={(o) => setDetail({ item, product: o.product })} />
                   ))}
@@ -443,9 +444,9 @@ function ProductCard({ item, qty, priced, offer, info, onStep, onOpen, onAccept,
 /** Linha da visualização em lista: só o círculo, o nome, o preço e a situação. O resto fica nos toques. */
 function ProductLine({ item, checked, priced, offer, onToggle, onOpen, onSeen }: { item: GroceryItem; checked: boolean; priced: boolean; offer: StoreOffer | undefined; onToggle: () => void; onOpen: () => void; onSeen: (o: StoreOffer) => void }) {
   const status = statusOf(offer);
-  const side = "flex min-h-13 shrink-0 flex-col items-end justify-center md:flex-row-reverse md:items-center md:gap-4";
+  const side = "flex min-h-13 shrink-0 flex-col items-end justify-center @lg:flex-row-reverse @lg:items-center @lg:gap-4";
   const situation = (
-    <span className="flex items-center gap-1.5 text-[13px] font-medium md:w-28">
+    <span className="flex items-center gap-1.5 text-[13px] font-medium @lg:w-28">
       <span className={`size-2 shrink-0 rounded-full ${STATUS_DOT[status]}`} aria-hidden /> {STATUS_TEXT[status]}
     </span>
   );
@@ -460,11 +461,11 @@ function ProductLine({ item, checked, priced, offer, onToggle, onOpen, onSeen }:
       <button type="button" onClick={onOpen} className="min-h-13 min-w-0 flex-1 py-1.5 pr-2 text-left leading-tight font-medium break-words" aria-label={`Detalhes de ${item.name}`}>{item.name}</button>
       {priced && offer && (
         <button type="button" onClick={() => onSeen(offer)} className={side} aria-label={`Ver ${item.name} como o mercado anuncia, ${formatBRL(Number(offer.product.last_price))}, ${STATUS_TEXT[status]}`}>
-          <span className="font-medium tabular-nums md:w-24 md:text-right">{formatBRL(Number(offer.product.last_price))}</span>
+          <span className="font-medium tabular-nums @lg:w-24 @lg:text-right">{formatBRL(Number(offer.product.last_price))}</span>
           {situation}
         </button>
       )}
-      {priced && !offer && <span className={side}><span className="hidden w-24 md:block" />{situation}</span>}
+      {priced && !offer && <span className={side}><span className="hidden w-24 @lg:block" />{situation}</span>}
     </li>
   );
 }
@@ -479,7 +480,7 @@ function defaultName(used: string[]) {
 }
 
 /** O que está no carrinho e em que lista ele será guardado. */
-function CartPanel({ items, lists, total, created, removed, onStep, onRemove, onUndo, onSave, onOpenLists }: { items: GroceryItem[]; lists: Lists["lists"]; total: { label: string; value: number } | null; created: string; removed: string; onStep: (item: GroceryItem, dir: 1 | -1) => void; onRemove: (item: GroceryItem) => void; onUndo: () => void; onSave: (target: string, name: string, day: string) => Promise<string | null>; onOpenLists: () => void }) {
+function CartPanel({ items, hint, lists, total, created, removed, onStep, onRemove, onUndo, onSave, onOpenLists }: { items: GroceryItem[]; hint: string; lists: Lists["lists"]; total: { label: string; value: number } | null; created: string; removed: string; onStep: (item: GroceryItem, dir: 1 | -1) => void; onRemove: (item: GroceryItem) => void; onUndo: () => void; onSave: (target: string, name: string, day: string) => Promise<string | null>; onOpenLists: () => void }) {
   // O carrinho aparece na lateral e no painel do celular: cada um com os seus campos
   const uid = useId();
   const [target, setTarget] = useState("");
@@ -499,7 +500,7 @@ function CartPanel({ items, lists, total, created, removed, onStep, onRemove, on
           <button type="button" onClick={onOpenLists} className="min-h-11 font-medium underline" data-testid="open-lists">Abrir em Listas</button>
         </div>
       )}
-      {!items.length && !created && <p className="text-sm text-muted">Toque em ADD em um produto para ele entrar aqui.</p>}
+      {!items.length && !created && <p className="text-sm text-muted">{hint}</p>}
       {items.length > 0 && (
         <>
           <ul aria-label="Produtos no carrinho">
