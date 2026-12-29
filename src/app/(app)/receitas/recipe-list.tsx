@@ -3,7 +3,7 @@
 import { readScreen, writeScreen } from "@/lib/screen-cache";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ChefHat, Clock, Heart, Play, Plus, Search, Users } from "lucide-react";
+import { CalendarDays, ChefHat, Clock, Heart, Play, Plus, Search, Users } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { ptError } from "@/lib/errors";
 import { searchRecipes, topTags } from "@/lib/recipes/search";
@@ -90,6 +90,7 @@ function RecipeListInner() {
   return (
     <>
       <PageHeader title="Receitas">
+        <Link href="/receitas/semana" className="btn-secondary min-h-11"><CalendarDays className="size-4" aria-hidden /> Semana</Link>
         <Link href="/receitas/nova" className="btn-primary size-11 px-0" aria-label="Nova receita">
           <Plus className="size-5" />
         </Link>

@@ -83,6 +83,16 @@ Tudo sai do texto já salvo, sem coluna nova no banco:
 
 Teste no navegador, sem Docker: `tests/e2e/fluxo-cozinha.mjs` (instruções no começo do arquivo).
 
+### Semana, assistente e nutrição
+
+Precisa da migração `20261229000025_receitas_semana.sql`, aplicada antes de publicar o código.
+
+- **Semana** (`/receitas/semana`): refeições por dia em `meal_plans`. `week.ts` soma os ingredientes numa lista única; xícaras e colheres viram g ou ml quando o peso é conhecido. A função `send_meal_plan_to_list` manda para o Mercado e marca as refeições de uma vez, para não somar em dobro.
+- **Assistente** (`/api/receitas/assistente`): responde dúvidas da receita aberta com o Gemini, usando a mesma `GEMINI_API_KEY`. Limite de 40 perguntas por casa a cada 24 h, separado das leituras. A conversa não fica guardada.
+- **Nutrição** (`nutrition.ts` e `foods.ts`): soma a [TACO, 4ª edição (NEPA/UNICAMP)](https://www.nescon.medicina.ufmg.br/biblioteca/imagem/1549.pdf), sem IA. Mostra o que ficou de fora e só estima com 70% ou mais dos ingredientes conhecidos.
+
+Teste no navegador, sem Docker: `tests/e2e/fluxo-semana.mjs`.
+
 ## Preços (Fase 5)
 
 - Adaptadores em `supabase/functions/_shared/prices/` (Tauste: HTML da busca e da página do produto; Confiança: `/ccstore/v1/prices/{id}` com os cabeçalhos da unidade).

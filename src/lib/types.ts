@@ -250,6 +250,19 @@ export type RecipeIngredient = {
   note: string | null;
 };
 
+export type Meal = "cafe" | "almoco" | "lanche" | "jantar";
+export type MealPlan = {
+  id: string;
+  household_id: string;
+  /** AAAA-MM-DD */
+  day: string;
+  meal: Meal;
+  recipe_id: string;
+  servings: number | null;
+  /** Quando os ingredientes foram para uma lista do mercado */
+  listed_at: string | null;
+};
+
 export type AlertKind = "price_down" | "price_up" | "basket_down" | "basket_up" | "pet_due" | "pet_overdue" | "home_price_down";
 export type Alert = {
   id: string;

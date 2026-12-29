@@ -44,9 +44,9 @@ export class ExtractionBusy extends Error {}
 
 /** Modelos do Gemini na ordem de tentativa; o primeiro pode ser trocado com GEMINI_MODEL.
  *  Quando um está sobrecarregado (503) ou sem cota (429), tenta o próximo. */
-const MODELS = [...new Set([process.env.GEMINI_MODEL || "gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"])];
+export const MODELS = [...new Set([process.env.GEMINI_MODEL || "gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"])];
 const BUSY = new Set([429, 500, 503, 504]);
-const BASE = (process.env.GEMINI_BASE_URL || "https://generativelanguage.googleapis.com").replace(/\/$/, "");
+export const BASE = (process.env.GEMINI_BASE_URL || "https://generativelanguage.googleapis.com").replace(/\/$/, "");
 const SCHEMA = z.toJSONSchema(RecipeDraftSchema, { target: "draft-2020-12" });
 const MAX_IMAGE = 4 * 1024 * 1024;
 
@@ -70,13 +70,13 @@ type GeminiResponse = {
 export type VideoInput = { fileUri: string; mimeType?: string };
 
 /** Sem resposta neste tempo, o próximo modelo começa também, sem desistir do anterior. */
-const HEDGE_MS = 6_000;
+export const HEDGE_MS = 6_000;
 
 /**
  * Pergunta aos modelos em ordem e devolve a primeira resposta boa. O próximo entra quando o anterior falha ou demora
  * mais que `hedgeMs`; quando um responde, os outros são cancelados.
  */
-function firstAnswer(
+export function firstAnswer(
   models: string[],
   o: { deadline: number; timeoutMs: number; hedgeMs: number | null; trace?: string[]; call: (model: string, signal: AbortSignal, lowThinking: boolean) => Promise<Response> },
 ): Promise<GeminiResponse> {
