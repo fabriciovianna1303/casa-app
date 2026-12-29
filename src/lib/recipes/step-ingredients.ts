@@ -62,8 +62,11 @@ function mentioned(step: string, items: string[][][], known: string[][]): Set<nu
   return out;
 }
 
-/** Quais ingredientes cada passo cita. Só usa o texto da receita; na dúvida entre dois (duas farinhas), mostra os dois. */
-export function stepIngredients(steps: string[], ingredients: string[]): StepIngredient[][] {
+/**
+ * Quais ingredientes cada passo usa: os citados no texto e os ligados ao passo na receita (`usedIn`, a partir de 1).
+ * Na dúvida entre dois (duas farinhas), mostra os dois. Ingrediente em duas linhas só deixa de ser dúvida quando todas têm passo.
+ */
+export function stepIngredients(steps: string[], ingredients: string[], usedIn: number[][] = []): StepIngredient[][] {
   const items = ingredients.map(phrases);
   const known = [...COMPOUNDS, ...items.flat().filter((p) => p.length > 1)].sort((a, b) => b.length - a.length);
   const found = steps.map((s) => mentioned(s, items, known));
@@ -76,7 +79,14 @@ export function stepIngredients(steps: string[], ingredients: string[]): StepIng
     // "os demais ingredientes": os que nenhum passo cita pelo nome, e os repetidos, porque uma das linhas pode ser daqui
     else if (/\b(demais|outros|restante dos|resto dos) ingredientes\b/.test(text)) ingredients.forEach((_, i) => (!named.has(i) || repeated[i]) && found[n].add(i));
   });
+  const linked = (i: number, n: number) => usedIn[i]?.includes(n + 1) ?? false;
+  const settled = names.map((n, i) => repeated[i] && names.every((x, k) => x !== n || !!usedIn[k]?.length));
+  found.forEach((set, n) => {
+    ingredients.forEach((_, i) => linked(i, n) && set.add(i));
+    // Uma das linhas é a deste passo: as outras saem
+    for (const i of [...set]) if (settled[i] && !linked(i, n) && names.some((x, k) => x === names[i] && linked(k, n))) set.delete(i);
+  });
   return found.map((set, n) =>
-    [...set].sort((a, b) => a - b).map((index) => ({ index, repeated: repeated[index], also: found.flatMap((s, k) => (k !== n && s.has(index) ? [k] : [])) })),
+    [...set].sort((a, b) => a - b).map((index) => ({ index, repeated: repeated[index] && !(settled[index] && linked(index, n)), also: found.flatMap((s, k) => (k !== n && s.has(index) ? [k] : [])) })),
   );
 }

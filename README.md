@@ -74,10 +74,10 @@ A leitura da receita usa a API do Gemini (modelo `gemini-3.8-flash`, com `gemini
 
 ### Modo cozinha
 
-Tudo sai do texto já salvo, sem coluna nova no banco:
+Tempos e gramas saem do texto já salvo; os ingredientes do passo usam também o que está em `recipe_ingredients.used_in`:
 
 - `timers.ts` acha os tempos do passo ("35 a 40 minutos" marca 35 e avisa do limite). O cronômetro guarda a hora de término, então continua certo se o app recarregar. O alarme só toca com o modo cozinha aberto.
-- `step-ingredients.ts` mostra os ingredientes citados no passo, já nas porções escolhidas. Na dúvida entre dois (duas farinhas), mostra os dois. Se o mesmo ingrediente está em duas linhas da lista, avisa para conferir qual usar.
+- `step-ingredients.ts` mostra os ingredientes citados no passo, já nas porções escolhidas. Na dúvida entre dois (duas farinhas), mostra os dois. Se o mesmo ingrediente está em duas linhas da lista, mostra só a do passo quando todas têm passo guardado; senão, avisa para conferir qual usar.
 - `grams.ts` converte xícara (240 ml) e colheres em gramas só para ingredientes da tabela, baseada na [King Arthur Baking](https://www.kingarthurbaking.com/learn/ingredient-weight-chart). Fora dela, não converte.
 - `cook-session.ts` guarda no aparelho, por 12 h, o passo, as porções e os cronômetros.
 
@@ -87,11 +87,21 @@ Teste no navegador, sem Docker: `tests/e2e/fluxo-cozinha.mjs` (instruções no c
 
 Precisa da migração `20261229000025_receitas_semana.sql`, aplicada antes de publicar o código.
 
-- **Semana** (`/receitas/semana`): refeições por dia em `meal_plans`. `week.ts` soma os ingredientes numa lista única; xícaras e colheres viram g ou ml quando o peso é conhecido. A função `send_meal_plan_to_list` manda para o Mercado e marca as refeições de uma vez, para não somar em dobro.
+- **Semana** (`/receitas/semana`): refeições por dia em `meal_plans`. `week.ts` soma os ingredientes numa lista única; xícaras e colheres viram g ou ml quando o peso é conhecido. A função `send_recipes_to_list` manda para o Mercado e marca as refeições de uma vez, para não somar em dobro.
 - **Assistente** (`/api/receitas/assistente`): responde dúvidas da receita aberta com o Gemini, usando a mesma `GEMINI_API_KEY`. Limite de 40 perguntas por casa a cada 24 h, separado das leituras. A conversa não fica guardada.
 - **Nutrição** (`nutrition.ts` e `foods.ts`): soma a [TACO, 4ª edição (NEPA/UNICAMP)](https://www.nescon.medicina.ufmg.br/biblioteca/imagem/1549.pdf), sem IA. Mostra o que ficou de fora e só estima com 70% ou mais dos ingredientes conhecidos.
 
 Teste no navegador, sem Docker: `tests/e2e/fluxo-semana.mjs`.
+
+### Partes, origem na lista e custo
+
+Precisa da migração `20261229000027_receitas_partes_origem.sql`, aplicada antes de publicar o código.
+
+- **Partes**: cada ingrediente guarda a parte (`section`: massa, recheio) e os passos em que entra (`used_in`, a partir de 1). A leitura só preenche o que a fonte deixa claro; na edição, use "Parte e passos". Mudar a ordem dos passos leva os números junto.
+- **Origem na lista**: `send_recipes_to_list` guarda em `recipe_sends` e `recipe_send_items` o que cada receita pôs na lista. O botão "Receitas" da lista mostra isso, e `undo_recipe_send` tira só a parte daquela receita. Item comprado ou posto à mão fica. Quando um item sai da lista, a origem dele é apagada. As funções antigas (`add_recipe_items_to_list` e `send_meal_plan_to_list`) continuam no banco para quem está com o app antigo aberto.
+- **Custo**: `cost.ts` converte xícaras e colheres com a mesma tabela de `grams.ts`. Sem peso conhecido, o ingrediente fica fora da conta.
+
+Teste no navegador, sem Docker: `tests/e2e/fluxo-partes.mjs`.
 
 ## Preços (Fase 5)
 

@@ -221,14 +221,21 @@ export function parseIngredientLine(raw: string): { quantity: number | null; uni
 
 /** Receita montada direto dos dados do site, sem IA (IA desligada, sem cota ou fora do ar) */
 export function siteDraft(r: SiteRecipe): RecipeDraft {
+  let section: string | null = null;
   return {
     is_recipe: true,
     title: r.name.slice(0, 160),
     servings: r.servings,
     total_minutes: r.minutes,
-    ingredients: r.ingredients.map((line) => {
+    ingredients: r.ingredients.flatMap((line) => {
+      // "Para a massa:" no meio da lista é o nome da parte, não um ingrediente
+      const head = line.trim().match(/^(?:para\s+)?(?:[oa]s?\s+)?([^\d:]{2,60}):$/i)?.[1];
+      if (head) {
+        section = head.charAt(0).toUpperCase() + head.slice(1);
+        return [];
+      }
       const p = parseIngredientLine(line);
-      return { ...p, item: p.item.slice(0, 120), note: null, uncertain: p.quantity == null && /\d/.test(line) };
+      return [{ ...p, item: p.item.slice(0, 120), note: null, section, used_in: [], uncertain: p.quantity == null && /\d/.test(line) }];
     }),
     steps: r.steps,
     tips: [],
