@@ -1,3 +1,5 @@
+import { pluralUnit } from "./recipes/scale";
+
 const TZ = "America/Sao_Paulo";
 
 export function formatDate(iso: string | Date) {
@@ -22,8 +24,9 @@ export function parseDecimal(input: string): number | null {
   return Number.isFinite(n) && n >= 0 ? n : null;
 }
 
+/** "200 g", "1 maço", "2 maços" */
 export function formatQty(quantity: number | null, unit: string | null) {
   if (quantity == null && !unit) return "";
   const q = quantity == null ? "" : new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 3 }).format(quantity);
-  return [q, unit].filter(Boolean).join(" ");
+  return [q, unit && pluralUnit(unit, quantity)].filter(Boolean).join(" ");
 }
