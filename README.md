@@ -85,7 +85,7 @@ Teste no navegador, sem Docker: `tests/e2e/fluxo-cozinha.mjs` (instruções no c
 
 ### Semana, assistente e nutrição
 
-Precisa da migração `20261229000024_receitas_semana.sql`, aplicada antes de publicar o código.
+Precisa da migração `20261229000025_receitas_semana.sql`, aplicada antes de publicar o código.
 
 - **Semana** (`/receitas/semana`): refeições por dia em `meal_plans`. `week.ts` soma os ingredientes numa lista única; xícaras e colheres viram g ou ml quando o peso é conhecido. A função `send_meal_plan_to_list` manda para o Mercado e marca as refeições de uma vez, para não somar em dobro.
 - **Assistente** (`/api/receitas/assistente`): responde dúvidas da receita aberta com o Gemini, usando a mesma `GEMINI_API_KEY`. Limite de 40 perguntas por casa a cada 24 h, separado das leituras. A conversa não fica guardada.
