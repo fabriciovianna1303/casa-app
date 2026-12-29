@@ -6,6 +6,7 @@ import { decodeEntities, parseMetaTags } from "../../../supabase/functions/_shar
 import { UNITS } from "../grocery";
 import type { RecipeDraft } from "./extract";
 import { detectPlatform } from "./sources";
+import { embeddedVideos, videoPlayer } from "./video";
 
 export type SiteRecipe = {
   name: string;
@@ -15,9 +16,11 @@ export type SiteRecipe = {
   minutes: number | null;
   ingredients: string[];
   steps: string[];
+  /** Vídeo declarado pelo site como sendo desta receita */
+  video: string | null;
 };
 
-export type SitePage = { recipe: SiteRecipe | null; title: string | null; image: string | null; text: string };
+export type SitePage = { /** Players soltos na página: podem ser de outra receita */ videos: string[]; recipe: SiteRecipe | null; title: string | null; image: string | null; text: string };
 
 const MARKS: Record<string, string> = { acute: "\u0301", grave: "\u0300", circ: "\u0302", tilde: "\u0303", uml: "\u0308", cedil: "\u0327" };
 const NAMED: Record<string, string> = { frac12: "½", frac14: "¼", frac34: "¾", deg: "°", ordm: "º", ordf: "ª", ndash: "–", mdash: "—", hellip: "…", rsquo: "’", lsquo: "‘", rdquo: "”", ldquo: "“" };
@@ -90,6 +93,18 @@ function imageOf(v: unknown): string | null {
   return null;
 }
 
+/** VideoObject da receita: o player vem antes do arquivo, que costuma expirar */
+function videoOf(v: unknown): string | null {
+  for (const x of asList(v)) {
+    const urls = isObj(x) ? [x.embedUrl, x.contentUrl, x.url, x["@id"]] : [x];
+    for (const u of urls) {
+      const p = typeof u === "string" ? videoPlayer(entities(u)) : null;
+      if (p) return p.url;
+    }
+  }
+  return null;
+}
+
 const nameOf = (v: unknown): string | null => {
   const x = asList(v)[0];
   return clean(isObj(x) ? x.name : x) || null;
@@ -120,6 +135,7 @@ export function parseRecipeJsonLd(html: string): SiteRecipe | null {
       minutes: isoMinutes(r.totalTime) ?? (parts.length ? parts.reduce((a, b) => a + b, 0) : null),
       ingredients,
       steps,
+      video: videoOf(r.video),
     };
   }
   return null;
@@ -144,7 +160,7 @@ export function parseSite(html: string): SitePage {
   const meta = parseMetaTags(html);
   const recipe = parseRecipeJsonLd(html);
   const title = recipe?.name ?? (clean(meta["og:title"] ?? html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1]) || null);
-  return { recipe, title, image: recipe?.image ?? meta["og:image"] ?? meta["twitter:image"] ?? null, text: recipe ? recipeText(recipe) : pageText(html) };
+  return { recipe, title, image: recipe?.image ?? meta["og:image"] ?? meta["twitter:image"] ?? null, text: recipe ? recipeText(recipe) : pageText(html), videos: embeddedVideos(html) };
 }
 
 /** Receita do site em texto corrido: é o que a IA lê e o que fica guardado como original */

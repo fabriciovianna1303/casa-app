@@ -66,6 +66,40 @@ describe("rota de leitura de receitas", () => {
     expect(r.draft.ingredients[1]).toMatchObject({ quantity: 200, unit: "g", item: "fubá" });
   });
 
+  it("IA que não responde: usa os dados do site em até 20 s, começando pelo modelo leve", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      pages["https://blog.com/bolo"] = recipe("Bolo de fubá");
+      const models: string[] = [];
+      const start = Date.now();
+      const limits: number[] = [];
+      vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => { limits.push(ms); return new AbortController().signal; });
+      vi.stubGlobal("fetch", async (url: string) => {
+        models.push(url);
+        vi.setSystemTime(Date.now() + limits.at(-1)!);
+        throw new Error("tempo esgotado");
+      });
+      const r = await read("https://blog.com/bolo");
+      expect(r).toMatchObject({ status: "ok", draft: { title: "Bolo de fubá" } });
+      expect(models).toHaveLength(2);
+      expect(models[0]).toContain("flash-lite");
+      expect(Date.now() - start).toBeLessThanOrEqual(21_000);
+    } finally {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    }
+  });
+
+  it("vídeo da página: só entra se o título for o da receita", async () => {
+    const dm = (id: string) => `<div class="player-item" data-video-id="${id}"\n data-player-provider="dm"></div>`;
+    pages["https://blog.com/torta"] = dm("x111111") + dm("x84239d") + recipe("Torta de frango");
+    net["https://www.dailymotion.com/services/oembed?format=json&url=" + encodeURIComponent("https://www.dailymotion.com/video/x111111")] = JSON.stringify({ title: "Bolo de cenoura" });
+    net["https://www.dailymotion.com/services/oembed?format=json&url=" + encodeURIComponent("https://www.dailymotion.com/video/x84239d")] = JSON.stringify({ title: "Torta de frango — Receitas" });
+    expect((await read("https://blog.com/torta")).source.videoUrl).toBe("https://www.dailymotion.com/video/x84239d");
+    net = {};
+    expect((await read("https://blog.com/torta")).source.videoUrl).toBeNull();
+  });
+
   it("site que bloqueia pede para colar", async () => {
     const r = await read("https://fechado.com/bolo");
     expect(r).toMatchObject({ status: "needs_text", message: expect.stringContaining("não deixa o app ler") });

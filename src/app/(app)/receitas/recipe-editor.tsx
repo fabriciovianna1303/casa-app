@@ -6,6 +6,7 @@ import { AttachmentField } from "@/components/attachment-field";
 import { parseDecimal } from "@/lib/format";
 import { formatAmount } from "@/lib/recipes/scale";
 import { RECIPE_CATEGORIES, guessCategory } from "@/lib/recipes/categories";
+import { videoPlayer } from "@/lib/recipes/video";
 import type { IngredientDraft, RecipeForm } from "@/lib/recipes/save";
 
 type Field = "title" | "servings" | "total_minutes" | "ingredients" | "steps";
@@ -57,14 +58,17 @@ export function RecipeEditor({
 
   return (
     <form
-      className="space-y-5"
+      className="space-y-6"
       onSubmit={(e) => {
         e.preventDefault();
         if (!f.title.trim()) return setMsg("Dê um nome à receita.");
+        const link = f.video_url?.trim() || null;
+        const video = videoPlayer(link);
+        if (link && !video) return setMsg("Esse link de vídeo não abre no app. Use um vídeo do YouTube, Instagram, TikTok, Vimeo ou Dailymotion.");
         const ingredients: IngredientDraft[] = ingText
           .filter((i) => i.item.trim())
           .map((i) => ({ quantity: parseQty(i.qtyText), unit: i.unit, item: i.item, note: i.note }));
-        onSave({ ...f, category: f.category ?? guessCategory(f.title, f.tags, ingredients.map((i) => i.item)), ingredients });
+        onSave({ ...f, video_url: video?.url ?? null, category: f.category ?? guessCategory(f.title, f.tags, ingredients.map((i) => i.item)), ingredients });
       }}
     >
       <div>
@@ -87,18 +91,18 @@ export function RecipeEditor({
           <h2 id="ring-title" className="label mb-0">Ingredientes</h2>
           {uncertain.includes("ingredients") && <span className="chip bg-peach text-xs text-[#141414]">Confira</span>}
         </div>
-        <ul className="space-y-2">
+        <ul className="@container space-y-3">
           {ingText.map((ing, idx) => (
             <li
               key={idx}
-              className={`grid grid-cols-[4.5rem_1fr_auto] gap-1.5 rounded-3xl p-1.5 md:grid-cols-[4.5rem_7.5rem_1fr_11rem_auto] ${ing.uncertain ? "bg-peach/60" : "bg-surface-2"}`}
+              className={`grid grid-cols-[5rem_minmax(0,1fr)_auto] gap-2 rounded-3xl p-2 @2xl:grid-cols-[4.5rem_9rem_minmax(0,1fr)_13rem_auto] ${ing.uncertain ? "bg-peach/60" : "bg-surface-2"}`}
               data-testid="ingredient-row"
             >
               <input className="input min-h-11 bg-surface px-3 text-sm" inputMode="decimal" aria-label={`Quantidade do ingrediente ${idx + 1}`} placeholder="Qtd." value={ing.qtyText} onChange={(e) => updateIng(idx, { qtyText: e.target.value })} />
               <input className="input min-h-11 bg-surface px-3 text-sm" aria-label={`Unidade do ingrediente ${idx + 1}`} placeholder="Unidade" list="recipe-units" value={ing.unit ?? ""} onChange={(e) => updateIng(idx, { unit: e.target.value || null })} />
-              <input className="input col-span-3 min-h-11 bg-surface px-3 text-sm order-4 md:order-none md:col-span-1" aria-label={`Ingrediente ${idx + 1}`} placeholder="Ingrediente" value={ing.item} onChange={(e) => updateIng(idx, { item: e.target.value })} />
-              <input className="input col-span-3 min-h-10 bg-surface px-3 text-xs order-5 md:order-none md:col-span-1 md:min-h-11 md:text-sm" aria-label={`Observação do ingrediente ${idx + 1}`} placeholder="Observação (opcional)" value={ing.note ?? ""} onChange={(e) => updateIng(idx, { note: e.target.value || null })} />
-              <button type="button" className="btn-ghost size-11 px-0 text-danger order-3 md:order-none" aria-label={`Remover ingrediente ${idx + 1}`} onClick={() => setIngText((l) => l.filter((_, i) => i !== idx))}>
+              <input className="input col-span-3 min-h-11 bg-surface px-3 text-sm order-4 @2xl:order-none @2xl:col-span-1" aria-label={`Ingrediente ${idx + 1}`} placeholder="Ingrediente" value={ing.item} onChange={(e) => updateIng(idx, { item: e.target.value })} />
+              <input className="input col-span-3 min-h-11 bg-surface px-3 text-sm order-5 @2xl:order-none @2xl:col-span-1" aria-label={`Observação do ingrediente ${idx + 1}`} placeholder="Observação (opcional)" value={ing.note ?? ""} onChange={(e) => updateIng(idx, { note: e.target.value || null })} />
+              <button type="button" className="btn-ghost size-11 px-0 text-danger order-3 @2xl:order-none" aria-label={`Remover ingrediente ${idx + 1}`} onClick={() => setIngText((l) => l.filter((_, i) => i !== idx))}>
                 <Trash2 className="size-4" aria-hidden />
               </button>
             </li>
@@ -118,9 +122,9 @@ export function RecipeEditor({
           {uncertain.includes("steps") && <span className="chip bg-peach text-xs text-[#141414]">Confira</span>}
         </div>
         {f.steps.length === 0 && <p className="px-1 text-sm text-muted">Nenhum passo ainda.</p>}
-        <ol className="space-y-2">
+        <ol className="space-y-3">
           {f.steps.map((s, idx) => (
-            <li key={idx} className="space-y-1 rounded-3xl bg-surface-2 p-1.5">
+            <li key={idx} className="space-y-1 rounded-3xl bg-surface-2 p-2">
               <div className="flex items-start gap-2">
                 <span className="mt-3 flex size-6 shrink-0 items-center justify-center rounded-full bg-lime text-xs font-medium text-[#141414]" aria-hidden>{idx + 1}</span>
                 <textarea className="input min-h-20 flex-1 bg-surface py-2.5 text-sm" aria-label={`Passo ${idx + 1}`} placeholder="Descreva o passo" value={s} onChange={(e) => set("steps", f.steps.map((x, i) => (i === idx ? e.target.value : x)))} />
@@ -158,6 +162,10 @@ export function RecipeEditor({
       <div>
         <label htmlFor="rtags" className="label">Tags (separadas por vírgula)</label>
         <input id="rtags" className="input" placeholder="jantar, airfryer, doce" value={f.tags.join(", ")} onChange={(e) => set("tags", e.target.value.split(","))} />
+      </div>
+      <div>
+        <label htmlFor="rvideo" className="label">Link do vídeo (opcional)</label>
+        <input id="rvideo" className="input" inputMode="url" placeholder="https://www.youtube.com/watch?v=…" value={f.video_url ?? ""} onChange={(e) => { set("video_url", e.target.value); setMsg(""); }} />
       </div>
       <AttachmentField householdId={householdId} folder="receitas" value={f.photo_path} onChange={(v) => set("photo_path", v)} label="Foto" accept="image/*" />
       {f.source_text && (

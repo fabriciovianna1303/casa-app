@@ -1,6 +1,7 @@
 import "server-only";
 import { safeFetch, SafeFetchError } from "../safe-fetch";
-import { parseSite, type SitePage } from "./site";
+import { parseSite, sameRecipe, type SitePage } from "./site";
+import { oembedUrl } from "./video";
 
 const PAGE = { maxBytes: 3 * 1024 * 1024, timeoutMs: 10_000, accept: "text/html,application/xhtml+xml" };
 
@@ -27,6 +28,27 @@ export async function readSite(raw: string): Promise<SiteRead> {
     const err = e instanceof SafeFetchError ? e : null;
     return { url: err?.url ?? raw, page: null, blocked: /respondeu (401|403|429|503)/.test(err?.message ?? "") };
   }
+}
+
+/** Vídeo da receita: o que o site declara ou, entre os players da página, o que tem o nome da receita. */
+export async function findVideo(page: SitePage): Promise<string | null> {
+  if (page.recipe?.video) return page.recipe.video;
+  const name = page.recipe?.name ?? page.title;
+  if (!name) return null;
+  const hits = await Promise.all(
+    page.videos.map(async (url) => {
+      const api = oembedUrl(url);
+      if (!api) return null;
+      try {
+        const res = await fetch(api, { signal: AbortSignal.timeout(4000) });
+        const title = res.ok ? ((await res.json()) as { title?: string }).title : null;
+        return title && sameRecipe(name, title) ? url : null;
+      } catch {
+        return null;
+      }
+    }),
+  );
+  return hits.find((x) => x) ?? null;
 }
 
 /** Link curto do TikTok (vm.tiktok.com, /t/…) → endereço do vídeo, para reconhecer o mesmo post */

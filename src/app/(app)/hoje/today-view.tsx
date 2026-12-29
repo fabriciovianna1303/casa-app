@@ -51,7 +51,7 @@ function TodayInner() {
   return (
     <>
       <PageHeader title="Hoje" />
-      <div className="mx-auto max-w-5xl space-y-3 px-4 pb-6 md:px-6">
+      <div className="mx-auto max-w-5xl space-y-4 px-4 pt-1 pb-6 md:px-6">
         <section className="card bg-slate p-5 md:p-6" aria-label="Resumo do dia">
           <p className="text-sm text-foreground/70">{longDate(now)}</p>
           <p className="headline mt-2 text-4xl md:text-5xl">
@@ -59,7 +59,7 @@ function TodayInner() {
           </p>
         </section>
 
-        <div className="grid gap-3 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <Link href="/mercado" className="card flex flex-col justify-between gap-4 bg-sage p-5 transition hover:opacity-95" aria-label="Abrir a lista do Mercado">
             <p className="flex items-center gap-2 text-sm"><ShoppingCart className="size-4" aria-hidden /> {active?.name ?? "Mercado"}</p>
             <p className="headline text-4xl">
@@ -100,10 +100,10 @@ function TodayInner() {
           )}
         </section>
 
-        <nav className="grid grid-cols-2 gap-2 md:grid-cols-3" aria-label="Atalhos">
+        <nav className="grid grid-cols-2 gap-2 lg:grid-cols-3" aria-label="Atalhos">
           <Link href="/receitas/nova" className="chip min-h-12 justify-center bg-surface"><ChefHat className="size-4" aria-hidden /> Nova receita</Link>
           <Link href="/salem" className="chip min-h-12 justify-center bg-surface"><Cat className="size-4" aria-hidden /> Cuidados do Salem</Link>
-          <Link href="/mercado/precos" className="chip col-span-2 min-h-12 justify-center bg-surface md:col-span-1">Preços monitorados</Link>
+          <Link href="/mercado/precos" className="chip col-span-2 min-h-12 justify-center bg-surface lg:col-span-1">Preços monitorados</Link>
         </nav>
       </div>
     </>

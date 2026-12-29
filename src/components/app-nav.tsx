@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { Bell, Cat, ChefHat, Home, Settings, ShoppingCart, Sun } from "lucide-react";
 import { useUnreadAlerts } from "@/lib/use-unread-alerts";
 import { useHousehold } from "./household-provider";
+import { QuickAdd } from "./quick-add";
 
 export const TABS = [
   { href: "/hoje", label: "Hoje", Icon: Sun },
@@ -31,11 +32,10 @@ export const unreadLabel = (n: number) => (n ? `, ${n} ${n === 1 ? "alerta novo"
 export function BottomNav() {
   const pathname = usePathname();
   return (
-    <nav
-      aria-label="Navegação principal"
-      className="pb-safe fixed inset-x-0 bottom-0 z-30 px-3 pb-2 md:hidden"
-    >
-      <ul className="mx-auto grid max-w-lg grid-cols-5 gap-1 rounded-[28px] bg-surface/95 p-1.5 shadow-[0_8px_30px_rgba(0,0,0,0.08)] backdrop-blur-md">
+    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 bg-gradient-to-t from-background via-background/90 to-transparent px-3 pt-6 pb-[calc(env(safe-area-inset-bottom)+0.5rem)] md:hidden">
+      <div className="pointer-events-auto mx-auto flex max-w-lg items-center gap-2">
+      <nav aria-label="Navegação principal" className="min-w-0 flex-1">
+      <ul className="grid grid-cols-5 gap-0.5 rounded-[28px] bg-surface/95 p-1.5 shadow-[0_8px_30px_rgba(0,0,0,0.08)] backdrop-blur-md">
         {TABS.map(({ href, label, Icon }) => {
           const active = pathname.startsWith(href);
           return (
@@ -54,7 +54,10 @@ export function BottomNav() {
           );
         })}
       </ul>
-    </nav>
+      </nav>
+      <QuickAdd />
+      </div>
+    </div>
   );
 }
 

@@ -571,9 +571,9 @@ function GroceryListInner({ list, bar }: { list: GroceryList; bar: React.ReactNo
       <div className="mx-auto max-w-5xl space-y-3 px-4 md:px-6">
         {bar}
         {/* Resumo + adicionar, em grade tipo bento */}
-        <div className="grid gap-3 md:grid-cols-5">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
           {onList.length > 0 && (
-            <section className="card flex flex-col justify-between gap-5 bg-slate p-5 md:col-span-3 md:p-6" aria-label="Resumo da lista">
+            <section className="card flex flex-col justify-between gap-5 bg-slate p-5 lg:col-span-3 md:p-6" aria-label="Resumo da lista">
               <div className="flex items-center justify-between gap-2">
                 <p className="flex items-center gap-2 text-sm">
                   <span className="size-1.5 rounded-full bg-foreground" aria-hidden /> {list.name}
@@ -667,7 +667,7 @@ function GroceryListInner({ list, bar }: { list: GroceryList; bar: React.ReactNo
             </section>
           )}
 
-          <form onSubmit={submit} className={`card space-y-3 p-4 md:p-5 ${onList.length > 0 ? "md:col-span-2" : "md:col-span-5"}`}>
+          <form onSubmit={submit} className={`card space-y-3 p-4 md:p-5 ${onList.length > 0 ? "lg:col-span-2" : "lg:col-span-5"}`}>
             <p className="text-lg font-medium tracking-[-0.02em]">Adicionar</p>
             <div className="flex gap-2">
               <input
@@ -777,7 +777,7 @@ function GroceryListInner({ list, bar }: { list: GroceryList; bar: React.ReactNo
         )}
 
         {loading ? (
-          <div className="grid gap-3 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             {[0, 1, 2, 3].map((i) => <div key={i} className="h-32 animate-pulse rounded-[28px] bg-surface" />)}
           </div>
         ) : onList.length === 0 ? (

@@ -231,6 +231,10 @@ export type Recipe = {
   tags: string[];
   category: string | null;
   favorite: boolean;
+  /** Link do vídeo da receita (player ou arquivo no site de origem) */
+  video_url: string | null;
+  /** Nota da casa, de 0 a 5 em passos de 0,5; nula = sem avaliação */
+  rating: number | null;
   created_at: string;
   updated_at: string;
 };

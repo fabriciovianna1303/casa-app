@@ -5,8 +5,8 @@ import { FileText, Paperclip, X } from "lucide-react";
 import { attachmentUrl, uploadAttachment } from "@/lib/attachments";
 import { ptError } from "@/lib/errors";
 
-/** Mostra um anexo guardado (foto ou PDF) com link temporário. */
-export function AttachmentPreview({ path, className = "", alt = "" }: { path: string; className?: string; alt?: string }) {
+/** Mostra um anexo guardado (foto ou PDF) com link temporário. Dentro de outro link, use `link={false}`. */
+export function AttachmentPreview({ path, className = "", alt = "", link = true }: { path: string; className?: string; alt?: string; link?: boolean }) {
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
     let alive = true;
@@ -23,12 +23,9 @@ export function AttachmentPreview({ path, className = "", alt = "" }: { path: st
     );
   }
   if (!url) return <span className={`block animate-pulse rounded-2xl bg-surface-2 ${className}`} aria-hidden />;
-  return (
-    <a href={url} target="_blank" rel="noreferrer">
-      {/* eslint-disable-next-line @next/next/no-img-element -- link assinado e temporário do Storage */}
-      <img src={url} alt={alt} className={`rounded-2xl object-cover ${className}`} />
-    </a>
-  );
+  // eslint-disable-next-line @next/next/no-img-element -- link assinado e temporário do Storage
+  const img = <img src={url} alt={alt} className={`rounded-2xl object-cover ${className}`} />;
+  return link ? <a href={url} target="_blank" rel="noreferrer" className="block h-full shrink-0">{img}</a> : img;
 }
 
 /** Campo para escolher foto (câmera ou galeria) ou PDF. Envia na hora e devolve o caminho. */

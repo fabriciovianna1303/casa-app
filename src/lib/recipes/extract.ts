@@ -66,7 +66,8 @@ type GeminiResponse = {
 
 export type VideoInput = { fileUri: string; mimeType?: string };
 
-export async function extractRecipe(input: { text: string; title?: string | null; imageUrl?: string | null; video?: VideoInput | null }): Promise<RecipeDraft | null> {
+export async function extractRecipe(input: { text: string; title?: string | null; imageUrl?: string | null; video?: VideoInput | null; /** Tempo total para todos os modelos: passou disso, desiste */ budgetMs?: number; /** Texto já organizado (dados do site): o modelo leve basta e responde em segundos */ simple?: boolean }): Promise<RecipeDraft | null> {
+  const deadline = Date.now() + (input.budgetMs ?? 90_000);
   const key = process.env.GEMINI_API_KEY;
   if (!key) throw new ExtractionUnavailable("Extração automática não configurada.");
   const parts: Record<string, unknown>[] = [];
@@ -84,12 +85,15 @@ export async function extractRecipe(input: { text: string; title?: string | null
   let body: GeminiResponse = {};
   let lastError = "";
   let busy = false;
-  for (const model of MODELS) {
+  for (const model of input.simple ? [...MODELS].reverse() : MODELS) {
+    const left = deadline - Date.now();
+    // Resta pouco tempo: melhor avisar do que o servidor cortar a resposta no meio
+    if (lastError && left < 5_000) break;
     const res = await fetch(`${BASE}/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
       method: "POST",
       headers: { "content-type": "application/json", "x-goog-api-key": key },
       body: payload,
-      signal: AbortSignal.timeout(input.video ? 80_000 : 40_000),
+      signal: AbortSignal.timeout(Math.max(1_000, Math.min(input.video ? 80_000 : input.simple ? 12_000 : 25_000, left))),
     }).catch((e: Error) => ({ ok: false, status: 504, json: async () => ({ error: { message: e.message } }) }) as const);
     body = (await res.json().catch(() => ({}))) as GeminiResponse;
     if (res.ok) {

@@ -13,6 +13,7 @@ describe("receita em dados estruturados", () => {
  tudo."}]}]}]}`);
     const p = parseSite(html);
     expect(p.recipe).toEqual({
+      video: null,
       name: "Pão de queijo", author: "Ana", image: "https://site.com/pao.jpg", servings: 20, minutes: 75,
       ingredients: ["500 g de polvilho & sal", "½ xícara de leite"], steps: ["Ferva o leite.", "Misture tudo."],
     });
@@ -58,7 +59,7 @@ describe("linha de ingrediente sem IA", () => {
   ])("%s", (line, quantity, unit, item) => expect(parseIngredientLine(line)).toEqual({ quantity, unit, item }));
 
   it("marca como incerta a linha com número que não deu para separar", () => {
-    const d = siteDraft({ name: "X", author: null, image: null, servings: null, minutes: null, steps: [], ingredients: ["2 a 3 ovos", "sal a gosto", "2 ovos"] });
+    const d = siteDraft({ name: "X", author: null, image: null, servings: null, minutes: null, video: null, steps: [], ingredients: ["2 a 3 ovos", "sal a gosto", "2 ovos"] });
     expect(d.ingredients.map((i) => i.uncertain)).toEqual([true, false, false]);
   });
 });

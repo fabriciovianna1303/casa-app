@@ -230,7 +230,7 @@ export function ReceiptDetail() {
     <>
       <PageHeader title={receipt.store_name ?? "Compra"}>{back}</PageHeader>
       <div className="mx-auto max-w-5xl space-y-3 px-4 pb-8 md:px-6" data-testid="receipt-detail">
-        <section className="card grid grid-cols-2 gap-4 p-5 md:grid-cols-4 md:p-6" aria-label="Resumo da compra">
+        <section className="card grid grid-cols-2 gap-4 p-5 lg:grid-cols-4 md:p-6" aria-label="Resumo da compra">
           <div>
             <p className="text-xs text-muted">Data</p>
             <p className="text-lg font-medium">{date(receipt.issued_at)}</p>
@@ -302,7 +302,7 @@ export function ReceiptDetail() {
             </div>
           )}
           {cmp.byStore.length > 1 && (
-            <ul className="grid gap-2 sm:grid-cols-2" aria-label="Por loja">
+            <ul className="grid gap-2 lg:grid-cols-2" aria-label="Por loja">
               {cmp.byStore.map((s) => (
                 <li key={s.store_id} className="chip justify-between gap-2 text-sm">
                   <span className="truncate">{storeName(s.store_id)}</span>

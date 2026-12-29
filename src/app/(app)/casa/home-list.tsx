@@ -195,7 +195,7 @@ function HomeListInner() {
         </button>
       </PageHeader>
 
-      <div className="mx-auto max-w-5xl space-y-3 px-4 pb-6 md:px-6">
+      <div className="mx-auto max-w-5xl space-y-4 px-4 pt-1 pb-6 md:px-6">
         {error && <p role="alert" className="rounded-2xl bg-peach p-3 text-sm" onClick={() => setError("")}>{error}</p>}
         {(checking || checkMsg) && (
           <p role="status" className="rounded-2xl bg-surface p-3 text-sm text-muted" onClick={() => setCheckMsg("")}>
@@ -204,7 +204,7 @@ function HomeListInner() {
         )}
 
         {loading ? (
-          <div className="grid gap-3 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             {[0, 1, 2].map((i) => <div key={i} className="h-36 animate-pulse rounded-[28px] bg-surface" />)}
           </div>
         ) : open.length === 0 && bought.length === 0 ? (
@@ -285,26 +285,27 @@ function HomeListInner() {
                           >
                             <span className="size-6 rounded-full border-[1.5px] border-foreground/25" />
                           </button>
-                          <button onClick={() => setPanel({ edit: item })} className="flex min-h-13 min-w-0 flex-1 items-center gap-3 py-2 pr-2 text-left" aria-label={`Editar ${[item.brand, item.name].filter(Boolean).join(" ")}`}>
-                            {item.photo_path && <AttachmentPreview path={item.photo_path} className="size-10" />}
+                          <button onClick={() => setPanel({ edit: item })} className="flex min-h-13 min-w-0 flex-1 items-center gap-3 py-3 pr-2 text-left" aria-label={`Editar ${[item.brand, item.name].filter(Boolean).join(" ")}`}>
+                            {item.photo_path ? <AttachmentPreview path={item.photo_path} link={false} className="size-10 shrink-0" />
+                              : g.items.some((x) => x.photo_path) && <span className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-surface-2" aria-hidden>{g.room?.icon ?? "📦"}</span>}
                             <span className="min-w-0 flex-1">
                               {item.brand && <span className="block truncate text-xs font-medium tracking-wide text-muted">{item.brand}</span>}
-                              <span className="block truncate">{item.name}</span>
-                              <span className="flex items-center gap-2 text-xs text-muted">
+                              <span className="line-clamp-2 break-words">{item.name}</span>
+                              <span className="mt-0.5 flex flex-wrap items-baseline gap-x-2 text-sm">
+                                {item.estimated_price != null ? <span className="font-medium tabular-nums">{formatBRL(Number(item.estimated_price))}</span> : <span className="text-muted">Sem preço</span>}
+                                {item.previous_price != null && item.estimated_price != null && Number(item.previous_price) > Number(item.estimated_price) && (
+                                  <span className="flex items-center gap-0.5 text-xs text-down" title={`Antes: ${formatBRL(Number(item.previous_price))}`}>
+                                    <ArrowDown className="size-3" aria-hidden /> {formatBRL(Number(item.previous_price) - Number(item.estimated_price))}
+                                    <span className="sr-only"> mais barato que antes</span>
+                                  </span>
+                                )}
+                              </span>
+                              <span className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
                                 <span className={`rounded-full border border-border px-2 py-0.5 ${PRIORITY_STYLE[item.priority]}`}>{priorityLabel(item.priority)}</span>
                                 <span className="shrink-0">desde {new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit" }).format(new Date(item.created_at))}</span>
                                 {item.store_name && <span className="truncate">{item.store_name}</span>}
                                 {!item.store_name && item.note && <span className="truncate">{item.note}</span>}
                               </span>
-                            </span>
-                            <span className="flex shrink-0 flex-col items-end text-sm">
-                              {item.estimated_price != null ? formatBRL(Number(item.estimated_price)) : <span className="text-muted">—</span>}
-                              {item.previous_price != null && item.estimated_price != null && Number(item.previous_price) > Number(item.estimated_price) && (
-                                <span className="flex items-center gap-0.5 text-xs text-down" title={`Antes: ${formatBRL(Number(item.previous_price))}`}>
-                                  <ArrowDown className="size-3" aria-hidden /> {formatBRL(Number(item.previous_price) - Number(item.estimated_price))}
-                                  <span className="sr-only"> mais barato que antes</span>
-                                </span>
-                              )}
                             </span>
                           </button>
                           {item.store_url ? (
